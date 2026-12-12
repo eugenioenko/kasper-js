@@ -1,6 +1,6 @@
 import { abortOwner, onAbort } from "./abort";
 import type { Component } from "./component";
-import { handleError } from "./error-handler";
+import { publish } from "./owned-updates";
 import { observe, signal, SignalOptions, untracked } from "./signal";
 
 type Result<T> = { value: T } | { error: unknown };
@@ -39,16 +39,11 @@ export function createResource<T>(
   let disposed = false;
   const state = signal<{ value?: T; loading: boolean; error?: unknown }>({ loading: false });
   let current: Request<T> | undefined;
-  const publish = (next: typeof state.value) => {
-    try { state.value = next; } catch (error) {
-      // An observer failure should not turn a successful load into a failure.
-      handleError(error, "watcher", owner);
-    }
-  };
+  const update = (next: typeof state.value) => publish(owner, "watcher", () => { state.value = next; });
   const cancel = () => untracked(() => {
     const request = current;
     request?.abort();
-    if (request === current && state.peek().loading) publish({ value: state.peek().value, loading: false });
+    if (request === current && state.peek().loading) update({ value: state.peek().value, loading: false });
   });
   const stop = observe(() => {
     void revision.value;
@@ -59,9 +54,9 @@ export function createResource<T>(
     if (disposed) return;
     const request = current = new Request<T>();
     const previous = state.peek().value;
-    publish({ value: previous, loading: true });
+    update({ value: previous, loading: true });
     if (!request.controller) return;
-    request.commit = result => publish({ value: previous, ...result, loading: false });
+    request.commit = result => update({ value: previous, ...result, loading: false });
     try {
       void request.listen(load(request.controller.signal));
     } catch (error) {

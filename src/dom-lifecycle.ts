@@ -1,6 +1,7 @@
 import { descriptor } from "./utils";
 import { abortOwner } from "./abort";
-import { refreshComponent, type Component } from "./component";
+import { publish } from "./owned-updates";
+import type { Component } from "./component";
 import { runTask } from "./error-handler";
 
 export type Binding = (() => void) & { run?: () => void };
@@ -53,7 +54,7 @@ export function trackEffect(node: BoundNode, stop: Binding) {
 
 export function refreshNode(node: BoundNode, bindings = bindingsFor(node)) {
   if (bindings.$kasperInstance && bindings.$kasperRefresh) {
-    refreshComponent(bindings.$kasperInstance, () => refreshBindings(node, bindings));
+    publish(bindings.$kasperInstance, "render", () => refreshBindings(node, bindings));
   } else refreshBindings(node, bindings);
 }
 

@@ -199,15 +199,21 @@ it("keeps a single live request when an abort handler retries", () => {
   request.dispose();
 });
 
-it("reports a failing resource observer without changing the result", async () => {
-  const owner = new Component();
+it("reports resource observer errors once to the reader", async () => {
+  const owner = new Component(), reader = new Component();
   owner.onError = vi.fn();
+  reader.onError = vi.fn();
   const request = owner.resource(() => 42);
-  owner.computed(() => { if (request.value) throw Error("observer"); });
+  const result = reader.computed(() => { if (!request.loading) throw Error("observer"); });
   await Promise.resolve();
+  expect(reader.onError).toHaveBeenCalledWith(expect.objectContaining({ message: "observer" }), "watcher");
+  request.refetch();
+  reader.effect(() => { void result.value; });
   await Promise.resolve();
-  expect(owner.onError).toHaveBeenCalledWith(expect.objectContaining({ message: "observer" }), "watcher");
+  expect(reader.onError).toHaveBeenCalledTimes(2);
+  expect(owner.onError).not.toHaveBeenCalled();
   expect([request.value, request.error]).toEqual([42, undefined]);
+  reader.$abortController.abort();
   owner.$abortController.abort();
 });
 
