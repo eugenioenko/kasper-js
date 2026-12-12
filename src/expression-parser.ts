@@ -39,21 +39,16 @@ export class ExpressionParser {
     return expressions;
   }
 
-  private match(...types: TokenType[]): boolean {
+  private match(...types: TokenType[]): Token | undefined {
     for (const type of types) {
-      if (this.check(type)) {
-        this.advance();
-        return true;
-      }
+      if (this.check(type)) return this.advance();
     }
-    return false;
   }
 
   private advance(): Token {
-    if (!this.eof()) {
-      this.current++;
-    }
-    return this.previous();
+    const token = this.peek();
+    if (token.type !== TokenType.Eof) this.current++;
+    return token;
   }
 
   private peek(): Token {
@@ -111,17 +106,15 @@ export class ExpressionParser {
 
   private assignment(): Expr.Expr {
     const expr: Expr.Expr = this.pipeline();
-    if (
-      this.match(
-        TokenType.Equal,
-        TokenType.PlusEqual,
-        TokenType.MinusEqual,
-        TokenType.StarEqual,
-        TokenType.SlashEqual,
-        TokenType.PercentEqual
-      )
-    ) {
-      const operator = this.previous();
+    const operator = this.match(
+      TokenType.Equal,
+      TokenType.PlusEqual,
+      TokenType.MinusEqual,
+      TokenType.StarEqual,
+      TokenType.SlashEqual,
+      TokenType.PercentEqual
+    );
+    if (operator) {
       const right = this.assignment();
       // Keep the original target in the compound operation. The interpreter
       // can then reuse its resolved receiver and index for the write.
@@ -177,43 +170,35 @@ export class ExpressionParser {
   }
 
   private unary(): Expr.Expr {
-    if (this.match(TokenType.Typeof)) {
-      const operator: Token = this.previous();
-      return new Expr.Typeof(this.unary(), operator.line);
-    }
-    if (
-      this.match(
-        TokenType.Minus,
-        TokenType.Bang,
-        TokenType.Tilde,
-        TokenType.Dollar,
-        TokenType.PlusPlus,
-        TokenType.MinusMinus
-      )
-    ) {
-      const operator: Token = this.previous();
+    const operator = this.match(
+      TokenType.Typeof,
+      TokenType.Minus,
+      TokenType.Bang,
+      TokenType.Tilde,
+      TokenType.Dollar,
+      TokenType.PlusPlus,
+      TokenType.MinusMinus
+    );
+    if (operator) {
       const right: Expr.Expr = this.unary();
-      return new Expr.Unary(operator, right, operator.line);
+      return operator.type === TokenType.Typeof
+        ? new Expr.Typeof(right, operator.line) : new Expr.Unary(operator, right, operator.line);
     }
     const expr = this.call();
-    if (this.match(TokenType.PlusPlus)) {
-      return new Expr.Postfix(expr, 1, expr.line);
-    }
-    if (this.match(TokenType.MinusMinus)) {
-      return new Expr.Postfix(expr, -1, expr.line);
-    }
-    return expr;
+    const postfix = this.match(TokenType.PlusPlus, TokenType.MinusMinus);
+    return postfix
+      ? new Expr.Postfix(expr, postfix.type === TokenType.PlusPlus ? 1 : -1, expr.line) : expr;
   }
 
   private call(): Expr.Expr {
-    let construct = this.match(TokenType.New) ? this.previous() : null;
+    let construct = this.match(TokenType.New);
     let expr = this.primary();
     while (true) {
-      const optional = this.match(TokenType.QuestionDot) ? this.previous() : null;
+      const optional = this.match(TokenType.QuestionDot);
       if (this.match(TokenType.LeftParen)) {
         // Only the first argument list belongs to the constructor.
         expr = this.finishCall(expr, !!optional, construct);
-        construct = null;
+        construct = undefined;
       } else if (this.match(TokenType.LeftBracket)) {
         expr = this.bracketGet(expr, optional ?? this.previous());
       } else if (optional || this.match(TokenType.Dot)) {
@@ -259,7 +244,7 @@ export class ExpressionParser {
     return values;
   }
 
-  private finishCall(callee: Expr.Expr, optional: boolean, construct: Token | null): Expr.Expr {
+  private finishCall(callee: Expr.Expr, optional: boolean, construct?: Token): Expr.Expr {
     const args = this.entries(TokenType.RightParen, 'Expected ")" after arguments');
     if (construct) return new Expr.New(callee, args, construct.line);
     const close = this.previous();
@@ -286,9 +271,8 @@ export class ExpressionParser {
   }
 
   private primary(): Expr.Expr {
-    const token = this.peek();
+    const token = this.advance();
     const line = token.line;
-    this.advance();
     switch (token.type) {
       case TokenType.False: return new Expr.Literal(false, line);
       case TokenType.True: return new Expr.Literal(true, line);
