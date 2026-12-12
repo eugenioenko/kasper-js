@@ -377,7 +377,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     };
 
-    trackBoundary(boundary, this.scopedEffect(expressions[0][1], run));
+    trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], run));
   }
 
   private doEach(each: KNode.Attribute, node: KNode.Element, parent: Node) {
@@ -397,7 +397,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     };
 
-    trackBoundary(boundary, this.scopedEffect(each, () => {
+    trackBoundary(boundary, () => this.scopedEffect(each, () => {
       const [name, indexKey, iterable] = this.interpreter.evaluate(this.parseExpressions(each.value, true)[0]);
       let index = 0;
       const rowScope = (item: unknown) => {

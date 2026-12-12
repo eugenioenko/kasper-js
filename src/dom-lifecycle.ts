@@ -14,15 +14,18 @@ export function trackEffect(node: BoundNode, stop: Binding) {
   (node.$kasperEffects ??= []).push(stop);
 }
 
-export function trackBoundary(boundary: Boundary, stop: Binding) {
-  // Key reuse must re-collect dependencies in the new row's scope.
+export function trackBoundary(boundary: Boundary, setup: () => Binding) {
+  // A child mount can synchronously tear down the list before setup returns.
   const start: BoundNode = boundary.start;
-  start.$kasperRefresh = stop.run;
-  start.$kasperEnd = boundary.end;
+  let stop: Binding | undefined = undefined;
   trackEffect(start, () => {
     boundary.disposed = true;
-    stop();
+    stop?.();
   });
+  stop = setup();
+  if (boundary.disposed) return stop();
+  start.$kasperRefresh = stop.run;
+  start.$kasperEnd = boundary.end;
 }
 
 export function refreshNode(node: BoundNode) {

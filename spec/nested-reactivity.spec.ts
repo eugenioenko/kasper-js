@@ -93,3 +93,18 @@ describe("Nested Reactivity (Kanban Case)", () => {
     expect(container.textContent).toContain("third");
   });
 });
+
+it("stops creating rows when the first mount tears down the list", () => {
+  const root = document.createElement("div");
+  const mounted: number[] = [];
+  class Row extends Component {
+    onMount() {
+      mounted.push(this.args.id);
+      renderer.destroy(root);
+    }
+  }
+  const renderer = makeTranspiler({ "x-row": { component: Row } });
+  const nodes = new TemplateParser().parse('<x-row @each="n of [1,2]" @key="n" @:id="n"/>');
+  renderer.transpile(nodes, {}, root);
+  expect(mounted).toEqual([1]);
+});
