@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { signal, effect, computed, batch } from "../src/signal";
 

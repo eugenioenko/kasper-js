@@ -24,11 +24,7 @@ jobs:
         with:
           # A main push can span several commits. Compare the whole push for Pages.
           fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - name: Install isolated workspace
         run: |
           pnpm install --frozen-lockfile
@@ -39,6 +35,8 @@ jobs:
           pnpm exec playwright install --only-shell chromium &
           browsers=$!
           pnpm build
+          # Browser checks run in parallel against this tracked distribution.
+          git diff --exit-code --stat -- dist/kasper.min.js
           pnpm --filter vite-plugin-kasper build
 
           pnpm --filter docs-web build &
@@ -56,14 +54,12 @@ jobs:
           pnpm --filter kasper-vscode build
           pnpm --filter kasper-vscode test
           pnpm type-check
-          pnpm lint
           pnpm test
 
           wait "$docs"
           wait "$browsers"
           node --test --test-concurrency=2 spec/{playground,learn,error-lab,hot,discovery,starters}.mjs
           wait "$starters"
-          node packages/benchmarks/run.js --smoke
 
       - name: Check for a docs deployment
         id: docs
@@ -86,16 +82,16 @@ jobs:
     container: mcr.microsoft.com/playwright:v1.62.1-noble
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm --filter kasper-js install --frozen-lockfile
-      - run: pnpm build
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter kasper-js --filter kasper-benchmarks install --frozen-lockfile
+      - run: pnpm lint
       - name: Test the runtime and UI in Chromium, Firefox and WebKit
         # Firefox requires HOME to belong to the user running the browser.
-        run: HOME="$(mktemp -d)" node --test spec/browser.cjs spec/ui.mjs
+        run: |
+          HOME="$(mktemp -d)"
+          export HOME
+          node --test spec/browser.cjs spec/ui.mjs
+          node packages/benchmarks/run.js --smoke
 
   deploy:
     needs: [verify, browsers]
