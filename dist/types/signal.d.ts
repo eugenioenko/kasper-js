@@ -3,6 +3,8 @@ type Subscriber = Listener & {
     derived?: ComputedSignal<any>;
     cause?: Write | null;
     cursor?: number;
+    deps?: Signal<any>[];
+    stopped?: boolean;
 };
 export declare function isQueued(run?: Subscriber): boolean;
 export declare function retainDependencies(): void;
@@ -33,13 +35,12 @@ export declare class Signal<T> {
 }
 declare class ComputedSignal<T> extends Signal<T> {
     get writable(): boolean;
-    inputs: Signal<any>[];
+    run: Subscriber;
     marked: number;
     dirty: boolean;
     cause: Write | null;
     private computing;
     private failure?;
-    private run;
     constructor(fn: () => T, options?: SignalOptions);
     markDependents(): void;
     private validate;
