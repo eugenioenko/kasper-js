@@ -45,7 +45,7 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
       else setAttribute.call(element, key, text);
     }
     if (key === "value") {
-      if (element instanceof HTMLOptionElement) optionsChanged(element.parentNode, owner);
+      if (element instanceof HTMLOptionElement) optionsChanged(element, owner);
       else if (element instanceof HTMLInputElement) syncControl(element);
     }
   }

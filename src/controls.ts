@@ -15,16 +15,15 @@ export function watchControl(element: Node, sync: () => void, fallback = false) 
   trackEffect(element, () => updates.delete(element));
 }
 
-// Form controls named "closest" can shadow the DOM method.
-export function closest(node: Node, tag: string): Element | null {
-  return node instanceof Element ? Element.prototype.closest.call(node, tag) : null;
-}
+// Mark select descendants once. Unrelated text and structural updates
+// should not walk the entire DOM ancestry looking for a select.
+export const selection = new WeakSet<Node>();
 
 // Reapply the model once the option list, labels and values have settled.
 // Initial mounting already sets the value after rendering children.
 export function optionsChanged(parent: Node, instance: Component) {
-  if (!instance || syncMount) return;
-  const select = closest(parent, "select");
+  if (syncMount || !selection.has(parent) || !instance) return;
+  const select = Element.prototype.closest.call(parent, "select");
   if (updates.has(select)) queueCommit(instance, select, () => syncControl(select));
 }
 
