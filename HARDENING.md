@@ -1302,3 +1302,21 @@ Only the intended empty-comment cases changed. No new default tests.
   Both browsers passed generators, iterators, array proxies, index resets,
   cancellation, error recovery and teardown. Extended an existing test
   with fewer lines. 757 tests in 1.63 s and 19,444 bytes gzip.
+
+### Hot edits and borrowed state
+
+- #165 passed in 74 s. The first six runs after the CI rebalance
+  finished in 67–78 s, median 73.5 s.
+- A hot edit could assign a previous field into an imported signal or
+  parent argument, even if the edit failed. Skip direct external signal
+  aliases including keyed props. Read data descriptors when inspecting
+  fields to avoid invoking unrelated application getters. This is shallow
+  ownership detection. Signals hidden inside arbitrary nested objects or
+  user-defined getters can still be indistinguishable from local state.
+- Writing a pristine textarea after a hot edit froze its live value.
+  Restore visible drafts only. Clones preserve the native dirty flag for
+  normalized input values, including ranges, email and dates. Select
+  restoration still matches by position. Tested pristine and edited
+  controls, rollback, direct imports, arguments and throwing getters in
+  Chromium and Firefox. Reused existing Vite saves and verified the
+  playground and all 12 checker tests. No production runtime changes.
