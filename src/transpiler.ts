@@ -194,20 +194,25 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   public visitTextKNode(node: KNode.Text, parent?: Node): void;
   public visitTextKNode(node: KNode.Text, parent?: RenderParent): void {
     const dynamic = node.value.includes("{{");
-    const text = document.createTextNode(dynamic ? "" : node.value);
-    if (!insert(parent, text) || !dynamic) return;
+    if (disposed(parent)) return;
+    const text: Text & BoundNode = document.createTextNode(dynamic ? "" : node.value);
+    append(parent, text);
+    if (!dynamic || text.$kasperEffects === null) return;
     const boundary = this.branch?.boundary;
     const stop = this.binding(node, () => {
       const newValue = this.interpreter.render(node);
       const instance = this.interpreter.scope.get("$instance");
       queueUpdate(instance, () => {
-        if (!disposed(text) && !boundary?.blocker && text.data !== newValue) {
+        if (text.$kasperEffects !== null && !boundary?.blocker && text.data !== newValue) {
           text.data = newValue;
           optionsChanged(text.parentNode, instance);
         }
       }, text);
     });
-    trackEffect(text, stop);
+    // Text cannot have named form controls and owns only this binding.
+    // Evaluation itself can unmount the text before the disposer is ready.
+    if (text.$kasperEffects === null) stop();
+    else text.$kasperEffects = [stop];
   }
 
   public visitAttributeKNode(node: KNode.Attribute, parent?: Node): void {
