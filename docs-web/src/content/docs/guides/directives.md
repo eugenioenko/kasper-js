@@ -121,7 +121,7 @@ You can also use `{{ }}` interpolation inside any standard attribute value for s
 Shorthand for dynamic class binding:
 
 ```html
-<div class="btn" @class="isPrimary ? 'btn-primary' : 'btn-secondary'"></div>
+<div @class="isPrimary ? 'btn btn-primary' : 'btn btn-secondary'"></div>
 ```
 
 ## @style

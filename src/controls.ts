@@ -9,7 +9,8 @@ export function syncControl(element: Node) {
   updates.get(element)?.();
 }
 
-export function watchControl(element: Node, sync: () => void) {
+export function watchControl(element: Node, sync: () => void, fallback = false) {
+  if (fallback && updates.has(element)) return;
   updates.set(element, sync);
   trackEffect(element, () => updates.delete(element));
 }
