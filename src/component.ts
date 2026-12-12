@@ -15,6 +15,7 @@ function ownedCallback<Args extends unknown[]>(owner: Component, fn: (...args: A
       const result = fn(...args);
       if (typeof (result as PromiseLike<unknown>)?.then === "function") Promise.resolve(result).catch(report);
     } catch (error) {
+      bindingFailed(error);
       report(error);
     }
   };
