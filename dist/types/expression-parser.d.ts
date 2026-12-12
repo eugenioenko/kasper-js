@@ -24,10 +24,7 @@ export declare class ExpressionParser {
     private call;
     private arrowParams;
     private entries;
-    private finishCall;
     private propertyName;
-    private dotGet;
-    private bracketGet;
     private primary;
     dictionary(): Expr.Expr;
     private propertyKey;

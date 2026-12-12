@@ -15,7 +15,7 @@ interface Operator {
 function lookupTables() {
   const words: Record<string, TokenType> = Object.create(null);
   const root: Operator = { next: undefined };
-  for (const [name, ...symbols] of definitions) {
+  for (const [name, , ...symbols] of definitions) {
     const type = TokenType[name];
     if (type >= TokenType.And) words[name.toLowerCase()] = type;
     for (const symbol of symbols) {
@@ -75,7 +75,7 @@ export class Scanner {
   }
 
   private addToken(tokenType: TokenType, literal: any): void {
-    const text = this.source.substring(this.start, this.current);
+    const text = this.source.slice(this.start, this.current);
     this.tokens.push(new Token(tokenType, text, literal, this.line, this.col));
   }
 
@@ -90,7 +90,7 @@ export class Scanner {
 
     if (this.eof()) this.error(KErrorCode.UNTERMINATED_STRING, { quote: quote });
     this.advance();
-    const value = this.source.substring(this.start + 1, this.current - 1);
+    const value = this.source.slice(this.start + 1, this.current - 1);
     this.addToken(quote !== "`" ? TokenType.String : TokenType.Template, value);
   }
 
@@ -106,7 +106,7 @@ export class Scanner {
       while (Utils.isDigit(this.peek())) this.advance();
     }
 
-    const value = this.source.substring(this.start, this.current);
+    const value = this.source.slice(this.start, this.current);
     this.addToken(TokenType.Number, Number(value));
   }
 
@@ -115,7 +115,7 @@ export class Scanner {
       this.advance();
     }
 
-    const value = this.source.substring(this.start, this.current);
+    const value = this.source.slice(this.start, this.current);
     this.addToken(tables.words[value.toLowerCase()] ?? TokenType.Identifier, value);
   }
 

@@ -256,17 +256,9 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   public visitLogicalExpr(expr: Expr.Logical): any {
     const left = this.evaluate(expr.left);
 
-    if (expr.operator.type === TokenType.Or) {
-      if (left) {
-        return left;
-      }
-    } else {
-      if (!left) {
-        return left;
-      }
-    }
-
-    return this.evaluate(expr.right);
+    return expr.operator.type === TokenType.Or
+      ? left || this.evaluate(expr.right)
+      : left && this.evaluate(expr.right);
   }
 
   public visitTernaryExpr(expr: Expr.Ternary): any {
