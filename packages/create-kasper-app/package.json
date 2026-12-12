@@ -6,6 +6,15 @@
   "bin": {
     "create-kasper-app": "./index.js"
   },
+  "files": [
+    "index.js",
+    "template/index.html",
+    "template/package.json",
+    "template/public",
+    "template/src",
+    "template/tsconfig.json",
+    "template/vite.config.ts"
+  ],
   "keywords": [
     "kasper",
     "create"

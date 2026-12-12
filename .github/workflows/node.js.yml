@@ -51,6 +51,9 @@ jobs:
       - name: Build template
         run: pnpm --filter kasper-template build
 
+      - name: Verify the packed starter outside the workspace
+        run: bash spec/packed-starter.sh
+
       - name: Lint
         run: pnpm lint
 
