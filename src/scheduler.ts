@@ -14,8 +14,10 @@ let batchingEnabled = true;
 
 function run(instance: Component, task: Task | "onChanges" | "onRender") {
   try {
-    if (typeof task === "function") task();
-    else instance[task]?.();
+    const result: unknown = typeof task === "function" ? task() : instance[task]?.();
+    if (typeof (result as PromiseLike<unknown>)?.then === "function") {
+      Promise.resolve(result).catch(error => handleError(error, "render", instance));
+    }
   } catch (error) {
     handleError(error, "render", instance);
   }
@@ -27,17 +29,17 @@ function flush() {
   const passes = new Map<Component, number>();
   for (const [instance, tasks] of queue) {
     queue.delete(instance);
-    if (instance.$abortController?.signal.aborted) continue;
     const count = (passes.get(instance) ?? 0) + 1;
     passes.set(instance, count);
     if (count > 100) {
       if (count === 101) handleError(new Error("Recursive component update limit exceeded"), "render", instance);
       continue;
     }
-    updating = instance;
-    currentTasks = tasks;
-    processed = new Set();
     try {
+      if (instance.$abortController?.signal.aborted) continue;
+      updating = instance;
+      currentTasks = tasks;
+      processed = new Set();
       run(instance, "onChanges");
       for (const [binding, task] of tasks) {
         if (instance.$abortController?.signal.aborted) break;
@@ -53,25 +55,26 @@ function flush() {
           run(instance, task);
         }
       }
+      if (!instance.$abortController?.signal.aborted) run(instance, "onRender");
+    } catch (error) {
+      // Even a throwing lifecycle property must not strand the rest of the queue.
+      handleError(error, "render", instance);
     } finally {
       commits = undefined;
       updating = undefined;
       currentTasks = undefined;
       processed = undefined;
     }
-    if (!instance.$abortController?.signal.aborted) run(instance, "onRender");
   }
   isScheduled = false;
 
-  // 2. Process nextTick callbacks
-  const callbacks = nextTickCallbacks.splice(0);
-  for (const cb of callbacks) {
-    try {
-      cb();
-    } catch (e) {
-      handleError(e, 'render');
-    }
-  }
+  for (const cb of nextTickCallbacks.splice(0)) run(undefined, cb);
+}
+
+function schedule() {
+  if (isScheduled) return;
+  isScheduled = true;
+  queueMicrotask(flush);
 }
 
 export function queueUpdate(instance: Component, task: Task, binding?: object) {
@@ -92,10 +95,7 @@ export function queueUpdate(instance: Component, task: Task, binding?: object) {
   }
   queue.get(instance)!.set(binding ?? {}, task);
 
-  if (!isScheduled) {
-    isScheduled = true;
-    queueMicrotask(flush);
-  }
+  schedule();
 }
 
 // DOM writes that depend on the final child list (such as selection)
@@ -130,20 +130,7 @@ export function flushSync(fn: () => void) {
 export function nextTick(): Promise<void>;
 export function nextTick(cb: Task): void;
 export function nextTick(cb?: Task): Promise<void> | void {
-  if (cb) {
-    nextTickCallbacks.push(cb);
-    if (!isScheduled) {
-      isScheduled = true;
-      queueMicrotask(flush);
-    }
-    return;
-  }
-
-  return new Promise((resolve) => {
-    nextTickCallbacks.push(resolve);
-    if (!isScheduled) {
-      isScheduled = true;
-      queueMicrotask(flush);
-    }
-  });
+  if (!cb) return new Promise<void>(resolve => nextTick(resolve));
+  nextTickCallbacks.push(cb);
+  schedule();
 }
