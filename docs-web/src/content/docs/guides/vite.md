@@ -112,3 +112,23 @@ The plugin transforms a `.kasper` file into a TypeScript module:
 At runtime, the scope resolver checks `$imports` as a fallback when a name is not found on the component instance — making imported functions, classes, and constants available in template expressions.
 
 The output is a standard ES module — no runtime overhead, no custom loader.
+
+## Checking components from a terminal
+
+With a plugin build that ships `kasper-check`, run these commands from the app directory.
+
+```sh
+npx kasper-check
+npx kasper-check src/components/Counter.kasper
+npx kasper-check --json src
+```
+
+The checker reads files without running component code. It checks named class exports,
+script syntax, template structure, interpolations and directive syntax. Run
+`npm run type-check` separately for TypeScript semantics. Dynamic names and method
+availability still depend on runtime scope.
+
+The JSON command prints an array of diagnostics with `file`, one-based `line`
+and `column`, `code`, `message`, `excerpt` and `hint`. An empty list means the
+check passed. Errors set exit status 1. Vite reports the first template error
+in the overlay with the same code and hint.

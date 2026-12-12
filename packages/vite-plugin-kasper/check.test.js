@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inspect } from "./dist/inspect.js";
+
+test("runtime imports omit comments and type-only bindings", () => {
+  const result = inspect(`<script>
+    // export class Ignore {}
+    import type { Foo } from './types';
+    import Default, { type Bar, value as renamed } from './helpers';
+    import * as Lib from './lib';
+    export class Real {}
+  </script>`, "Test.kasper");
+  assert.equal(result.className, "Real");
+  assert.deepEqual(result.imports, ["Default", "renamed", "Lib"]);
+  assert.deepEqual(result.diagnostics, []);
+});
+
+test("reports the original expression and line, including CRLF", () => {
+  const { diagnostics } = inspect('<template>\r\n  <li @each="row in rows">x</li>\r\n</template><script>export class List {}</script>', "List.kasper");
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].line, 2);
+  assert.equal(diagnostics[0].column, 14);
+  assert.match(diagnostics[0].hint, /item of/);
+});
+
+test("returns independent script, structural and expression errors as JSON", t => {
+  const dir = mkdtempSync(join(tmpdir(), "kasper-check-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "Broken.kasper");
+  writeFileSync(file, '<template>\n<p @else>{{x + }}</p>\n</template>\n<script>export class Foo { value = ; }</script>');
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./check.js", import.meta.url)), "--json", dir], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  const issues = JSON.parse(result.stdout);
+  assert.ok(issues.some(i => i.code.startsWith("TS") && i.line === 4));
+  assert.ok(issues.some(i => i.code === "K003-7"));
+  assert.ok(issues.some(i => i.code.startsWith("K004")));
+  assert.ok(issues.every(i => i.file === file && i.hint && i.excerpt));
+});
+
+test("rejects incomplete blocks and preserves source lines", () => {
+  const { diagnostics, script } = inspect("<template>\n<div>\n</template>\n<script>\nexport class A {}", "A.kasper");
+  assert.ok(diagnostics.some(d => d.code === "SFC001" && d.line === 4));
+  assert.ok(diagnostics.some(d => d.code.startsWith("K003")));
+  assert.equal(script.split("\n")[4], "export class A {}");
+});

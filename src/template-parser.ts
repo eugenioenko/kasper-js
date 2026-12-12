@@ -31,6 +31,7 @@ export class TemplateParser {
     for (const char of chars) {
       if (this.check(char)) {
         this.current += char.length;
+        this.col += char.length;
         return true;
       }
     }
@@ -45,6 +46,7 @@ export class TemplateParser {
       }
       if (!this.eof()) {
         this.current++;
+        this.col++;
       } else {
         this.error(KErrorCode.UNEXPECTED_EOF, { eofError: eofError });
       }
@@ -123,7 +125,7 @@ export class TemplateParser {
       this.match("/>") ||
       (SelfClosingTags.includes(name) && this.match(">"))
     ) {
-      return new Node.Element(name, attributes, [], true, this.line);
+      return new Node.Element(name, attributes, [], true, line);
     }
 
     if (!this.match(">")) {

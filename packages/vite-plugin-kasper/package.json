@@ -16,8 +16,12 @@
     "build": "tsc",
     "dev": "tsc --watch"
   },
-  "bin": { "kasper-types": "./types.js" },
+  "bin": {
+    "kasper-types": "./types.js",
+    "kasper-check": "./check.js"
+  },
   "files": [
+    "check.js",
     "types.js",
     "dist",
     "README.md",
@@ -32,10 +36,13 @@
   "author": "eugenioenko",
   "license": "MIT",
   "peerDependencies": {
-    "vite": ">=5.0.0"
+    "vite": ">=5.0.0",
+    "kasper-js": ">=0.3.25",
+    "typescript": ">=5.4"
   },
   "devDependencies": {
     "typescript": "^5.4.5",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "kasper-js": "workspace:*"
   }
 }

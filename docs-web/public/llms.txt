@@ -565,3 +565,6 @@ registry: {
 - Reactive updates are batched into microtasks; use `await nextTick()` to wait for DOM updates.
 - `<style>` blocks are global — prefix class names to avoid collisions
 - Use `@key` on `@each` whenever the list can change order or be partially updated
+
+## Diagnosing a .kasper file
+With a plugin build that provides kasper-check, run `npx kasper-check --json src` from the app root. Each diagnostic has file, line, column, code, message, excerpt and hint. Line and column start at 1. Correct the source .kasper file, rerun until the result is [] and run the starter's npm run type-check for script types. Never edit generated files in node_modules/.kasper.
