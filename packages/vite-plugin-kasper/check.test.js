@@ -76,3 +76,10 @@ test("scoping uses stable file identities and leaves regular styles alone", () =
   assert.notEqual(a.scope,inspect(source,"b.kasper").scope);
   assert.equal(inspect(source.replace(" scoped",""),"a.kasper").style, ".card {color:red}");
 });
+
+test("checks nested interpolations without running their expressions", () => {
+  const source = '<template><i>{{{a:{b:1}}.a.b}} {{`}}\n${missing?.name}`}}</i></template><script>export class Demo{}</script>';
+  const { diagnostics, warnings } = inspect(source, "Demo.kasper");
+  assert.deepEqual(diagnostics, []);
+  assert.deepEqual(warnings.map(w => [w.message, w.line, w.column]), [["Unknown template name missing", 2, 3]]);
+});

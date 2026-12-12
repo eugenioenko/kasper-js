@@ -432,6 +432,10 @@ describe("Interpreter", () => {
       expect(evaluate("`result: {{1 + 2}}`")).toBe("result: 3");
     });
 
+    it("supports dollar expressions and legacy currency prefixes together", () => {
+      expect(evaluate('`${count} at ${{price}}`', { count: 2, price: 3 })).toBe("2 at $3");
+    });
+
     it("multiple interpolations", () => {
       expect(evaluate("`{{a}} + {{b}} = {{a + b}}`", { a: 1, b: 2 })).toBe("1 + 2 = 3");
     });

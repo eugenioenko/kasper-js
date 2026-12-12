@@ -26,7 +26,8 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     visitListExpr(expr: Expr.List): any;
     visitSpreadExpr(expr: Expr.Spread): any;
     protected templateParse(source: string, each?: boolean): Expr.Expr[];
-    protected interpolateTemplate(text: string): string;
+    protected static interpolate(text: string, resolve: (source: string, offset: number) => string, literal?: boolean): string;
+    protected interpolateTemplate(text: string, literal?: boolean): string;
     visitTemplateExpr(expr: Expr.Template): any;
     visitBinaryExpr(expr: Expr.Binary): any;
     private binary;

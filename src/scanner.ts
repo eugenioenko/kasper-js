@@ -1,3 +1,4 @@
+import { commentEnd } from "./interpolation";
 import * as Utils from "./utils";
 import { Token, TokenType } from "./types/token";
 import * as KErrorCode from "./types/codes";
@@ -68,21 +69,6 @@ export class Scanner {
     return this.source.charAt(this.current + offset);
   }
 
-  private comment(): void {
-    while (this.peek() !== "\n" && !this.eof()) {
-      this.advance();
-    }
-  }
-
-  private multilineComment(): void {
-    while (!this.eof() && !(this.peek() === "*" && this.peek(1) === "/")) {
-      this.advance();
-    }
-    if (this.eof()) this.error(KErrorCode.UNTERMINATED_COMMENT);
-    this.advance();
-    this.advance();
-  }
-
   private string(quote: string): void {
     while (this.peek() !== quote && !this.eof()) {
       this.advance();
@@ -126,8 +112,12 @@ export class Scanner {
     if (Utils.isDigit(char)) return this.number();
     if (char === "'" || char === '"' || char === "`") return this.string(char);
     if (char === "/") {
-      if (this.match("/")) return this.comment();
-      if (this.match("*")) return this.multilineComment();
+      const end = commentEnd(this.source, this.start);
+      if (end) {
+        while (this.current < end || (end < 0 && !this.eof())) this.advance();
+        if (end < 0) this.error(KErrorCode.UNTERMINATED_COMMENT);
+        return;
+      }
     }
     this.addToken(this.operator(char), null);
   }

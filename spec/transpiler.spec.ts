@@ -63,6 +63,15 @@ describe("Transpiler", () => {
       expect(container.textContent).toBe("Hello World!");
     });
 
+    it("matches braces across objects, strings, comments and template literals", async () => {
+      const n = signal(1);
+      const html = '<p>{{{a:{b:2}}.a.b}} {{&quot;}} <&quot;}} {{n.value // }}\n + 1}} {{`hi {{n.value}}`}}</p><i>${n}</i>';
+      const el = transpile(html, { n });
+      n.value = 3;
+      await nextTick();
+      expect(el.textContent).toBe("2 }} < 4 hi 3${n}");
+    });
+
     it("handles multiline interpolation", () => {
       const source = "{{ \n  1 + \n  1 \n }}";
       const container = transpile(source);
