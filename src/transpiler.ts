@@ -1,3 +1,4 @@
+import { bindingError, elementError } from "./diagnostics";
 import { type BoundNode, trackEffect, trackBoundary, clearBoundary, refreshChildren, destroyInstance, destroyNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
@@ -156,71 +157,27 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
   }
 
-  private bindingError(error: unknown, instance: any, node: KNode.KNode) {
-    const err = error instanceof KasperError ? error : new KasperError(
-      KErrorCode.RUNTIME_ERROR, { message: error instanceof Error ? error.message : String(error) }
-    );
-    if (err !== error) err.cause = error;
-    if (err.directive) return err;
-
-    const source = instance?.constructor?.$source;
-    err.component = instance?.constructor?.name;
-    err.file = source?.file;
-    err.line = (source?.offset ?? 0) + node.line;
-    err.directive = node.type === "attribute" ? (node as KNode.Attribute).name : "{{ }}";
-    err.message += `\n  at ${err.file ?? err.component ?? "template"}:${err.line} (${err.directive})`;
-
-    const name = err.code === KErrorCode.NOT_A_FUNCTION && err.args.name;
-    if (name && instance && this.mode === "development") {
-      // Suggest a method one insertion, deletion or substitution away.
-      const similar = Object.keys(instance).find(key => {
-        if (key === name || Math.abs(key.length - name.length) > 1 ||
-            typeof Object.getOwnPropertyDescriptor(instance, key)?.value !== "function") return false;
-        let i = 0;
-        while (key[i] === name[i]) i++;
-        return key.slice(i + Number(key.length >= name.length)) === name.slice(i + Number(name.length >= key.length));
-      });
-      err.hint = similar ? `Did you mean "${similar}"?` : "Check the method name and template imports.";
-      err.message += "\n  " + err.hint;
-    }
-    return err;
-  }
-
-  // Creates an effect that restores the current scope on every re-run,
-  // so effects set up inside @each always evaluate in their item scope.
   private scopedEffect(node: KNode.KNode, fn: () => void): () => void {
-    const scope = this.interpreter.scope;
-    return effect(() => {
-      const prev = this.interpreter.scope;
-      this.interpreter.scope = scope;
-      try {
-        fn();
-      } catch (e) {
-        const instance = scope.get("$instance");
-        const error = this.bindingError(e, instance, node);
-        if (!isBatching()) throw error;
-        bindingFailed(e);
-        untracked(() => handleError(error, "render", instance));
-      } finally {
-        this.interpreter.scope = prev;
-      }
-    });
+    return effect(this.scopedRefresh(fn, node));
   }
 
-  // Wraps a refresh function so it restores the correct scope when called
-  // directly by refreshNode (outside of the signal effect machinery).
-  private scopedRefresh(fn: () => void): () => void {
+  // Both direct keyed refreshes and effects run in their captured scope.
+  // A synchronous failure during effect setup must roll back the mount.
+  private scopedRefresh(fn: () => void, node?: KNode.KNode): () => void {
     const scope = this.interpreter.scope;
     return () => {
-      const prev = this.interpreter.scope;
+      const previous = this.interpreter.scope;
       this.interpreter.scope = scope;
       try {
         fn();
-      } catch (error) {
-        bindingFailed(error);
-        handleError(error, "render", scope.get("$instance"));
+      } catch (cause) {
+        const instance = scope.get("$instance");
+        const error = node ? bindingError(cause, instance, node, this.mode) : cause;
+        if (node && !isBatching()) throw error;
+        bindingFailed(cause);
+        untracked(() => handleError(error, "render", instance));
       } finally {
-        this.interpreter.scope = prev;
+        this.interpreter.scope = previous;
       }
     };
   }
@@ -345,7 +302,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           if (!boundary.disposed) clearBoundary(boundary);
         });
         bindingFailed(error);
-        throw this.bindingError(error, instance, source);
+        throw bindingError(error, instance, source, this.mode);
       }
       this.queueStructure(instance, boundary, () => {
         if (boundary.disposed) return;
@@ -679,14 +636,13 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       // Selects cannot apply the initial value until their options exist.
       if (!binding && element instanceof HTMLSelectElement) syncControl(element);
       return element;
-    } catch (e: any) {
+    } catch (e) {
       // Attribute bindings may already exist before the element is inserted.
       if (element && element !== parent) {
         destroyNode(element);
         element.parentNode?.removeChild(element);
       }
-      if (e instanceof KasperError) throw e.withTag(node.name);
-      this.error(KErrorCode.RUNTIME_ERROR, { message: e?.message || String(e) }, node.name);
+      throw elementError(e, node.name);
     } finally {
       this.interpreter.scope = restoreScope;
     }
@@ -720,7 +676,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     bindEvent(element, attr.name, instance?.$abortController?.signal, event => {
       const listenerScope = new CallbackScope(owner, { $event: event });
       const report = (error: unknown) => {
-        handleError(this.bindingError(error, instance, attr), "event", instance);
+        handleError(bindingError(error, instance, attr, this.mode), "event", instance);
       };
       try {
         const result = this.interpreter.execute(attr.value, listenerScope);
@@ -787,15 +743,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   public error(code: KErrorCodeType, args: any, tagName?: string): void {
-    let finalArgs = args;
-    if (typeof args === "string") {
-      const cleanMessage = args.includes("Runtime Error")
-        ? args.replace("Runtime Error: ", "")
-        : args;
-      finalArgs = { message: cleanMessage };
-    }
-
-    throw new KasperError(code, finalArgs, { tag: tagName });
+    if (typeof args === "string") args = { message: args.replace("Runtime Error: ", "") };
+    throw new KasperError(code, args, { tag: tagName });
   }
-
 }

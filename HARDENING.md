@@ -466,3 +466,15 @@ Only the intended empty-comment cases changed. No new default tests.
   Keyed update 2.19 → 2.11 ms, reverse 2.53 → 2.57 ms locally.
 - Follow up on decoration of thrown values in shared reactive bindings
   and rejected promises outside the queued lifecycle.
+
+### Binding diagnostics
+
+- #113 passed in 81 s. Extract error decoration from the transpiler
+  and share scope restoration for keyed refreshes and effects. Formatting
+  and recovery callbacks do not subscribe the binding to more signals.
+- A writing app received an event error instead of the reading app's
+  render failure for all four Chromium and Firefox repros. Null-prototype
+  objects, throwing message getters, proxies and frozen Kasper errors now
+  reach the reader with the original cause, directive and line number.
+  A failing source metadata getter can still prevent location reporting.
+  Added one synchronous regression and rechecked computed error counts.
