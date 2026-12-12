@@ -74,11 +74,11 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     const capturedScope = this.scope;
     return (...args: any[]) => {
       const prev = this.scope;
-      const locals = Object.create(null);
+      const locals = new CallbackScope(capturedScope);
       for (let i = 0; i < expr.params.length; i++) {
-        locals[expr.params[i].lexeme] = args[i];
+        locals.values[expr.params[i].lexeme] = args[i];
       }
-      this.scope = new CallbackScope(capturedScope, locals);
+      this.scope = locals;
       try {
         return this.evaluate(expr.body);
       } finally {

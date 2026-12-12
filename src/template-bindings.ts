@@ -1,13 +1,24 @@
 import { eventBinding } from "./events";
 import type { Attribute, Element, KNode } from "./types/nodes";
 
+const reserved = new Set(["@if", "@elseif", "@else", "@each", "@let", "@key", "@ref", "@bind", "@slot"]);
+
 class Bindings {
   private source: Attribute[];
   private names: string[];
 
   constructor(private tag: string, attributes: Attribute[]) {
     this.source = attributes.slice();
-    this.names = attributes.map(attr => attr.name);
+    this.names = attributes.map(attr => {
+      const name = attr.name;
+      if (!name.startsWith("@")) this.plain.push(attr);
+      else if (name.startsWith("@on:")) this.events.push(eventBinding(attr));
+      else if (name.startsWith("@:")) this.args.push(attr);
+      else if (reserved.has(name) || (tag === "slot" && name === "@name")) {
+        this.directives[name] ??= attr;
+      } else this.shorthand.push(attr);
+      return name;
+    });
   }
 
   // TemplateParser exposes mutable nodes. Values can change in place, but
@@ -29,7 +40,6 @@ class Bindings {
 
 const empty = new Bindings("", []);
 const cache = new WeakMap<Element, Bindings>();
-const reserved = new Set(["@if", "@elseif", "@else", "@each", "@let", "@key", "@ref", "@bind", "@slot"]);
 
 // Template nodes are shared across rows and instances. Only classify syntax
 // here. Scopes, expression results and disposers belong to individual mounts.
@@ -38,15 +48,6 @@ export function bindings(node: Element) {
   let result = cache.get(node);
   if (result?.matches(node)) return result;
   result = new Bindings(node.name, node.attributes as Attribute[]);
-  for (const attr of node.attributes as Attribute[]) {
-    const name = attr.name;
-    if (!name.startsWith("@")) result.plain.push(attr);
-    else if (name.startsWith("@on:")) result.events.push(eventBinding(attr));
-    else if (name.startsWith("@:")) result.args.push(attr);
-    else if (reserved.has(name) || (node.name === "slot" && name === "@name")) {
-      result.directives[name] ??= attr;
-    } else result.shorthand.push(attr);
-  }
   cache.set(node, result);
   return result;
 }

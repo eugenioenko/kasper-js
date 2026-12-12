@@ -48,7 +48,8 @@ export function eventBinding(attr: Attribute) {
       if (once) remove();
       if (prevent) event.preventDefault();
       if (stop) event.stopPropagation();
-      const listenerScope = new CallbackScope(owner, { $event: event });
+      const listenerScope = new CallbackScope(owner);
+      listenerScope.values.$event = event;
       const report = reportEvent.bind(null, renderer, instance, attr);
       try {
         interpreter.execute(attr.value, listenerScope, false, result => observeResult(result, instance, report));
