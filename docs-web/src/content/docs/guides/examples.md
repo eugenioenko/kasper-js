@@ -128,3 +128,20 @@ Interactive hex color picker with live preview and history.
 Demonstrates the `|>` pipeline operator in template expressions, chaining transformation functions inline.
 
 **Showcases:** pipeline operator `|>`, expression language depth, functional data transformations.
+
+## Playground
+
+Open the [playground](/playground/) to edit a project in your browser. Start
+with **Examples**, edit a file, and watch **Signals** or **Console**. Add a
+file with **+** and import it from a component or `main.ts`. Projects support
+up to 40 sibling files and 250 KB of source. The sandbox supports local
+TypeScript, JavaScript, CSS, Kasper components and `kasper-js`. It blocks
+network requests. Download the ZIP and run `npm install` and `npm run dev`
+for external packages or network access.
+
+Component edits preserve compatible signals when **Hot updates** is on.
+Editing a script module, changing the file list or pressing **Run** starts a
+new preview. Save a named copy under **Projects** before switching examples.
+Up to eight recent projects are kept in this browser. **Share** encodes
+the files into the URL fragment. Review shared source before pressing **Run**.
+Never include credentials in shared code.

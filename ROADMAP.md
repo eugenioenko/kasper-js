@@ -4,14 +4,14 @@ Each checked item has working code or content on the main branch and a correspon
 
 ## Playground
 
-- [ ] 01 Multi-file projects
-- [ ] 02 Shareable project URLs
-- [ ] 03 Example gallery
-- [ ] 04 Live compiler and runtime diagnostics
-- [ ] 05 Downloadable Vite projects
-- [ ] 06 Reactive inspector
-- [ ] 07 Local projects and preferences
-- [ ] 08 Responsive preview
+- [x] 01 Multi-file projects
+- [x] 02 Shareable project URLs
+- [x] 03 Example gallery
+- [x] 04 Live compiler and runtime diagnostics
+- [x] 05 Downloadable Vite projects
+- [x] 06 Reactive inspector
+- [x] 07 Local projects and preferences
+- [x] 08 Responsive preview
 
 ## Discoverability
 

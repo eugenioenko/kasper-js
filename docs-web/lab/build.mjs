@@ -1,0 +1,42 @@
+import { build } from "esbuild";
+import { mkdirSync, copyFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+
+const outdir = "public/generated";
+mkdirSync(outdir, { recursive: true });
+const options = {
+  bundle: true,
+  minify: true,
+  platform: "browser",
+  target: "es2022",
+  define: { "process.env.NODE_ENV": '"production"' },
+  alias: { "kasper-js": resolve("../dist/kasper.min.js") },
+};
+await build({
+  ...options,
+  entryPoints: ["lab/editor.js", "lab/compiler.js"],
+  format: "esm",
+  splitting: true,
+  outdir,
+});
+await build({
+  ...options,
+  entryPoints: ["lab/frame.js"],
+  format: "iife",
+  outfile: outdir + "/frame.js",
+});
+copyFileSync("../dist/kasper.min.js", outdir + "/kasper.min.js");
+// Export projects against the same local builds used by the preview.
+for (const [cwd, name] of [
+  ["..", "core"],
+  ["../packages/vite-plugin-kasper", "plugin"],
+]) {
+  const file = execFileSync(
+    "npm",
+    ["pack", "--silent", "--pack-destination", resolve(outdir)],
+    { cwd, encoding: "utf8" },
+  ).trim();
+  const { renameSync } = await import("node:fs");
+  renameSync(outdir + "/" + file, outdir + "/" + name + ".tgz");
+}
