@@ -39,7 +39,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   private scanner = new Scanner();
   private parser = new ExpressionParser();
   private templateParser = new TemplateParser();
-  private interpreter = new Interpreter();
+  private interpreter = new Interpreter(false);
+  private expressions = new Map<string, ReturnType<ExpressionParser["parse"]>>();
   public registry: ComponentRegistry = {};
   public mode: "development" | "production" = "development";
   private isRendering = false;
@@ -173,10 +174,20 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     };
   }
 
+  private parseExpressions(source: string, each = false) {
+    const key = (each ? "each:" : "expr:") + source;
+    const cached = this.expressions.get(key);
+    if (cached) return cached;
+    const tokens = this.scanner.scan(source);
+    const expressions = each ? [this.parser.foreach(tokens)] : this.parser.parse(tokens, source);
+    if (this.expressions.size >= 512) this.expressions.delete(this.expressions.keys().next().value!);
+    this.expressions.set(key, expressions);
+    return expressions;
+  }
+
   // evaluates expressions and returns the result of the first evaluation
   private execute(source: string, overrideScope?: Scope): any {
-    const tokens = this.scanner.scan(source);
-    const expressions = this.parser.parse(tokens, source);
+    const expressions = this.parseExpressions(source);
 
     const restoreScope = this.interpreter.scope;
     if (overrideScope) {
@@ -364,9 +375,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     const originalScope = this.interpreter.scope;
 
     const run = () => {
-      const tokens = this.scanner.scan(each.value);
       const [name, key, iterable] = this.interpreter.evaluate(
-        this.parser.foreach(tokens)
+        this.parseExpressions(each.value, true)[0]
       );
       const instance = this.interpreter.scope.get("$instance");
 
@@ -431,9 +441,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     const keyedNodes = new Map<any, Node>();
 
     const run = () => {
-      const tokens = this.scanner.scan(each.value);
       const [name, indexKey, iterable] = this.interpreter.evaluate(
-        this.parser.foreach(tokens)
+        this.parseExpressions(each.value, true)[0]
       );
       const instance = this.interpreter.scope.get("$instance");
 
@@ -938,8 +947,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   private evaluateExpression(source: string): string {
-    const tokens = this.scanner.scan(source);
-    const expressions = this.parser.parse(tokens, source);
+    const expressions = this.parseExpressions(source);
 
     let result = "";
     for (const expression of expressions) {

@@ -8,6 +8,7 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private parser;
     private templateParser;
     private interpreter;
+    private expressions;
     registry: ComponentRegistry;
     mode: "development" | "production";
     private isRendering;
@@ -20,6 +21,7 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private bindMethods;
     private scopedEffect;
     private scopedRefresh;
+    private parseExpressions;
     private execute;
     transpile(nodes: KNode.KNode[], entity: any, container: Element): Node;
     visitElementKNode(node: KNode.Element, parent?: Node): void;

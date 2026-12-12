@@ -10,15 +10,29 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   private scanner = new Scanner();
   private parser = new Parser();
 
+  // Cached trees must never retain component instances or event objects.
+  constructor(private recordResults = true) {}
+
   public evaluate(expr: Expr.Expr): any {
-    return (expr.result = expr.accept(this));
+    const result = expr.accept(this);
+    if (this.recordResults) expr.result = result;
+    return result;
+  }
+
+  private resolveCall(expr: Expr.Expr) {
+    if (!(expr instanceof Expr.Get)) return { callee: this.evaluate(expr), receiver: undefined };
+    const receiver = this.evaluate(expr.entity);
+    const key = this.evaluate(expr.key);
+    const callee = !receiver && expr.type === TokenType.QuestionDot ? undefined : receiver[key];
+    if (this.recordResults) expr.result = callee;
+    return { callee: callee, receiver: receiver };
   }
 
   public visitPipelineExpr(expr: Expr.Pipeline): any {
     const value = this.evaluate(expr.left);
 
     if (expr.right instanceof Expr.Call) {
-      const callee = this.evaluate(expr.right.callee);
+      const { callee, receiver } = this.resolveCall(expr.right.callee);
       const args = [value];
       for (const arg of expr.right.args) {
         if (arg instanceof Expr.Spread) {
@@ -28,7 +42,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
         }
       }
       if (expr.right.callee instanceof Expr.Get) {
-        return callee.apply(expr.right.callee.entity.result, args);
+        return callee.apply(receiver, args);
       }
       return callee(...args);
     }
@@ -275,7 +289,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
 
   public visitCallExpr(expr: Expr.Call): any {
     // verify callee is a function
-    const callee = this.evaluate(expr.callee);
+    const { callee, receiver } = this.resolveCall(expr.callee);
     if (callee == null && expr.optional) return undefined;
     if (typeof callee !== "function") {
       this.error(KErrorCode.NOT_A_FUNCTION, { callee: callee }, expr.line);
@@ -291,7 +305,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     }
     // execute function — preserve `this` for method calls
     if (expr.callee instanceof Expr.Get) {
-      return callee.apply(expr.callee.entity.result, args);
+      return callee.apply(receiver, args);
     } else {
       return callee(...args);
     }

@@ -93,3 +93,14 @@ it.each([true, false])("disposes lazy fallbacks once, removed early = %s", async
   expect(destroy).toHaveBeenCalledOnce();
   expect(mount).toHaveBeenCalledTimes(removed ? 0 : 1);
 });
+
+it("evaluates cached method calls with the current row as receiver", async () => {
+  const root = document.createElement("div");
+  const format = function (this: { label: string }, suffix: string) { return this.label + suffix; };
+  const rows = signal([{ id: 1, label: "A", format }, { id: 2, label: "B", format }]);
+  transpile(`<p @each="row of rows.value" @key="row.id">{{ row.format('!') }}</p>`, { rows }, root);
+  expect(root.textContent).toBe("A!B!");
+  rows.value = [{ id: 2, label: "C", format }, { id: 1, label: "D", format }];
+  await nextTick();
+  expect(root.textContent).toBe("C!D!");
+});
