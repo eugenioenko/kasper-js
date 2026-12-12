@@ -229,3 +229,20 @@ Only the intended empty-comment cases changed. No new default tests.
   avoid duplicate render hooks and keep error-handler reads untracked.
   Two new lifecycle cases failed before the change. Independent checks also
   covered replacing a root during argument, attribute and text evaluation.
+
+### Dynamic dependency stress
+
+- #96 passed in 73 s. The median of the five successful PR runs through
+  #96 was 74 s including queue time.
+- A valid reversal of a dependency could trigger a false cycle. Walking old
+  clean dependencies recursively also lost updates on a 10,000-node branch.
+  Validate iteratively, stop checking old inputs once reevaluation is needed
+  and notify readers of distinct failures across batch reads. Run
+  `node packages/benchmarks/signals.mjs --stress` for the long branch.
+- Review covered 51,700 randomized batches, 1,500 cycles and graphs up to
+  50,000 deep. A wholesale graph reversal can still require nested JavaScript
+  calls to discover completely new inputs. Limit simultaneous nested pulls
+  to 512 and report an error while draining the queue. Probes with 513 to
+  10,000 switched dependencies recovered, including unchanged leaves and
+  callbacks catching errors. The existing 100-step bound for effect writes
+  also limits long acyclic effect pipelines. Review that separately.
