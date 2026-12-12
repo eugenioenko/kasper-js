@@ -20,20 +20,17 @@ function transpile(
 }
 
 describe("Keyboard Modifiers", () => {
-  it("should support .enter modifier", () => {
-    let called = false;
-    const container = transpile('<input @on:keydown.enter="handler()" />', {
-      handler: () => { called = true; }
-    });
-    const input = container.querySelector("input")!;
-
-    // Dispatch a non-enter key
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
-    expect(called).toBe(false);
-
-    // Dispatch enter key
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    expect(called).toBe(true);
+  it("consumes .once on the first matching key before reentrant dispatch", () => {
+    let calls = 0;
+    const press = (key: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key: key }));
+    const input = transpile('<input @on:keydown.enter.once="hit()" />', {
+      hit() { if (++calls === 1) press("Enter"); },
+    }).firstElementChild!;
+    press("a");
+    expect(calls).toBe(0);
+    press("Enter");
+    press("Enter");
+    expect(calls).toBe(1);
   });
 
   it("should support .escape modifier", () => {
