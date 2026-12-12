@@ -48,6 +48,7 @@ export function reconcile(
   for (const [key, scope] of pending) {
     if (boundary.disposed) return;
     let row = mounted.get(key);
+    const reused = !!row;
     if (row) {
       Object.assign(row.scope.values, scope.values);
       const content = row.content;
@@ -81,7 +82,12 @@ export function reconcile(
       }
       cursor = content.end;
     } else {
-      if (before !== content) move(boundary.parent, content, before);
+      // One displaced row may precede an otherwise correctly ordered run.
+      // Leave the run in place and move that row when its key is visited.
+      // New rows must still be inserted before stable siblings.
+      if (before !== content && !(reused && before && before !== boundary.end && nextSibling(before) === content)) {
+        move(boundary.parent, content, before);
+      }
       cursor = content;
     }
   }
