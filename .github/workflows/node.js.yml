@@ -77,3 +77,6 @@ jobs:
 
       - name: Reproduce diagnostics and verify fixes
         run: node spec/error-lab.mjs
+
+      - name: Validate benchmark fixtures
+        run: node packages/benchmarks/run.js --smoke

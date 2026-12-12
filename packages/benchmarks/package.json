@@ -1,0 +1,13 @@
+{
+  "name": "kasper-benchmarks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node run.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright": "1.62.1",
+    "vue": "^3.5.47"
+  }
+}
