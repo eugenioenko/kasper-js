@@ -542,6 +542,21 @@ describe("Transpiler", () => {
       expect(el.textContent).toBe("A");
     });
 
+    it("installs repeated native children in order and retires their listeners", async () => {
+      const rows = signal([1, 2]), pick = vi.fn();
+      const el = transpile(
+        '<li @each="r of rows" @key="r"><b>{{count($ref)}}</b><button @on:click="pick(r)">go</button></li>',
+        { rows, pick, count: (b: HTMLElement) => b.parentElement.childElementCount },
+      );
+      expect(el.textContent).toBe("1go1go");
+      const [first, second] = el.querySelectorAll("button");
+      rows.value = [2, 3];
+      await nextTick();
+      first.click();
+      second.click();
+      expect(pick.mock.calls).toEqual([[2]]);
+    });
+
     it("refreshes mutable keyed rows in order and switches signal dependencies", async () => {
       const old = signal("A"), item = { label: "one", name: old }, list = signal([item]);
       const el = transpile('<li @each="r of list" @key="1" @title="r.label">{{r.label}}<b>{{r.name}}</b></li>', { list });

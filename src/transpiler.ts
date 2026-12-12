@@ -1,3 +1,4 @@
+import { rowTemplate } from "./row-template";
 import { descriptor } from "./utils";
 import { claim, clear } from "./mount";
 import { abortOwner } from "./abort";
@@ -201,6 +202,10 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const text: Text & BoundNode = document.createTextNode(dynamic ? "" : node.value);
     append(parent, text);
     if (!dynamic || text.$kasperEffects === null) return;
+    this.bindText(node, text);
+  }
+
+  private bindText(node: KNode.Text, text: Text & BoundNode) {
     const boundary = this.branch?.boundary;
     const stop = this.binding(node, () => {
       const newValue = this.interpreter.render(node);
@@ -315,8 +320,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const mounted = keyAttr && new Map<unknown, Row>();
 
     const branch = { boundary: boundary };
-    const render = (scope: Scope, target: Boundary, owner = branch) =>
-      this.renderIn(scope, owner, () => this.createElement(node, target));
 
     boundary.track(this.binding(each, () => {
       try {
@@ -344,6 +347,19 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           } else items.push(item);
         }
         queueStructure(boundary, () => {
+          // Build once on demand. Pure reorders need no template, and edits
+          // to public nodes between list updates must affect new rows.
+          let template: ReturnType<typeof rowTemplate> | null;
+          const render = (scope: Scope, target: Boundary, owner = branch) =>
+            this.renderIn(scope, owner, () => {
+              if (template === undefined) {
+                const repeated = (pending?.size ?? items.length) > 1;
+                template = repeated && !selection.has(boundary.parent) && this.constructor === Transpiler
+                  ? rowTemplate(node, this, this.interpreter, this.bindText.bind(this), boundary.owner?.$abortController?.signal)
+                  : null;
+              }
+              return template ? template(target) : this.createElement(node, target);
+            });
           if (pending) return reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
           boundary.clear();
           for (const item of items) {
