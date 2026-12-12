@@ -221,3 +221,20 @@ it("keeps the latest root mounted from a teardown hook", () => {
   tick.value++;
   expect([root.textContent, ...calls]).toEqual(["last", "last"]);
 });
+
+it("keeps pending DOM writes and failures in their own app during another mount", async () => {
+  const n = signal(0), failed = vi.fn();
+  class Reader extends Component {
+    n = n;
+    static template = '<b>{{n.value}}</b><i @if="n.value == 1">stale</i>{{check()}}';
+    check() { if (n.value === 2) throw Error("reader"); return ""; }
+  }
+  class Writer extends Component { onMount() { n.value = 2; } }
+  const root = document.createElement("div");
+  App({ root, registry: { "kasper-app": { component: Reader } }, onError: failed });
+  n.value = 1;
+  transpile("<x-writer/>", {}, document.createElement("div"), { "x-writer": { component: Writer } });
+  await nextTick();
+  expect(root.textContent).toBe("2");
+  expect(failed).toHaveBeenCalledOnce();
+});

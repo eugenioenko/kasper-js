@@ -1,16 +1,16 @@
-import { Component } from "./component";
+import type { Component } from "./component";
 import { observeResult, handleError } from "./error-handler";
 
 type Task = () => void;
 
-const queue = new Map<Component, Map<object, Task>>();
+type Tasks = Map<object, Task | null>;
+const queue = new Map<Component, Tasks>();
 const nextTickCallbacks: Task[] = [];
 let updating: Component | undefined;
-let currentTasks: Map<object, Task> | undefined;
-let processed: Set<object> | undefined;
+let currentTasks: Tasks | undefined;
 let commits: Map<object, Task> | undefined;
 let isScheduled = false;
-let batchingEnabled = true;
+export let syncMount: object | null = null;
 
 function run(instance: Component, task: Task | "onChanges" | "onRender") {
   try {
@@ -36,11 +36,12 @@ function flush() {
       if (instance.$abortController?.signal.aborted) continue;
       updating = instance;
       currentTasks = tasks;
-      processed = new Set();
       run(instance, "onChanges");
       for (const [binding, task] of tasks) {
         if (instance.$abortController?.signal.aborted) break;
-        processed.add(binding);
+        // A null entry marks a consumed binding. Replacing an existing
+        // Map value does not change iteration order.
+        tasks.set(binding, null);
         run(instance, task);
       }
       // A property setter can schedule another render. The current task
@@ -60,7 +61,6 @@ function flush() {
       commits = undefined;
       updating = undefined;
       currentTasks = undefined;
-      processed = undefined;
     }
   }
   isScheduled = false;
@@ -75,7 +75,7 @@ function schedule() {
 }
 
 export function queueUpdate(instance: Component, task: Task, binding?: object) {
-  if (!batchingEnabled) {
+  if (syncMount) {
     task();
     // During sync mount, we don't call onChanges or onRender here.
     // onRender is called manually at the end of transpile/bootstrap.
@@ -83,14 +83,13 @@ export function queueUpdate(instance: Component, task: Task, binding?: object) {
   }
 
   // New bindings created by a structural directive belong to its render.
-  if (binding && updating === instance && currentTasks && !processed?.has(binding)) {
+  if (binding && currentTasks && updating === instance && currentTasks.get(binding) !== null) {
     currentTasks.set(binding, task);
     return;
   }
-  if (!queue.has(instance)) {
-    queue.set(instance, new Map());
-  }
-  queue.get(instance)!.set(binding ?? {}, task);
+  let pending = queue.get(instance);
+  if (!pending) queue.set(instance, pending = new Map());
+  pending.set(binding ?? {}, task);
 
   schedule();
 }
@@ -98,7 +97,7 @@ export function queueUpdate(instance: Component, task: Task, binding?: object) {
 // DOM writes that depend on the final child list (such as selection)
 // must finish before onRender, even when option updates enqueue more work.
 export function queueCommit(instance: Component, key: object, task: Task) {
-  if (!batchingEnabled) task();
+  if (syncMount) task();
   else if (updating === instance) (commits ??= new Map()).set(key, task);
   else queueUpdate(instance, () => queueCommit(instance, key, task), key);
 }
@@ -107,18 +106,12 @@ export function isUpdating(instance: Component) {
   return updating === instance;
 }
 
-export function isBatching(): boolean {
-  return batchingEnabled;
-}
-
-export function flushSync(fn: () => void) {
-  const prev = batchingEnabled;
-  batchingEnabled = false;
-  try {
-    fn();
-  } finally {
-    batchingEnabled = prev;
-  }
+// Nested components share the initial synchronous render. A null mount
+// restores normal scheduling for effects created outside that render.
+export function inMount(fn: () => void, mount: object | null = {}) {
+  const prev = syncMount;
+  syncMount = mount;
+  try { fn(); } finally { syncMount = prev; }
 }
 
 /**

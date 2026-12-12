@@ -535,3 +535,17 @@ Only the intended empty-comment cases changed. No new default tests.
   20.9 ms against #116, including deferred formatting of EOF diagnostics.
   Gzip 19,266 → 19,441 bytes. CI caught generic EOF errors masking
   K002-1 and K002-2. Preserve both scanner codes in interpolation.
+
+### Synchronous mount isolation
+
+- #118 retry passed in 69 s. A nested mount could roll another app's DOM
+  back to a queued value or throw its binding error into the new app.
+  Give each mount an identity. Only its own bindings inherit synchronous
+  writes. A child asked to render again during that same mount shares it.
+- A blanket signal batch broke constructor effects, synchronous fallbacks
+  and recursive prop detection. Discarded it. Reuse task map entries to
+  mark completed writes and the existing scope restoration for slots.
+- Local Chromium and Firefox covered both write orders, conditionals,
+  keyed rows, errors and cross-app mounts. Independent review checked
+  manual sibling and foreign renders. Row timings varied between runs,
+  with about 8 KiB added per 1k interactive rows. Gzip 19,451 bytes.
