@@ -45,7 +45,7 @@ export class MyComponent extends Component { ... }
 - One component per file
 - The class must be a named `export class` — the name is used to attach the template
 - The `<script>` block is always treated as TypeScript
-- Styles are injected as a `<style>` tag in `<head>` — not scoped
+- Use `<style>` for global rules or [`<style scoped>`](/guides/styling/) for a component boundary.
 
 ## Importing components
 

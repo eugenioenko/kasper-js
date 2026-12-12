@@ -38,6 +38,7 @@ jobs:
       - name: Validate tooling and example components
         run: |
           node --test packages/vite-plugin-kasper/check.test.js
+          node spec/skill.mjs
           node packages/vite-plugin-kasper/check.js packages/create-kasper-app/template/src packages/project-sandbox/src demos/src
 
       - name: Test bundled VS Code providers

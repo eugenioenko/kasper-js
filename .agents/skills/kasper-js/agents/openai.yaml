@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kasper.js"
+  short_description: "Build and debug Kasper.js components"
+  default_prompt: "Use $kasper-js to implement and test a reactive Kasper component."

@@ -272,7 +272,10 @@ user.value.name = 'Alice';                       // does NOT trigger ✗
 <div @let="total = price * qty">{{total}}</div>
 <p>{{total}}</p>  <!-- also accessible here, total is in scope for all following siblings -->
 
-<!-- Two-way binding — there is no @bind directive -->
+<!-- Current main supports writable signal bindings on native controls. -->
+<input @bind="name" />
+<input type="checkbox" @bind="agreed" />
+<!-- Manual binding for conversion or older versions -->
 <!-- Pattern: @on:input/@on:change writes to signal; @attr-name reflects it back -->
 
 <!-- text input -->
@@ -557,16 +560,28 @@ registry: {
 ## Key rules
 
 - One component per `.kasper` file
-- All components used in `@component` or as tags must be imported in the script block
+- Register custom tags in App.registry. Import classes used by @component in the router script.
 - `@on:` listeners are cleaned up automatically on destroy via AbortController
 - `this.effect()`, `this.watch()`, and `this.computed()` are auto-cleaned via AbortController
 - `onRender` fires on every render — do not use for one-time setup, use `onMount`
 - Prefer signals for reactivity over calling `this.render()`
 - Reactive updates are batched into microtasks; use `await nextTick()` to wait for DOM updates.
-- `<style>` blocks are global — prefix class names to avoid collisions
+- Plain <style> is global. Current main supports <style scoped> via CSS @scope.
 - Use `@key` on `@each` whenever the list can change order or be partially updated
 
+## Current main and older releases
+
+Check installed versions before using new features. Playground ZIP exports contain matching local builds. The main branch includes six CLI starters via --template dashboard, saas, shop, spa, widget or landing.
+
+- @bind takes a writable signal. Use a boolean for checkboxes, a string array for multi-select, and number or null for a number field.
+- this.resource(abort => fetch(url.value, { signal: abort })) tracks synchronous reads. Access .loading, .error and .value. Use .retry(), .refetch() or .cancel(). Component destruction disposes the request. Call .dispose() for standalone resource().
+- Hot updates in Vite and the playground can retain signal values. Verify initial state with a cold reload.
+- Workspace packages @kasper/testing and @kasper/ui provide scoped render queries, awaited interactions and native controls. See https://kasperjs.top/guides/ui-testing/
+
 ## Diagnosing a .kasper file
+
+Add --warnings for non-blocking W001 (unknown name), W002 (unused import), W003 (binding conflict). Search https://kasperjs.top/reference/error-lab/ for reproductions.
+
 With a plugin build that provides kasper-check, run `npx kasper-check --json src` from the app root. Each diagnostic has file, line, column, code, message, excerpt and hint. Line and column start at 1. Correct the source .kasper file, rerun until the result is [] and run the starter's npm run type-check for script types. Never edit generated files in node_modules/.kasper.
 
 KasperError.toJSON() returns code, message and optional component, directive, file, line, column, tag and hint. For a runtime error inspect the code and phase (event, render or watcher). Vite development builds map bindings to the .kasper filename and line. The original exception, when wrapped, is available through error.cause.
