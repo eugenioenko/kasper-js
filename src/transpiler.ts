@@ -6,7 +6,7 @@ import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scope, CallbackScope, LocalScope } from "./scope";
 import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
-import { bindControl, optionsChanged, syncControl } from "./controls";
+import { bindControl, selection, optionsChanged, syncControl } from "./controls";
 import { effect, untracked } from "./signal";
 import { subscribe } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
@@ -226,7 +226,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const dynamic = node.value.includes("{{");
     const text = document.createTextNode(dynamic ? "" : node.value);
     if (!insert(parent, text) || !dynamic) return;
-    const option = parent instanceof HTMLOptionElement ? parent : null;
     const stop = this.scopedEffect(node, () => {
       const newValue = this.interpreter.render(node.value);
       const instance = this.interpreter.scope.get("$instance");
@@ -234,7 +233,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         queueUpdate(instance, () => {
           if (text.data !== newValue) {
             text.data = newValue;
-            if (option) optionsChanged(option.parentNode, instance);
+            optionsChanged(text.parentNode, instance);
           }
         }, text);
       } else {
@@ -255,7 +254,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     trackEffect(element, this.scopedEffect(node, () => {
       Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node.value));
       if (node.name === "value") {
-        if (element instanceof HTMLOptionElement) optionsChanged(element.parentNode, this.interpreter.scope.get("$instance"));
+        if (element instanceof HTMLOptionElement) optionsChanged(element, this.interpreter.scope.get("$instance"));
         else if (element instanceof HTMLInputElement) syncControl(element);
       }
     }));
@@ -519,6 +518,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       }
 
       element = document.createElement(node.name);
+      if (element instanceof HTMLSelectElement || selection.has(parent instanceof Boundary ? parent.parent : parent)) {
+        selection.add(element);
+      }
       restoreScope.set("$ref", element);
 
       if (this.registry[node.name]) {

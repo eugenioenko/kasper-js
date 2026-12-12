@@ -604,3 +604,17 @@ Only the intended empty-comment cases changed. No new default tests.
 - Independent strict TypeScript fixtures checked old structural nodes,
   custom subclasses, contextual visitors and extracted parameter types.
   Generator, type-check and 746 tests passed. Production JS unchanged.
+
+### Implicit option values
+
+- #123 passed in 84 s. A label change inside a conditional or list could
+  leave selection inconsistent with the model. Locate the option by its
+  DOM ancestry and reapply selection on the owning select after updates.
+  Extended the existing browser form check without adding page loads.
+- Chromium and Firefox passed six grouped and ungrouped cases with direct
+  text and six with nested spans. Independent review also exercised multiple
+  selection, slots and changing bound signals. No retained listeners or
+  nodes in the churn probe. Production gzip 19,455 bytes.
+- Running closest() for every dynamic text node added 3.6 ms in a
+  Chromium 2k-row mount at depth 150. Mark select descendants weakly
+  so ordinary text and conditionals skip the ancestor walk.

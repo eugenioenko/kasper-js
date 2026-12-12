@@ -135,18 +135,24 @@ async function check(engine) {
       await new Promise((r) => setTimeout(r, 0));
       results.lazyMountAfterRemoval = mounts;
       const form = root(),
-        s = signal("initial");
+        visible = signal(true), s = signal("initial");
       transpile(
-        '<input @value="s.value" @on:input="s.value = $event.target.value" />',
-        { s },
+        '<input @value="s.value" @on:input="s.value = $event.target.value" />' +
+        '<select @bind="choice"><optgroup><option><void @if="visible.value">{{s.value}}</void></option></optgroup></select>',
+        { s, visible, choice: signal("typed") },
         form,
       );
+      const selected = () => form.lastElementChild.selectedIndex;
+      results.selection = [selected()];
       let input = form.firstElementChild;
       input.value = "typed";
       input.dispatchEvent(new Event("input"));
       await nextTick();
+      results.selection.push(selected());
+      visible.value = false;
       s.value = "";
       await nextTick();
+      results.selection.push(selected());
       results.input = [s.value, input.getAttribute("value"), input.value];
       let logs = [];
       let sig = signal(0);
@@ -304,6 +310,7 @@ async function check(engine) {
       "No calls after teardown": report.callsAfterRemoval === 0,
       "No stale lazy mounts": report.lazyMountAfterRemoval === 0,
       "Form follows reset": report.input[2] === "",
+      "Selection follows implicit values": report.selection.join(",") === "-1,0,-1",
       "Nested batch flushes once": report.nestedBatch.join(",") === "0,3",
       "Render writes reach DOM": report.onRender.join(",") === "2,2",
       "Keyed child gets new argument": report.sameKeyChild === "new",

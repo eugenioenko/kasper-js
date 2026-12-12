@@ -15,13 +15,15 @@ export function watchControl(element: Node, sync: () => void, fallback = false) 
   trackEffect(element, () => updates.delete(element));
 }
 
+// Mark select descendants once. Unrelated text and structural updates
+// should not walk the entire DOM ancestry looking for a select.
+export const selection = new WeakSet<Node>();
+
 // Reapply the model once the option list, labels and values have settled.
 // Initial mounting already sets the value after rendering children.
 export function optionsChanged(parent: Node, instance: Component) {
-  if (!instance || syncMount) return;
-  const select = parent instanceof HTMLSelectElement ? parent
-    : parent instanceof HTMLOptGroupElement ? parent.parentElement : null;
-  if (!(select instanceof HTMLSelectElement)) return;
+  if (syncMount || !selection.has(parent) || !instance) return;
+  const select = Element.prototype.closest.call(parent, "select");
   if (updates.has(select)) queueCommit(instance, select, () => syncControl(select));
 }
 
