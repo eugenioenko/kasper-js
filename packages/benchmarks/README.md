@@ -1,6 +1,6 @@
 # Employee table benchmark
 
-[Median times](#results) · [Relative speed](#speed-relative-to-react--higher-is-better) · [Raw trials](./results.json) · [Implementations](./table/)
+[Median times](#results) · [Relative speed](#speed-relative-to-react--higher-is-better) · [Raw trials](./results.json) · [Implementations](./table/) · [Old and new Kasper with process RAM](./round-one/)
 
 Each framework renders the same keyed employee table with an ID, name, team and working Select button in every row. **React is the baseline.** Relative speed is React's median time divided by the other implementation's median time for that operation. A result of 2× means half the elapsed time. Ratios use unrounded times.
 
@@ -27,7 +27,7 @@ Rebuild Kasper after editing the runtime. Normal runs print Markdown and leave t
 Run `pnpm bench:memory` after building. To compare two production bundles in alternating order, use
 
 ```sh
-git show 552e972:dist/kasper.min.js > /tmp/kasper-before.js
+git show 4f016ba:dist/kasper.min.js > /tmp/kasper-before.js
 pnpm bench:memory --before /tmp/kasper-before.js --samples 10 --output memory.json
 ```
 
@@ -59,61 +59,61 @@ Chromium 151.0.7922.34 · linux · AMD Ryzen 7 6800H with Radeon Graphics · Nod
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| First mount, 1,000 | 15.69 | 19.26 | 14.85 | 10.68 | 23.61 |
-| First contentful paint, 1,000 | 75.56 | 89.93 | 73.69 | 69.01 | 83.78 |
-| Remount, 1,000 | 10.38 | 11.66 | 7.89 | 4.89 | 20.28 |
-| Mount, 10,000 | 81.31 | 105.08 | 74.69 | 48.03 | 167.32 |
-| Change one name | 0.487 | 0.036 | 0.034 | 0.011 | 0.021 |
-| Change every tenth name | 0.880 | 0.840 | 1.44 | 0.205 | 0.295 |
-| Change all names | 3.72 | 5.37 | 1.57 | 1.41 | 2.13 |
-| Append 1,000 | 10.74 | 11.19 | 8.06 | 6.68 | 28.46 |
-| Swap two | 3.92 | 1.06 | 0.498 | 0.238 | 7.65 |
-| Reverse | 2.32 | 1.56 | 40.16 | 1.07 | 6.36 |
-| Remove one | 1.58 | 0.335 | 0.280 | 0.090 | 5.30 |
-| Clear remaining 999 | 2.97 | 1.86 | 0.595 | 0.565 | 5.62 |
-| Mount and unmount, 1,000 | 10.42 | 12.46 | 8.12 | 5.02 | 24.27 |
+| First mount, 1,000 | 16.16 | 18.14 | 15.36 | 10.69 | 22.31 |
+| First contentful paint, 1,000 | 76.81 | 87.82 | 73.55 | 69.37 | 81.95 |
+| Remount, 1,000 | 10.83 | 11.69 | 7.97 | 4.95 | 18.55 |
+| Mount, 10,000 | 82.67 | 106.63 | 74.52 | 47.47 | 161.09 |
+| Change one name | 0.482 | 0.034 | 0.036 | 0.012 | 0.020 |
+| Change every tenth name | 0.882 | 0.833 | 1.51 | 0.210 | 0.255 |
+| Change all names | 3.70 | 5.60 | 1.61 | 1.44 | 2.84 |
+| Append 1,000 | 10.73 | 11.32 | 8.14 | 6.67 | 21.81 |
+| Swap two | 3.89 | 1.01 | 0.522 | 0.238 | 2.69 |
+| Reverse | 2.34 | 1.55 | 39.98 | 1.06 | 3.48 |
+| Remove one | 1.54 | 0.305 | 0.288 | 0.090 | 1.74 |
+| Clear remaining 999 | 3.05 | 1.85 | 0.592 | 0.558 | 3.42 |
+| Mount and unmount, 1,000 | 10.54 | 12.49 | 8.25 | 5.08 | 19.55 |
 
 ### Speed relative to React · higher is better
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| First mount, 1,000 | 1.00× | 0.81× | 1.06× | 1.47× | 0.66× |
-| First contentful paint, 1,000 | 1.00× | 0.84× | 1.03× | 1.09× | 0.90× |
-| Remount, 1,000 | 1.00× | 0.89× | 1.32× | 2.12× | 0.51× |
-| Mount, 10,000 | 1.00× | 0.77× | 1.09× | 1.69× | 0.49× |
-| Change one name | 1.00× | 13.64× | 14.34× | 43.33× | 22.94× |
-| Change every tenth name | 1.00× | 1.05× | 0.61× | 4.29× | 2.98× |
-| Change all names | 1.00× | 0.69× | 2.37× | 2.63× | 1.75× |
-| Append 1,000 | 1.00× | 0.96× | 1.33× | 1.61× | 0.38× |
-| Swap two | 1.00× | 3.70× | 7.88× | 16.51× | 0.51× |
-| Reverse | 1.00× | 1.49× | 0.06× | 2.18× | 0.37× |
-| Remove one | 1.00× | 4.70× | 5.63× | 17.50× | 0.30× |
-| Clear remaining 999 | 1.00× | 1.60× | 5.00× | 5.27× | 0.53× |
-| Mount and unmount, 1,000 | 1.00× | 0.84× | 1.28× | 2.08× | 0.43× |
+| First mount, 1,000 | 1.00× | 0.89× | 1.05× | 1.51× | 0.72× |
+| First contentful paint, 1,000 | 1.00× | 0.87× | 1.04× | 1.11× | 0.94× |
+| Remount, 1,000 | 1.00× | 0.93× | 1.36× | 2.19× | 0.58× |
+| Mount, 10,000 | 1.00× | 0.78× | 1.11× | 1.74× | 0.51× |
+| Change one name | 1.00× | 13.98× | 13.49× | 40.19× | 24.11× |
+| Change every tenth name | 1.00× | 1.06× | 0.58× | 4.20× | 3.46× |
+| Change all names | 1.00× | 0.66× | 2.31× | 2.57× | 1.30× |
+| Append 1,000 | 1.00× | 0.95× | 1.32× | 1.61× | 0.49× |
+| Swap two | 1.00× | 3.84× | 7.44× | 16.37× | 1.45× |
+| Reverse | 1.00× | 1.51× | 0.06× | 2.21× | 0.67× |
+| Remove one | 1.00× | 5.05× | 5.36× | 17.11× | 0.89× |
+| Clear remaining 999 | 1.00× | 1.65× | 5.14× | 5.46× | 0.89× |
+| Mount and unmount, 1,000 | 1.00× | 0.84× | 1.28× | 2.07× | 0.54× |
 
 ### p95 time in ms · lower is better
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| First mount, 1,000 | 19.51 | 21.95 | 16.80 | 11.43 | 27.31 |
-| First contentful paint, 1,000 | 83.27 | 99.89 | 80.68 | 83.77 | 88.64 |
-| Remount, 1,000 | 11.30 | 13.25 | 9.42 | 5.49 | 23.73 |
-| Mount, 10,000 | 87.89 | 111.13 | 79.32 | 50.80 | 179.45 |
-| Change one name | 0.542 | 0.043 | 0.043 | 0.019 | 0.129 |
-| Change every tenth name | 1.52 | 1.00 | 1.79 | 0.250 | 1.25 |
-| Change all names | 4.23 | 6.74 | 1.84 | 1.87 | 2.80 |
-| Append 1,000 | 12.74 | 12.65 | 9.86 | 7.59 | 30.42 |
-| Swap two | 4.53 | 1.39 | 0.600 | 0.265 | 9.37 |
-| Reverse | 3.39 | 2.33 | 43.95 | 1.28 | 8.37 |
-| Remove one | 1.84 | 0.535 | 0.415 | 0.135 | 6.62 |
-| Clear remaining 999 | 5.04 | 2.18 | 0.920 | 1.07 | 6.59 |
-| Mount and unmount, 1,000 | 11.06 | 13.16 | 8.72 | 5.28 | 26.65 |
+| First mount, 1,000 | 19.63 | 22.00 | 16.32 | 11.32 | 26.53 |
+| First contentful paint, 1,000 | 85.89 | 98.46 | 83.25 | 73.07 | 88.08 |
+| Remount, 1,000 | 12.63 | 12.13 | 8.90 | 5.95 | 20.36 |
+| Mount, 10,000 | 89.75 | 112.76 | 79.53 | 53.37 | 170.10 |
+| Change one name | 0.560 | 0.049 | 0.050 | 0.019 | 0.024 |
+| Change every tenth name | 1.21 | 0.955 | 1.88 | 0.270 | 0.310 |
+| Change all names | 4.66 | 6.94 | 1.97 | 1.65 | 3.74 |
+| Append 1,000 | 11.88 | 12.21 | 9.48 | 7.56 | 24.58 |
+| Swap two | 4.43 | 1.32 | 0.680 | 0.285 | 4.31 |
+| Reverse | 3.42 | 1.92 | 41.32 | 1.21 | 4.75 |
+| Remove one | 1.76 | 0.380 | 0.340 | 0.150 | 3.47 |
+| Clear remaining 999 | 4.35 | 2.32 | 0.805 | 0.805 | 4.39 |
+| Mount and unmount, 1,000 | 11.24 | 13.23 | 8.68 | 5.64 | 21.21 |
 
 ### Bundle and JavaScript heap
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Package version | 19.3.1 | 3.5.47 | 5.60.2 | 1.9.21 | 0.3.25 |
-| Fixture JS, gzip KiB | 67.74 | 25.50 | 23.82 | 6.05 | 19.28 |
-| Mounted heap delta, KiB | 1790.89 | 2626.29 | 1566.46 | 1238.20 | 1884.24 |
-| Heap change after five cycles, KiB | 60.67 | 21.33 | 43.48 | 38.34 | 36.66 |
+| Fixture JS, gzip KiB | 67.74 | 25.50 | 23.82 | 6.05 | 19.62 |
+| Mounted heap delta, KiB | 1790.89 | 2625.17 | 1566.44 | 1238.20 | 1838.14 |
+| Heap change after five cycles, KiB | 60.68 | 24.30 | 43.45 | 38.34 | 32.94 |

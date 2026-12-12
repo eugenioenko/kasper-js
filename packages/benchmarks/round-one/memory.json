@@ -1,0 +1,30 @@
+{
+  "samples": 10,
+  "unit": "KiB",
+  "runs": [
+    { "sha256": "b9c62033d0fb28dc8f513a597d9bb2cd053970212d006c64a8922e3adb012073", "measurements": [
+      {"empty":{"renderer":53543,"total":171799},"small":{"renderer":84291,"total":204371},"churn":{"renderer":71486,"total":191559},"large":{"renderer":231650,"total":351735},"disposed":{"renderer":79914,"total":199999}},
+      {"empty":{"renderer":53759,"total":170701},"small":{"renderer":84855,"total":203703},"churn":{"renderer":72865,"total":191687},"large":{"renderer":232097,"total":350927},"disposed":{"renderer":80229,"total":199059}},
+      {"empty":{"renderer":53652,"total":171105},"small":{"renderer":84674,"total":203967},"churn":{"renderer":72608,"total":191900},"large":{"renderer":231972,"total":351272},"disposed":{"renderer":79924,"total":199236}},
+      {"empty":{"renderer":54807,"total":170894},"small":{"renderer":85716,"total":203774},"churn":{"renderer":73407,"total":191441},"large":{"renderer":232847,"total":350889},"disposed":{"renderer":80883,"total":198933}},
+      {"empty":{"renderer":53280,"total":170934},"small":{"renderer":83941,"total":203543},"churn":{"renderer":71368,"total":190958},"large":{"renderer":230996,"total":350590},"disposed":{"renderer":79104,"total":198702}},
+      {"empty":{"renderer":53663,"total":170905},"small":{"renderer":84241,"total":203493},"churn":{"renderer":72105,"total":191325},"large":{"renderer":231221,"total":350445},"disposed":{"renderer":78997,"total":198221}},
+      {"empty":{"renderer":53722,"total":171236},"small":{"renderer":83464,"total":202836},"churn":{"renderer":71162,"total":190492},"large":{"renderer":230818,"total":350153},"disposed":{"renderer":78262,"total":197597}},
+      {"empty":{"renderer":53475,"total":170829},"small":{"renderer":83902,"total":203404},"churn":{"renderer":71551,"total":191004},"large":{"renderer":231183,"total":350644},"disposed":{"renderer":79467,"total":198936}},
+      {"empty":{"renderer":53456,"total":170760},"small":{"renderer":83478,"total":202589},"churn":{"renderer":71453,"total":190558},"large":{"renderer":230992,"total":350089},"disposed":{"renderer":78960,"total":198057}},
+      {"empty":{"renderer":54133,"total":172436},"small":{"renderer":83987,"total":204118},"churn":{"renderer":71513,"total":191643},"large":{"renderer":230957,"total":351091},"disposed":{"renderer":79197,"total":199339}}
+    ]},
+    { "sha256": "f1be4b622f6500cce3ee35df8e6d726578bccb3fafd644f4cde728183afc5f5e", "measurements": [
+      {"empty":{"renderer":54476,"total":171832},"small":{"renderer":85571,"total":204672},"churn":{"renderer":72339,"total":191392},"large":{"renderer":231341,"total":350387},"disposed":{"renderer":79165,"total":198219}},
+      {"empty":{"renderer":53801,"total":171369},"small":{"renderer":85785,"total":205293},"churn":{"renderer":72611,"total":192049},"large":{"renderer":231403,"total":350849},"disposed":{"renderer":79431,"total":198877}},
+      {"empty":{"renderer":54030,"total":170664},"small":{"renderer":86295,"total":204924},"churn":{"renderer":73006,"total":191599},"large":{"renderer":231814,"total":350415},"disposed":{"renderer":79718,"total":198319}},
+      {"empty":{"renderer":54361,"total":172120},"small":{"renderer":85499,"total":205128},"churn":{"renderer":72295,"total":191908},"large":{"renderer":231651,"total":351259},"disposed":{"renderer":79771,"total":199379}},
+      {"empty":{"renderer":54326,"total":171400},"small":{"renderer":85764,"total":204903},"churn":{"renderer":72550,"total":191680},"large":{"renderer":231738,"total":350872},"disposed":{"renderer":79654,"total":198796}},
+      {"empty":{"renderer":53997,"total":171426},"small":{"renderer":86368,"total":205669},"churn":{"renderer":72977,"total":192228},"large":{"renderer":232105,"total":351364},"disposed":{"renderer":80101,"total":199360}},
+      {"empty":{"renderer":53525,"total":170408},"small":{"renderer":85173,"total":203919},"churn":{"renderer":72415,"total":191147},"large":{"renderer":232095,"total":350839},"disposed":{"renderer":80103,"total":198855}},
+      {"empty":{"renderer":54502,"total":171171},"small":{"renderer":86690,"total":205234},"churn":{"renderer":73316,"total":191806},"large":{"renderer":232836,"total":351338},"disposed":{"renderer":80300,"total":198802}},
+      {"empty":{"renderer":54663,"total":171150},"small":{"renderer":86187,"total":204715},"churn":{"renderer":72732,"total":191163},"large":{"renderer":232616,"total":351055},"disposed":{"renderer":80180,"total":198619}},
+      {"empty":{"renderer":53834,"total":172634},"small":{"renderer":85024,"total":205705},"churn":{"renderer":71558,"total":192249},"large":{"renderer":230741,"total":351413},"disposed":{"renderer":78497,"total":199169}}
+    ]}
+  ]
+}
