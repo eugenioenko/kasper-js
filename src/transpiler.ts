@@ -305,9 +305,12 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       this.renderIn(scope, owner, () => this.createElement(node, target));
 
     boundary.track(this.binding(each, () => {
-      let task: () => void;
       try {
         const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
+        // Both iterators and keys may read signals. Resolve them under
+        // the loop effect before scheduling any DOM changes.
+        const pending = keyAttr && new Map<unknown, Scope>();
+        const items: unknown[] = [];
         let index = 0;
         const rowScope = (item: unknown) => {
           const scope = new LocalScope(originalScope, undefined, !!keyAttr);
@@ -315,28 +318,25 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           if (indexKey) scope.set(indexKey, index++);
           return scope;
         };
-
-        // Evaluate keys while the loop effect is active so signal reads are tracked.
-        if (keyAttr) {
-          const pending = new Map<unknown, Scope>();
-          for (const item of iterable) {
+        for (const item of iterable) {
+          if (boundary.disposed) return;
+          if (keyAttr) {
             const scope = rowScope(item);
             const key = this.interpreter.execute(keyAttr.value, scope);
             if (this.mode === "development" && pending.has(key)) {
               console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use unique keys.`);
             }
             pending.set(key, scope);
-          }
-          task = () => reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
-        } else {
-          task = () => {
-            boundary.clear();
-            for (const item of iterable) {
-              if (boundary.disposed) break;
-              render(rowScope(item), boundary);
-            }
-          };
+          } else items.push(item);
         }
+        queueStructure(boundary, () => {
+          if (pending) return reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
+          boundary.clear();
+          for (const item of items) {
+            if (boundary.disposed) break;
+            render(rowScope(item), boundary);
+          }
+        });
       } catch (error) {
         queueStructure(boundary, () => {
           mounted?.clear();
@@ -344,7 +344,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         });
         throw error;
       }
-      queueStructure(boundary, task);
     }));
   }
 

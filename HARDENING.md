@@ -1285,3 +1285,20 @@ Only the intended empty-comment cases changed. No new default tests.
 - 757 tests in 1.75 s. Chromium 1,000-row mount 21.1 ms both builds,
   update 3.31 → 3.36 ms, reverse 3.49 → 3.68 ms. The extra mount lookup
   is on the refresh path. Gzip 19,453 bytes.
+
+### Unkeyed iterables
+
+- #164 passed in 78 s. A generator reading a signal in its body
+  rendered 1, 2, 2, 2 after consecutive writes because deferred
+  iteration fell outside the loop effect. Collect finite iterables
+  during tracking and stop if the iterable disposes the boundary.
+  As with keyed rows, iteration now finishes before mounting children.
+  Generators should not rely on a child hook to truncate iteration.
+- Store unkeyed items until commit. Building a scope for every item before
+  coalescing 100 writes of 1,000 items took 3.9 ms Chromium and 12 ms
+  Firefox just for queuing. Storing items took 0.7–0.8 ms and 1–2 ms.
+  Deferring all reads took ~0.2 ms and 0–1 ms but missed dependencies.
+  Keyed medians were mixed (mount 18.4 → 20.5 ms, update 3.88 → 3.67 ms).
+  Both browsers passed generators, iterators, array proxies, index resets,
+  cancellation, error recovery and teardown. Extended an existing test
+  with fewer lines. 757 tests in 1.63 s and 19,444 bytes gzip.
