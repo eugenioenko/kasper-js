@@ -549,3 +549,15 @@ Only the intended empty-comment cases changed. No new default tests.
   keyed rows, errors and cross-app mounts. Independent review checked
   manual sibling and foreign renders. Row timings varied between runs,
   with about 8 KiB added per 1k interactive rows. Gzip 19,451 bytes.
+
+### Operator scanning
+
+- #119 passed in 80 s. Define operator spellings alongside their existing
+  token IDs. Use a character-code prefix tree for longest matches, including
+  both arrows. Separate numeric constants grew the bundle, and a string-keyed
+  tree was slower in the operator-heavy Chromium probe.
+- Independent differential testing matched 68,156 inputs including 41,383
+  errors and their locations. On the final build, 90k mixed scans in Node
+  took 80 → 70 ms. Chromium 45k scans took 21.4 → 20.2 ms and Firefox
+  40 → 34 ms. Signal-only imports still omit the scanner. Production gzip
+  19,451 → 19,368 bytes. Existing scanner tests cover the spellings.

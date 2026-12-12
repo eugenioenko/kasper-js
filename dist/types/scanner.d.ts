@@ -16,12 +16,10 @@ export declare class Scanner {
     private eof;
     private advance;
     private addToken;
-    private match;
     private peek;
     private string;
     private number;
     private identifier;
     private getToken;
-    private operator;
     private error;
 }
