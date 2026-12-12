@@ -9,7 +9,7 @@ import { inspect } from "./dist/inspect.js";
 
 test("runtime imports omit comments and type-only bindings", () => {
   const result = inspect(`<script>
-    // export class Ignore {}
+    // export class Ignore {} uses Default, renamed and Lib
     import type { Foo } from './types';
     import Default, { type Bar, value as renamed } from './helpers';
     import * as Lib from './lib';
@@ -17,6 +17,7 @@ test("runtime imports omit comments and type-only bindings", () => {
   </script>`, "Test.kasper");
   assert.equal(result.className, "Real");
   assert.deepEqual(result.imports, ["Default", "renamed", "Lib"]);
+  assert.deepEqual(result.warnings.map(w => w.line), [4, 4, 5]);
   assert.deepEqual(result.diagnostics, []);
 });
 
@@ -93,4 +94,12 @@ test("reads only top-level component sections", () => {
   assert.equal(info.template, body);
   assert.equal(info.style, "p {color:red}");
   assert.equal(info.exportOffset, file.indexOf("export"));
+});
+
+test("maps repeated values and decoded entities to the original template", () => {
+  const line = '<p>&amp;</p>{{typo}}<i title="{{typo}}">{{typo}}</i><p @if="true &amp;&amp; typo"></p>';
+  const source = '<template>\r\n' + line + '\r\n<button @on:click="\r\n  true &amp;&amp; +"></button>\r\n</template><script>export class Demo {}</script>';
+  const { warnings, diagnostics } = inspect(source, "Demo.kasper");
+  assert.deepEqual(warnings.map(w => [w.line, w.column]), Array.from(line.matchAll(/typo/g), m => [2, m.index + 1]));
+  assert.deepEqual(diagnostics.map(d => [d.code, d.line, d.column]), [["K004-3", 4, 19]]);
 });
