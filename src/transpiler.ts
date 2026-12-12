@@ -1,7 +1,7 @@
 import { mounts, claim, clear } from "./mount";
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, destroyNodes, bindingsFor, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, destroyChildren, bindingsFor, replaceChildren, firstChild, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -600,7 +600,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private destroyInstance(node: Node) { destroyInstance(node); }
 
   public destroy(container: Element): void {
-    destroyNodes(Array.from(childNodes(container)));
+    destroyChildren(container);
   }
 
   public mountRoot(container: Element, tag: string, args: Record<string, unknown> = {}) {

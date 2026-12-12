@@ -1,4 +1,5 @@
 import type { Component, ComponentClass, ComponentRegistry } from "./component";
+import { clear } from "./mount";
 import { retiring } from "./dom-lifecycle";
 import { bootstrap } from "./kasper";
 import { signal, type Signal } from "./signal";
@@ -15,15 +16,15 @@ export function kasperElement(component: ComponentClass, options: ElementOptions
   return class extends HTMLElement {
     static observedAttributes = names;
     private app?: Component;
-    private mounting = false;
-    private inputs: Record<string, Signal<string | null>> = Object.create(null);
+    private retrying?: boolean;
+    private inputs?: Record<string, Signal<string | null>>;
 
     connectedCallback() {
-      if (this.mounting || !this.isConnected) return;
-      if (retiring.includes(this)) return queueMicrotask(() => this.connectedCallback());
+      if (!this.isConnected) return;
       // An enclosing app can tear down our host before disconnect settles.
-      if (this.app && !this.app.$abortController.signal.aborted) return;
-      this.mounting = true;
+      // An input map with no app means setup or teardown is in progress.
+      if (this.inputs && !this.app?.$abortController.signal.aborted) return;
+      if (retiring.includes(this)) return queueMicrotask(() => this.connectedCallback());
       this.app = undefined;
       this.inputs = Object.create(null);
       try {
@@ -36,29 +37,37 @@ export function kasperElement(component: ComponentClass, options: ElementOptions
           mode: options.mode,
         });
       } finally {
-        this.mounting = false;
+        if (!this.app) this.inputs = undefined;
       }
     }
 
     attributeChangedCallback(name: string, _oldValue: string | null, value: string | null) {
-      if (this.inputs[name]) this.inputs[name].value = value;
+      const input = this.inputs?.[name];
+      if (input) input.value = value;
     }
 
     disconnectedCallback() {
       // A synchronous DOM move also triggers disconnect and reconnect.
-      const previous = this.app;
+      // Inputs exist before bootstrap returns, even during onMount.
+      // A retry that retires itself again must not loop in microtasks.
+      const previous = this.inputs;
+      const retry = !this.retrying;
       queueMicrotask(() => {
         const app = this.app;
-        if (!app) return;
-        if (this.isConnected) {
-          if (app === previous && app.$abortController.signal.aborted) this.connectedCallback();
-          return;
+        if (!app || previous !== this.inputs) return;
+        if (!this.isConnected) {
+          // Disconnect attribute writers before teardown. A synchronous move
+          // from onDestroy will be handled by the same retry below.
+          this.app = undefined;
+          this.inputs = Object.create(null);
+          try {
+            if (!clear(app.transpiler, this)) return;
+          } finally { this.inputs = undefined; }
         }
-        this.app = undefined;
-        this.inputs = Object.create(null);
-        app.transpiler?.destroy(this);
-        // A destroy hook may have reconnected and mounted a successor.
-        if (!this.app) this.replaceChildren();
+        if (retry && this.isConnected && app.$abortController.signal.aborted) {
+          this.retrying = true;
+          try { this.connectedCallback(); } finally { this.retrying = false; }
+        }
       });
     }
   };

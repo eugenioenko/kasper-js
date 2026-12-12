@@ -1126,3 +1126,19 @@ Only the intended empty-comment cases changed. No new default tests.
   and abort scenarios, 100 randomized graphs and 30 feedback cases.
   Both builds recovered across 12,000 cyclic graphs and the 512-level
   dynamic pull guard. Zero retained owners in the abort and GC probes.
+
+### Custom elements moving during setup
+
+- A host moved by its own mount hook can reconnect before bootstrap
+  returns its app. Tie disconnect callbacks to the input map already
+  available then. A stale callback must leave the new app alone.
+  Stop writing attributes to the old instance during teardown.
+- A synchronous move can retry once. Repeated synchronous remove on
+  mount and reattach on destroy previously kept queuing microtasks.
+  The new guard bounds this to two mounts. Explicit moves scheduled
+  by user code in fresh microtasks remain separate operations.
+- A single regression failed before this change. Chromium and Firefox
+  verified stale disconnects, fresh attributes, repeated moves and
+  bounded self-removal. Disconnect also disposes children when a
+  component constructor omits props and has no renderer. Keep public
+  destroy overrides when present. 754 tests in 1.92 s. Gzip 19,455 bytes.

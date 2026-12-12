@@ -63,3 +63,26 @@ it("remounts after outer teardown and preserves a destroy-hook reconnection", as
   root.remove();
   await nextTick();
 });
+
+it("recovers a custom element moved out of a retiring app during its own mount", async () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  class Widget extends Component {
+    static template = "{{args.label.value}}";
+    onMount() {
+      const host = this.ref.parentNode;
+      if (host.parentNode !== root) return;
+      transpile("", {}, root);
+      document.body.append(host);
+    }
+  }
+  customElements.define("test-moving", kasperElement(Widget, { attributes: ["label"] }));
+  transpile('<test-moving label="first"/>', {}, root);
+  await nextTick();
+  const el = document.querySelector("test-moving")!;
+  el.setAttribute("label", "second");
+  await nextTick();
+  expect(el.textContent).toBe("second");
+  el.remove();
+  root.remove();
+  await nextTick();
+});

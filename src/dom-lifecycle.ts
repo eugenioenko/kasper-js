@@ -109,6 +109,10 @@ export function destroyNodes(nodes: BoundNode[]) {
   }
 }
 
+export function destroyChildren(container: Element) {
+  destroyNodes(Array.from(childNodes(container)));
+}
+
 export function destroyNode(node: BoundNode) {
   destroyNodes([node]);
 }
