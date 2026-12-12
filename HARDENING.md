@@ -965,3 +965,7 @@ Only the intended empty-comment cases changed. No new default tests.
   too. On a 1k-row Chromium run mount cost ~1–2 ms extra, keyed updates
   ~0.3–0.5 ms and removal ~1 ms. Prefer complete teardown. Gzip 19,426
   bytes. Keep looking for ways to reduce repeated traversal work.
+- One more mixed-runtime case involved physically reattaching a form
+  and mounting again. Share the disposal marker when writable so either
+  version can reclaim it. Both orders passed in Chromium and Firefox,
+  including the second removal. Final gzip 19,450 bytes.

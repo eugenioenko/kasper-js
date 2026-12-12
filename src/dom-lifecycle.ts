@@ -23,7 +23,7 @@ export function bindingsFor(node: BoundNode): Bindings {
   if (!node[form]) {
     // Reuse an earlier runtime's bindings. When it tears down a newer
     // form it can invoke this one disposer without retaining its owner.
-    if (Array.isArray(node.$kasperEffects) || node.$kasperInstance?.ref === node) return node;
+    if (node.$kasperEffects === null || Array.isArray(node.$kasperEffects) || node.$kasperInstance?.ref === node) return node;
     node[form] = {};
     if (!node.$kasperEffects) node.$kasperEffects = [() => destroyNode(node)];
   }
@@ -101,6 +101,9 @@ export function destroyNode(node: BoundNode) {
   const effects = bindings.$kasperEffects;
   if (effects === null) return;
   bindings.$kasperEffects = null;
+  // Either runtime may reclaim a detached form. Share the disposed marker
+  // when writable, otherwise the symbol must keep it for the named field.
+  if (bindings !== node && Reflect.set(node, "$kasperEffects", null)) delete node[form];
   // Hooks may remove their own host or siblings from a live NodeList.
   const children = firstChild(node) && Array.from(childNodes(node));
   destroyInstance(node, bindings);
