@@ -242,15 +242,20 @@ describe("Signals", () => {
   });
 
   describe("computed edge cases", () => {
-    it("circular dependency in computed signals", () => {
+    it.each([false, true])("recovers from a cycle with a caught read = %s", caught => {
       const trigger = signal(false);
-      let a: any, b: any;
-      
-      a = computed(() => trigger.value ? b.value + 1 : 0);
-      b = computed(() => a.value + 1);
+      let calls = 0;
+      const a = computed((): number => {
+        if (++calls > 20) throw Error("runaway");
+        return trigger.value ? b.value + 1 : 0;
+      });
+      const b = computed((): number => {
+        try { return a.value + 1; }
+        catch (error) { if (caught) return 0; throw error; }
+      });
 
-      // Start the cycle
       expect(() => trigger.value = true).toThrow("Circular dependency detected");
+      expect(calls).toBeLessThan(20);
       trigger.value = false;
       expect([a.value, b.value]).toEqual([0, 1]);
     });
@@ -343,6 +348,17 @@ it("recovers a failed dependency even when its value is unchanged", () => {
   expect(() => result.value).toThrow("offline 3");
   n.value = 5;
   expect(status.value).toBe(2);
+});
+
+it("reports a queued failure even when another computed pulls and catches it first", () => {
+  const n = signal(0), enabled = signal(true);
+  const value = computed(() => { if (n.value) throw Error("offline"); return 1; });
+  const display = computed(() => {
+    const show = enabled.value;
+    try { return value.value + Number(show); } catch { return 0; }
+  });
+  expect(() => batch(() => { enabled.value = false; n.value++; })).toThrow("offline");
+  expect(display.value).toBe(0);
 });
 
 it("bounds recursive writes but lets a single effect batch many writes", () => {

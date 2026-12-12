@@ -5,6 +5,7 @@ type Subscriber = Listener & {
     cursor?: number;
     deps?: Signal<any>[];
     stopped?: boolean;
+    running?: boolean;
 };
 export declare function isQueued(run?: Subscriber): boolean;
 export declare function retainDependencies(): void;
@@ -39,10 +40,11 @@ declare class ComputedSignal<T> extends Signal<T> {
     marked: number;
     dirty: boolean;
     cause: Write | null;
-    private computing;
+    private pass?;
     private failure?;
     constructor(fn: () => T, options?: SignalOptions);
-    markDependents(): void;
+    private inputs;
+    static settle(target?: ComputedSignal<any>): void;
     private validate;
     refresh(): void;
     peek(): T;
