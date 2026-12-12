@@ -909,3 +909,20 @@ Only the intended empty-comment cases changed. No new default tests.
   opposite orders took 22.7 → 20 and 20 → 17.8 ms in Chromium, 42 → 33
   and 36 → 34 ms in Firefox. Node 90k took 66 → 54 ms. Lint, types,
   build and 749 tests passed. Gzip 19,453 → 19,366 bytes.
+
+### Template parser cursor
+
+- #141 passed in 78 s. An additional scanner stress mix with many
+  consecutive operators was slower in Firefox (35 → 40 ms for 30k
+  scans). Reverting the trie change did not help. Typical bindings
+  and strings improved, so keep the new cursor and track this case.
+- Move private parser helpers off the public prototype and pass the
+  parser cursor explicitly. Match name and unquoted-value terminators
+  directly without allocating a callback per identifier. Retain the
+  public fields including partial results and the location on failure.
+- Matched nodes, diagnostics and cursor state on 100k generated templates.
+  The Chromium render probe took 23.9 → 22 ms for 10k spans. Warm loops
+  in Chromium were mixed, with Firefox improving 48 → 42 ms on 16k
+  spans and 35 → 31 ms on nested markup. Rejected a slower variant with
+  closures per parse. Types, lint, build and 749 tests passed. Gzip
+  19,366 → 19,334 bytes. The differential corpus stays outside CI.
