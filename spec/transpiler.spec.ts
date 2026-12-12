@@ -521,6 +521,20 @@ describe("Transpiler", () => {
       expect(reordered[2]).toBe(li2);
     });
 
+    it("refreshes mutable keyed rows in order and switches signal dependencies", async () => {
+      const old = signal("A"), item = { label: "one", name: old }, list = signal([item]);
+      const el = transpile('<li @each="r of list" @key="1" @title="r.label">{{r.label}}<b>{{r.name}}</b></li>', { list });
+      item.label = "two";
+      item.name = signal("B");
+      list.value = [item];
+      await nextTick();
+      expect([el.querySelector("li")!.title, el.textContent]).toEqual(["two", "twoB"]);
+      item.name.value = "C";
+      old.value = "stale";
+      await nextTick();
+      expect(el.textContent).toBe("twoC");
+    });
+
     it("calls onDestroy only for removed keys", async () => {
       const destroyed: number[] = [];
       class Item extends Component {

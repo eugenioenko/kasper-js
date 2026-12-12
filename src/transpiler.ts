@@ -10,9 +10,9 @@ import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scope, LocalScope, keyedArgs } from "./scope";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl, valueChanged } from "./controls";
-import { effect, retainDependencies, untracked } from "./signal";
+import { observe, retainDependencies, untracked } from "./signal";
 import { parseComponent, mountLazy } from "./lazy";
-import { reconcile, type ReuseOwner, type Row } from "./keyed";
+import { reconcile, trackRowBinding, useDOMRefresh, type ReuseOwner, type Row } from "./keyed";
 import { append, Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
 import { queueUpdate, inMount, syncMount, updating } from "./scheduler";
@@ -162,7 +162,10 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         untracked(() => handleError(error, "render", instance));
       }
     };
-    return node ? effect(refresh) : refresh;
+    if (!node) return refresh;
+    const stop = observe(refresh);
+    trackRowBinding(branch, stop);
+    return stop;
   }
 
   public transpile(
@@ -368,6 +371,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
         const attrs = bindings(el, this);
         const attr = attrs.structures[0];
+        if (attr || attrs.directives["@let"]) useDOMRefresh(this.branch);
         if (attr?.name.startsWith("@else")) {
           this.error(KErrorCode.MISPLACED_CONDITIONAL, { name: attr.name.slice(1) }, el.name);
         }
@@ -446,6 +450,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const restoreScope = this.interpreter.scope;
     try {
       const attrs = bindings(node);
+      if (node.name === "slot" || attrs.directives["@bind"] || node.name.includes("-")) useDOMRefresh(this.branch);
       if (node.name === "slot") {
         // Project in the caller's lexical scope. The same finally block
         // restores our scope for slots, elements and components.
@@ -472,6 +477,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       // Compare against an empty registry without reading a lazy component getter.
       const candidate = this.registry[node.name];
       if (candidate && candidate !== ({} as ComponentRegistry)[node.name]) {
+        useDOMRefresh(this.branch);
         const argsAttr = attrs.args;
         const args = untracked(() => this.createComponentArgs(argsAttr));
         const slots = captureSlots(node.children);
