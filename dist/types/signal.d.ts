@@ -38,11 +38,10 @@ declare class ComputedSignal<T> extends Signal<T> {
     get writable(): boolean;
     run: Subscriber;
     marked: number;
-    dirty: boolean;
-    cause: Write | null;
     private pass?;
     private failure?;
     constructor(fn: () => T, options?: SignalOptions);
+    compute(fn: () => T): void;
     private inputs;
     static settle(target?: ComputedSignal<any>): void;
     private validate;
