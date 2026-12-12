@@ -22,6 +22,19 @@ pnpm bench --full --save                # refresh these tables and results.json
 
 Rebuild Kasper after editing the runtime. Normal runs print Markdown and leave the committed results alone. A filtered run without React omits the relative table. PR CI runs only a Kasper correctness check, including 500 sequential updates. It has no timing gate.
 
+## Kasper process memory on Linux
+
+Run `pnpm bench:memory` after building. To compare two production bundles in alternating order, use
+
+```sh
+git show 552e972:dist/kasper.min.js > /tmp/kasper-before.js
+pnpm bench:memory --before /tmp/kasper-before.js --samples 10 --output memory.json
+```
+
+Each trial starts a fresh Chromium instance. After two animation frames and forced garbage collection at each checkpoint, the runner reads proportional set size (PSS) from Linux `/proc`. PSS apportions shared resident pages across processes. The total covers all processes Chromium reports, including the renderer. These are absolute snapshots in MiB. They include Chromium itself and can vary with the machine and other processes.
+
+The checkpoints cover an empty page with scripts loaded, 1,000 rows, an empty table host after five additional mount/unmount cycles, 10,000 rows and the final empty host. Allocators can hold freed pages for reuse. Use the separate heap readings alongside these snapshots when investigating retention.
+
 ## Reading the numbers
 
 - **First mount** starts in a fresh page with the production bundle already loaded and the data prepared. It includes framework setup, state initialization and DOM creation. **First contentful paint** starts at the same instant and ends at Chromium's first contentful paint. It includes layout, painting and frame scheduling. Network and bundle loading are excluded.

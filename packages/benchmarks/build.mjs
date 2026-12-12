@@ -7,7 +7,7 @@ const dir = fileURLToPath(new URL(".", import.meta.url));
 const packages = { react: "react-dom", vue: "vue", svelte: "svelte", solid: "solid-js", kasper: null };
 export const names = Object.keys(packages);
 
-export async function bundle(name) {
+export async function bundle(name, kasperPath) {
   const pkg = packages[name];
   const manifest = pkg ? `node_modules/${pkg}/package.json` : "../../package.json";
   const { version } = JSON.parse(readFileSync(dir + manifest, "utf8"));
@@ -26,6 +26,7 @@ export async function bundle(name) {
     plugins: [{
       name: "table-templates",
       setup(builder) {
+        if (kasperPath) builder.onResolve({ filter: /\/dist\/kasper\.min\.js$/ }, () => ({ path: kasperPath }));
         builder.onLoad({ filter: /solid\.jsx$/ }, async ({ path }) => {
           const { transformFileAsync } = await import("@babel/core");
           const preset = (await import("babel-preset-solid")).default;
