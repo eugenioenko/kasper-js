@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Kasper.js is a reactive component framework that runs from a single 16KB CDN file. Templates use standard HTML attributes. Components are classes with signals that clean up after themselves.
+Kasper.js is a reactive component framework that runs from a single ES module. Templates use standard HTML attributes. Components are classes with signals that clean up after themselves.
 
 Kasper exists because building reactive UIs shouldn't require understanding a compiler, a scheduler, a virtual DOM reconciler, and a hook dependency system.
 

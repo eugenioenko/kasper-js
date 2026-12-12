@@ -16,13 +16,13 @@ A signal, a class, and an HTML template. That's all you need, whether you're wri
 
 Kasper exists because building reactive UIs shouldn't require understanding a compiler, a scheduler, a virtual DOM reconciler, and a hook dependency system.
 
-**No build step required.** Drop a 16KB script tag and you have a complete reactive component framework — signals, router, slots, lazy loading, the works. The only thing a build pipeline adds is the `.kasper` single-file component format, which needs the Vite plugin to transform. Everything else runs directly in the browser.
+**No build step required.** Import one ES module and you have a complete reactive component framework — signals, router, slots, lazy loading, the works. The only thing a build pipeline adds is the `.kasper` single-file component format, which needs the Vite plugin to transform. Everything else runs directly in the browser.
 
 **Templates that read like HTML.** Kasper directives are standard HTML attributes: `@if`, `@each`, `@on:click`. Write `@if` where you'd write `if`, `@each` where you'd write a loop. Any template is readable by anyone who knows HTML, with no framework knowledge required. The expression evaluator is a custom recursive-descent parser, not `eval` and not `new Function`, so it works under strict Content Security Policies too.
 
 **Components that clean up after themselves.** A component is a class. `this.watch()`, `this.effect()`, and `this.computed()` are all released automatically when the component is destroyed, via a single `AbortController` the class owns. No dependency arrays. No `return () => unsubscribe()`. No stale closure warnings. The component lifecycle is the class lifecycle.
 
-Under 4000 lines of TypeScript. 95% test coverage. Zero runtime dependencies. Built to stay that way.
+Zero runtime dependencies. CI checks the production module against a 19 KiB gzip budget.
 
 ---
 
@@ -756,3 +756,22 @@ App({
 ## License
 
 MIT © [eugenioenko](https://github.com/eugenioenko)
+
+### Browser regression checks
+
+Use Node 24 and pnpm 10 to reproduce the CI run from a checkout.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm exec playwright install --with-deps chromium firefox webkit
+pnpm test:browser
+```
+
+The suite loads the local production bundle into all three engines. It exercises
+mounting, disposal, forms, navigation, keyed components and the no-build Todo
+guide. It also checks DOM mutation counts and repeated scanning after mount.
+Changing a single label in a 1,000-row keyed list and issuing 100 synchronous
+writes to a text binding should each produce one mutation and zero scanner calls.
+These are operation counts for the fixtures. List reconciliation still visits
+each row, and the checks do not measure frame rate.

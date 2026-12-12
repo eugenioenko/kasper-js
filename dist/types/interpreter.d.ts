@@ -2,10 +2,13 @@ import * as Expr from "./types/expressions";
 import { Scope } from "./scope";
 import { KErrorCodeType } from "./types/error";
 export declare class Interpreter implements Expr.ExprVisitor<any> {
+    private recordResults;
     scope: Scope;
     private scanner;
     private parser;
+    constructor(recordResults?: boolean);
     evaluate(expr: Expr.Expr): any;
+    private resolveCall;
     visitPipelineExpr(expr: Expr.Pipeline): any;
     visitArrowFunctionExpr(expr: Expr.ArrowFunction): any;
     error(code: KErrorCodeType, args?: any, line?: number, col?: number): void;

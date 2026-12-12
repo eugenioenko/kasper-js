@@ -56,3 +56,9 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      - name: Install browser engines
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      - name: Test production bundle in Chromium, Firefox and WebKit
+        run: pnpm test:browser

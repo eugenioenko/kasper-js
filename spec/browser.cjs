@@ -1,0 +1,302 @@
+// Exercise the distribution and documentation against an intercepted origin.
+const playwright = require("playwright");
+const assert = require("node:assert/strict");
+const { gzipSync } = require("node:zlib");
+const fs = require("node:fs");
+const path = require("node:path");
+const bundle = path.resolve("dist/kasper.min.js");
+const docs = fs.readFileSync(
+  "docs-web/src/content/docs/guides/without-a-build.md",
+  "utf8",
+);
+const todo = docs
+  .split("```html")[1]
+  .split("```")[0]
+  .replace(
+    /https:\/\/cdn\.jsdelivr\.net[^']+kasper\.min\.js/,
+    "/kasper.min.js",
+  );
+const gzipBytes = gzipSync(fs.readFileSync(bundle)).length;
+console.log({ gzipBytes });
+assert.ok(gzipBytes < 19 * 1024, "Production module exceeds 19 KiB gzipped");
+
+async function check(engine) {
+  const browser = await playwright[engine].launch({ headless: true });
+  try {
+    const p = await browser.newPage();
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("console", (msg) => console.log(msg.text()));
+    await p.route("https://kasper.test/**", (route) =>
+      route.request().url().endsWith(".js")
+        ? route.fulfill({ path: bundle, contentType: "text/javascript" })
+        : route.fulfill({
+            body: route.request().url().endsWith("/todo")
+              ? todo
+              : "<!doctype html><html><body></body></html>",
+            contentType: "text/html",
+          }),
+    );
+    await p.goto("https://kasper.test/");
+    console.log(engine, browser.version());
+    const report = await p.evaluate(async () => {
+      const {
+        Component,
+        signal,
+        batch,
+        effect,
+        App,
+        nextTick,
+        transpile,
+        Scanner,
+        Router,
+        navigate,
+        lazy,
+      } = await import("/kasper.min.js");
+      const results = {};
+      // Do refs and the mounted element exist when hooks run?
+      const root = () =>
+        document.body.appendChild(document.createElement("div"));
+      const mount = (C, registry = {}) =>
+        App({
+          root: root(),
+          entry: "test-root",
+          registry: { "test-root": { component: C }, ...registry },
+          mode: "production",
+        });
+      class Child extends Component {
+        static template = '<input @ref="inputBox" />';
+        onMount() {
+          results.childReady = !!this.inputBox;
+          results.childConnected = this.ref.isConnected;
+        }
+      }
+      class Parent extends Component {
+        static template = '<input @ref="inputBox" /><child-box></child-box>';
+        onMount() {
+          results.parentReady = !!this.inputBox;
+        }
+      }
+      mount(Parent, { "child-box": { component: Child } });
+      // Count subscriptions still evaluating after their branch has gone away.
+      const show = signal(true),
+        other = signal(true);
+      let calls = 0;
+      const box = root();
+      transpile(
+        '<section @if="show.value"><em @if="check(other.value)">nested</em></section>',
+        {
+          show,
+          other,
+          check(x) {
+            calls++;
+            return x;
+          },
+        },
+        box,
+      );
+      for (let i = 0; i < 10; i++) {
+        show.value = false;
+        await nextTick();
+        show.value = true;
+        await nextTick();
+      }
+      show.value = false;
+      await nextTick();
+      calls = 0;
+      other.value = false;
+      await nextTick();
+      results.callsAfterRemoval = calls;
+      // Resolve a lazy import after removing its host.
+      let release;
+      let mounts = 0;
+      class Delayed extends Component {
+        static template = "<b>hi</b>";
+        onMount() {
+          mounts++;
+        }
+      }
+      class AsyncHost extends Component {
+        static template = '<my-async @if="visible.value"></my-async>';
+        visible = signal(true);
+      }
+      const host = mount(AsyncHost, {
+        "my-async": lazy(() => new Promise((resolve) => (release = resolve))),
+      });
+      host.visible.value = false;
+      await nextTick();
+      release({ Delayed });
+      await new Promise((r) => setTimeout(r, 0));
+      results.lazyMountAfterRemoval = mounts;
+      const form = root(),
+        s = signal("initial");
+      transpile(
+        '<input @value="s.value" @on:input="s.value = $event.target.value" />',
+        { s },
+        form,
+      );
+      let input = form.firstElementChild;
+      input.value = "typed";
+      input.dispatchEvent(new Event("input"));
+      await nextTick();
+      s.value = "";
+      await nextTick();
+      results.input = [s.value, input.getAttribute("value"), input.value];
+      let logs = [];
+      let sig = signal(0);
+      effect(() => logs.push(sig.value));
+      batch(() => {
+        sig.value = 1;
+        batch(() => {
+          sig.value = 2;
+        });
+        sig.value = 3;
+      });
+      results.nestedBatch = logs;
+      class Updating extends Component {
+        static template = "<i>{{count.value}}</i>";
+        count = signal(0);
+        onRender() {
+          if (this.count.value === 1) this.count.value = 2;
+        }
+      }
+      let v = mount(Updating);
+      v.count.value = 1;
+      await nextTick();
+      await nextTick();
+      results.onRender = [v.count.value, v.ref.textContent];
+      class Row extends Component {
+        static template = "<p>{{args.item.label}}</p>";
+      }
+      let list = signal([{ id: 1, label: "old" }]),
+        el = root();
+      transpile(
+        '<my-row @each="item of list.value" @key="item.id" @:item="item"></my-row>',
+        { list },
+        el,
+        { "my-row": { component: Row } },
+      );
+      list.value = [{ id: 1, label: "new" }];
+      await nextTick();
+      results.sameKeyChild = el.textContent;
+      // Measure operations, not timings. Exclude initial rendering.
+      const data = signal(
+        Array.from({ length: 1000 }, (_, id) => ({ id, label: "row" + id })),
+      );
+      const parent = root();
+      let scans = 0;
+      const scan = Scanner.prototype.scan;
+      Scanner.prototype.scan = function (...args) {
+        scans++;
+        return scan.apply(this, args);
+      };
+      transpile(
+        '<div @each="item of data.value" @key="item.id">{{item.label}}</div>',
+        { data },
+        parent,
+      );
+      const obs = new MutationObserver(
+        (records) => (changes += records.length),
+      );
+      let changes = 0;
+      obs.observe(parent, {
+        subtree: true,
+        characterData: true,
+        childList: true,
+      });
+      scans = 0;
+      data.value = data.value.map((x, i) =>
+        i === 500 ? { ...x, label: "changed" } : x,
+      );
+      await nextTick();
+      await nextTick();
+      results.keyedUpdate = {
+        scans,
+        changes,
+        label: parent.children[500].textContent,
+      };
+      const target = root();
+      let clicks = signal(0);
+      transpile("<b>{{clicks.value}}</b>", { clicks }, target);
+      obs.disconnect();
+      obs.observe(target, {
+        subtree: true,
+        characterData: true,
+        childList: true,
+      });
+      changes = 0;
+      scans = 0;
+      for (let i = 1; i <= 100; i++) clicks.value = i;
+      await nextTick();
+      await nextTick();
+      results.burst = { scans, changes, display: target.textContent };
+      // Let a previous guard resolve after a later navigation has completed.
+      let finish;
+      class Slow extends Component {
+        static template = "SLOW";
+      }
+      class Fast extends Component {
+        static template = "FAST";
+      }
+      let router = new Router({
+        ref: root(),
+        transpiler: v.transpiler,
+        args: {},
+      });
+      router.setRoutes([
+        {
+          path: "/slow",
+          component: Slow,
+          guard: () => new Promise((r) => (finish = r)),
+        },
+        { path: "/fast", component: Fast },
+      ]);
+      router.onMount();
+      navigate("/slow");
+      navigate("/fast");
+      finish(true);
+      await nextTick();
+      results.router = [location.pathname, router.ref.textContent];
+      return results;
+    });
+    await p.goto("https://kasper.test/todo");
+    const input = p.locator("todo-app input").first();
+    await input.fill("Buy coffee", { timeout: 4000 });
+    await p.getByRole("button", { name: "Add" }).click({ timeout: 4000 });
+    report.todo = {
+      item: (
+        await p.locator("todo-app li").first().textContent({ timeout: 4000 })
+      ).trim(),
+      input: await input.inputValue(),
+    };
+    console.log(report);
+    const targets = {
+      "Root ref ready": report.parentReady,
+      "Child ref ready and connected":
+        report.childReady && report.childConnected,
+      "No calls after teardown": report.callsAfterRemoval === 0,
+      "No stale lazy mounts": report.lazyMountAfterRemoval === 0,
+      "Form follows reset": report.input[2] === "",
+      "Nested batch flushes once": report.nestedBatch.join(",") === "0,3",
+      "Render writes reach DOM": report.onRender.join(",") === "2,2",
+      "Keyed child gets new argument": report.sameKeyChild === "new",
+      "No rescans after mount": report.keyedUpdate.scans === 0 && report.burst.scans === 0,
+      "One DOM change for one row":
+        report.keyedUpdate.label === "changed" &&
+        report.keyedUpdate.changes === 1,
+      "One DOM change for a burst":
+        report.burst.display === "100" && report.burst.changes === 1,
+      "Latest navigation wins": report.router.join(",") === "/fast,FAST",
+      "Todo added and field cleared":
+        report.todo.item === "Buy coffee" && report.todo.input === "",
+    };
+    assert.deepEqual(errors, [], "Uncaught errors in " + engine);
+    for (const [name, passed] of Object.entries(targets)) assert.ok(passed, engine + ": " + name);
+  } finally {
+    await browser.close();
+  }
+}
+
+(async () => {
+  for (const engine of ["chromium", "firefox", "webkit"]) await check(engine);
+})();
