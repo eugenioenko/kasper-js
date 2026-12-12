@@ -4,16 +4,6 @@ import * as Expr from "./types/expressions";
 import { ASSIGNMENT, precedence, Token, type TokenType as TokenId } from "./types/token";
 import * as TokenType from "./types/token-ids";
 
-const prefix = /* @__PURE__ */ new Set<TokenId>([
-  TokenType.Typeof,
-  TokenType.Minus,
-  TokenType.Bang,
-  TokenType.Tilde,
-  TokenType.Dollar,
-  TokenType.PlusPlus,
-  TokenType.MinusMinus
-]);
-
 export class ExpressionParser {
   private current: number;
   private tokens: Token[];
@@ -141,37 +131,50 @@ export class ExpressionParser {
   }
 
   private unary(): Expr.Expr {
-    if (prefix.has(this.peek().type)) {
-      const operator = this.advance();
-      const right: Expr.Expr = this.unary();
-      return operator.type === TokenType.Typeof
-        ? new Expr.Typeof(right, operator.line) : new Expr.Unary(operator, right, operator.line);
+    switch (this.peek().type) {
+      case TokenType.Typeof:
+      case TokenType.Minus:
+      case TokenType.Bang:
+      case TokenType.Tilde:
+      case TokenType.Dollar:
+      case TokenType.PlusPlus:
+      case TokenType.MinusMinus: {
+        const operator = this.advance();
+        const right: Expr.Expr = this.unary();
+        return operator.type === TokenType.Typeof
+          ? new Expr.Typeof(right, operator.line) : new Expr.Unary(operator, right, operator.line);
+      }
     }
     const expr = this.call();
-    const postfix = this.match(TokenType.PlusPlus) ?? this.match(TokenType.MinusMinus);
-    return postfix
-      ? new Expr.Postfix(expr, postfix.type === TokenType.PlusPlus ? 1 : -1, expr.line) : expr;
+    const postfix = this.peek().type;
+    if (postfix !== TokenType.PlusPlus && postfix !== TokenType.MinusMinus) return expr;
+    this.advance();
+    return new Expr.Postfix(expr, postfix === TokenType.PlusPlus ? 1 : -1, expr.line);
   }
 
   private call(): Expr.Expr {
     let construct = this.match(TokenType.New);
     let expr = this.primary();
     while (true) {
-      const optional = this.match(TokenType.QuestionDot);
-      if (this.match(TokenType.LeftParen)) {
+      const operator = this.peek();
+      const optional = operator.type === TokenType.QuestionDot;
+      if (optional) this.advance();
+      const type = optional ? this.peek().type : operator.type;
+      if (type === TokenType.LeftParen) {
+        this.advance();
         // Only the first argument list belongs to the constructor.
         const args = this.entries(TokenType.RightParen, 'Expected ")" after arguments');
         const close = this.previous();
         expr = construct ? new Expr.New(expr, args, construct.line)
-          : new Expr.Call(expr, close, args, close.line, !!optional);
+          : new Expr.Call(expr, close, args, close.line, optional);
         construct = undefined;
-      } else if (this.match(TokenType.LeftBracket)) {
-        const operator = optional ?? this.previous();
+      } else if (type === TokenType.LeftBracket) {
+        this.advance();
         const key = this.expression();
         this.consume(TokenType.RightBracket, 'Expected "]" after an index');
         expr = new Expr.Get(expr, key, operator.type, operator.line);
-      } else if (optional || this.match(TokenType.Dot)) {
-        const operator = this.previous();
+      } else if (optional || type === TokenType.Dot) {
+        if (!optional) this.advance();
         const name = this.propertyName() ? this.advance()
           : this.consume(TokenType.Identifier, "Expect property name after '.'");
         expr = new Expr.Get(expr, new Expr.Key(name, name.line), operator.type, name.line);
