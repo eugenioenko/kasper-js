@@ -1,0 +1,16 @@
+name: Set up Node and pnpm
+description: Use the workspace package manager and cache each job's dependency set.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+    - run: corepack enable pnpm
+      shell: bash
+    - uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cache/node/corepack
+          ~/.local/share/pnpm/store
+        key: pnpm-${{ github.job }}-${{ hashFiles('pnpm-lock.yaml') }}

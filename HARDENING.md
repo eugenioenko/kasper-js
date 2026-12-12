@@ -138,3 +138,13 @@ an attribute was removed. Keyed refresh re-collects structural dependencies.
 - Synchronous exceptions from a computed during a caller's signal write
   (including retry) still propagate after the signal queue drains. Async
   completion and teardown have no initiating caller to receive them.
+
+### CI timing follow-up
+
+The five successful PR runs #86–90 took 91, 95, 97, 96 and 72 s from
+workflow start, median 95 s including queue time. #89 spent 9 s installing
+pnpm before Node setup. Use Node 24's Corepack and separate caches for the
+full and filtered installs. Verify the committed production module against
+a fresh build so the browser job can run the same bytes without rebuilding.
+Move lint and the benchmark smoke check there. Four non-DOM suites now use
+Node directly. Local suite duration was 1.44 s with isolation preserved.

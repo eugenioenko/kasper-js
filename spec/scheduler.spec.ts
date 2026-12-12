@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { queueUpdate, nextTick, flushSync } from "../src/scheduler";
 import { Component } from "../src/component";
