@@ -1,0 +1,37 @@
+---
+import {failures} from "../../lab/errors.js";
+import {KErrorCode} from "../../../dist/kasper.min.js";
+const names = Object.fromEntries(Object.entries(KErrorCode).map(([name,code])=>[code,name]));
+---
+<label>Search by code, message or cause <input type="search" placeholder="Try K005-5 or signal" id="error-search" /></label>
+<p role="status" id="match-count">{Object.keys(failures).length} entries</p>
+{Object.entries(failures).map(([code,[title,repair,bad,good]]) =>
+<details id={code}>
+  <summary><code>{code}</code> {title}</summary>
+  <small>{names[code]}</small>
+  <p>{repair}</p>
+  <a href={"/playground/?error="+code}>Open broken example</a>
+  <pre><code>{bad || "(closing tag omitted)"}</code></pre>
+  <a href={"/playground/?error="+code+"&fixed=1"}>Run correction</a>
+  <pre><code>{good}</code></pre>
+</details>)}
+<style>
+input {display:block;box-sizing:border-box;background:var(--sl-color-black);color:inherit;border:1px solid var(--sl-color-gray-3);border-radius:.4rem;padding:.75rem;width:100%}
+pre {white-space:pre-wrap;overflow-wrap:anywhere}
+details[hidden] {display:none}
+</style>
+<script>
+ const input=document.querySelector<HTMLInputElement>("#error-search")!;
+ input.oninput=()=>{
+   let count=0;
+   const term=input.value.trim().toLowerCase();
+   for(const item of document.querySelectorAll<HTMLDetailsElement>("details[id]")){
+     item.hidden=!item.textContent?.toLowerCase().includes(term);
+     if(!item.hidden) count++;
+   }
+   document.querySelector("#match-count")!.textContent=count+" entries";
+ };
+ const reveal=()=>document.getElementById(location.hash.slice(1))?.setAttribute("open","");
+ reveal();
+ window.addEventListener("hashchange",reveal);
+</script>
