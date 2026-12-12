@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { Component } from "../src/component";
+import { Component, type ComponentClass } from "../src/component";
 import { matchPath, navigate, Router } from "../src/router";
 import { TemplateParser } from "../src/template-parser";
 import { Transpiler } from "../src/transpiler";
@@ -124,7 +124,7 @@ describe("Router", () => {
       { path: "/", component: HomePage },
       { path: "/dashboard", component: AboutPage, guard },
     ]);
-    await new Promise((r) => setTimeout(r, 0));
+    await Promise.resolve();
     expect(container.textContent).not.toContain("About");
   });
 
@@ -134,7 +134,7 @@ describe("Router", () => {
     mountRouter([
       { path: "/dashboard", component: AboutPage, guard },
     ]);
-    await new Promise((r) => setTimeout(r, 0));
+    await Promise.resolve();
     expect(container.textContent).toContain("About");
   });
 });
@@ -216,4 +216,48 @@ describe("Pending route guards", () => {
     expect(container.textContent).toBe(reason === "abort" ? "" : "current");
     router.$abortController.abort();
   });
+});
+
+it("runs enclosing guards before a route guard and stops at a denial", async () => {
+  const calls: string[] = [];
+  class Page extends Component { static template = "private"; }
+  class Shell extends Component {
+    static $imports = { Page };
+    async outer() { calls.push("outer"); return true; }
+    async deny() { calls.push("deny"); return false; }
+    async leaf() { calls.push("leaf"); return true; }
+  }
+  const root = document.createElement("div");
+  const nodes = new TemplateParser().parse(`<router><guard @check="outer"><guard @check="deny">
+    <route @path="*" @component="Page" @guard="leaf" />
+  </guard></guard></router>`);
+  const renderer = new Transpiler();
+  renderer.transpile(nodes, new Shell(), root);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(calls).toEqual(["outer", "deny"]);
+  expect(root.textContent).toBe("");
+  renderer.destroy(root);
+  const invalid = new TemplateParser().parse('<route @path="*" @component="Page" @guard="missing" />');
+  expect(() => renderer.extractRoutes(invalid)).toThrow(/@guard/);
+});
+
+it("keeps only the latest route when teardown redirects", () => {
+  const root = document.createElement("div");
+  const router = new Router({ args: {}, ref: root, transpiler: new Transpiler() });
+  const show = (component: ComponentClass) => {
+    router.setRoutes([{ path: "*", component }]);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  };
+  class Final extends Component { static template = "final"; }
+  class Stale extends Component { static template = "stale"; }
+  class First extends Component {
+    static template = "first";
+    onDestroy() { show(Final); }
+  }
+  router.setRoutes([{ path: "*", component: First }]);
+  router.onMount();
+  show(Stale);
+  expect(root.textContent).toBe("final");
+  router.$abortController.abort();
 });
