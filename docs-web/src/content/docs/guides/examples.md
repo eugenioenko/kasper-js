@@ -3,25 +3,25 @@ title: Examples
 description: Run selected Kasper.js demos in the playground or open all 15 examples on StackBlitz.
 ---
 
-[Try selected apps immediately in the Kasper showcase](/guides/showcase/).
+[Try seven demos in the showcase](/guides/showcase/) or [open all 15 on StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos). Each example below links to its `.kasper` source in the Vite project.
 
-Open seven demos directly in the playground or use StackBlitz for the full collection. **If the preview gets stuck on loading, refresh the browser tab** — StackBlitz requires a one-time Service Worker boot that occasionally needs a second load.
-
-All examples use the `.kasper` single-file component format with `vite-plugin-kasper`.
-
-[Open all examples on StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos)
+If a StackBlitz preview gets stuck loading, refresh the tab.
 
 ---
 
 ## Counter
 
-Basic signal usage with `signal()`, `computed()`, and `@on:click`. A good first component to read if you're new to Kasper.
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/CounterExample.kasper&initialpath=%2Fcounter) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/CounterExample.kasper)
 
-**Showcases:** `signal`, `computed`, template interpolation `{{}}`, event handling.
+Change the count and compare two child components. One receives the signal and updates with it. The other receives a snapshot of its value.
+
+**Showcases:** `signal`, component args (`@:`), template interpolation `{{}}`, event handling.
 
 ---
 
 ## Todo App
+
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/TodoApp.kasper&initialpath=%2Ftodo) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/TodoApp.kasper)
 
 Classic todo list with add, complete, and delete. Demonstrates `@each` over a signal array and conditional rendering with `@if`.
 
@@ -31,6 +31,8 @@ Classic todo list with add, complete, and delete. Demonstrates `@each` over a si
 
 ## Kanban Board
 
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/KanbanBoard.kasper&initialpath=%2Fkanban) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/KanbanBoard.kasper)
+
 Drag-and-drop task board with columns and cards. Multiple components communicating via shared signals and component args (`@:`).
 
 **Showcases:** multi-component architecture, `@:` props, shared state, `@each` with `@key`.
@@ -38,6 +40,8 @@ Drag-and-drop task board with columns and cards. Multiple components communicati
 ---
 
 ## Product Catalog
+
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/Products/ProductCatalog.kasper&initialpath=%2Fproducts) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/Products/ProductCatalog.kasper)
 
 Filterable product grid with a detail form. Shows list filtering via `computed` and a form bound to signals.
 
@@ -47,7 +51,7 @@ Filterable product grid with a detail form. Shows list filtering via `computed` 
 
 ## Shopping Cart
 
-[Run in the playground](/playground/?guide=CartPage)
+[Run in the playground](/playground/?guide=CartPage) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/Cart/CartPage.kasper)
 
 Product grid with a cart panel and running total. State lives in a shared store module (plain signal exports), consumed by two sibling components.
 
@@ -57,7 +61,7 @@ Product grid with a cart panel and running total. State lives in a shared store 
 
 ## Data Table
 
-[Run in the playground](/playground/?guide=DataTable)
+[Run in the playground](/playground/?guide=DataTable) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/DataTable.kasper)
 
 Sortable, paginated table over a dataset. All sort/page state is signals; the displayed rows are a `computed` slice.
 
@@ -67,15 +71,17 @@ Sortable, paginated table over a dataset. All sort/page state is signals; the di
 
 ## Signup Form
 
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/Form/SignupForm.kasper&initialpath=%2Fform) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/Form/SignupForm.kasper)
+
 Multi-field form with validation. A `use-form.ts` helper manages field state and error signals.
 
-**Showcases:** form validation pattern, reusable non-component logic, signal-per-field approach.
+**Showcases:** form validation pattern, reusable non-component logic, Zod schemas.
 
 ---
 
 ## Dashboard
 
-[Run in the playground](/playground/?guide=Dashboard)
+[Run in the playground](/playground/?guide=Dashboard) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/Dashboard/Dashboard.kasper)
 
 Metrics panel that polls a simulated API and updates charts. Uses `onMount` / `onDestroy` for polling lifecycle and a shared metrics store.
 
@@ -85,7 +91,9 @@ Metrics panel that polls a simulated API and updates charts. Uses `onMount` / `o
 
 ## Toast Notifications
 
-Global toast system triggered from anywhere in the app. The store exposes `push` / `dismiss` functions that mutate a signal array.
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/Toast/ToastPage.kasper&initialpath=%2Ftoast) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/Toast/ToastPage.kasper)
+
+Global toast system triggered from anywhere in the app. The store exposes `addToast` and `removeToast` functions that mutate a signal array.
 
 **Showcases:** global event-driven store, `@each` with `@key`, programmatic component interaction.
 
@@ -93,7 +101,7 @@ Global toast system triggered from anywhere in the app. The store exposes `push`
 
 ## Tree View
 
-[Run in the playground](/playground/?guide=TreeView)
+[Run in the playground](/playground/?guide=TreeView) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/TreeView/TreeView.kasper)
 
 Recursive collapsible tree rendered from nested data. Each `TreeNode` renders its own children, demonstrating recursive component composition.
 
@@ -103,15 +111,19 @@ Recursive collapsible tree rendered from nested data. Each `TreeNode` renders it
 
 ## Markdown Editor
 
-Split-pane editor with live preview. The rendered HTML is a `computed` from the raw markdown signal.
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/MarkdownEditor.kasper&initialpath=%2Fmarkdown) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/MarkdownEditor.kasper)
 
-**Showcases:** `computed` for transformations, `innerHTML` binding, two-pane layout.
+Split-pane editor with live preview. An effect renders the preview while computed signals track the word and character counts.
+
+**Showcases:** `computed`, `effect`, `@ref`, two-pane layout.
 
 ---
 
 ## Wizard
 
-Multi-step form with back/next navigation and per-step validation. Step index is a signal; each step is a separate component.
+[Open in StackBlitz](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos?file=src/components/WizardPage.kasper&initialpath=%2Fwizard) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/WizardPage.kasper)
+
+Multi-step form with back/next navigation and per-step validation. A signal tracks the current step and `@if` selects the visible panel.
 
 **Showcases:** step-based navigation, conditional component rendering, shared wizard state.
 
@@ -119,7 +131,7 @@ Multi-step form with back/next navigation and per-step validation. Step index is
 
 ## Game of Life
 
-[Run in the playground](/playground/?guide=GameOfLife)
+[Run in the playground](/playground/?guide=GameOfLife) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/GameOfLife.kasper)
 
 Conway's Game of Life running in a Kasper component. Press Start to advance the grid on a timer or Step to advance one generation.
 
@@ -129,7 +141,7 @@ Conway's Game of Life running in a Kasper component. Press Start to advance the 
 
 ## Hex Explorer
 
-[Run in the playground](/playground/?guide=HexExplorer)
+[Run in the playground](/playground/?guide=HexExplorer) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/HexExplorer.kasper)
 
 Explore a grid of hexadecimal values that renders only the visible rows.
 
@@ -139,7 +151,7 @@ Explore a grid of hexadecimal values that renders only the visible rows.
 
 ## Pipeline Demo
 
-[Run in the playground](/playground/?guide=PipelineDemo)
+[Run in the playground](/playground/?guide=PipelineDemo) · [View source](https://github.com/eugenioenko/kasper-js/blob/main/demos/src/components/PipelineDemo.kasper)
 
 Demonstrates the `|>` pipeline operator in template expressions, chaining transformation functions inline.
 
