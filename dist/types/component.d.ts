@@ -4,6 +4,7 @@ import { KNode } from "./types/nodes";
 type Watcher<T> = (newValue: T, oldValue: T) => void;
 interface ComponentArgs<TArgs extends Record<string, any> = Record<string, any>> {
     args: TArgs;
+    $abortController?: AbortController;
     ref?: Node;
     transpiler?: Transpiler;
 }

@@ -45,21 +45,6 @@ export interface KasperConfig {
   onError?: ErrorHandlerFn;
 }
 
-function createComponent(transpiler: Transpiler, tag: string, args: Record<string, unknown> = {}) {
-  const element = document.createElement(tag);
-  const component = new (transpiler.registry[tag].component as ComponentClass)({
-    ref: element,
-    transpiler: transpiler,
-    args: args,
-  });
-
-  return {
-    node: element,
-    instance: component,
-    nodes: transpiler.resolveNodes(tag),
-  };
-}
-
 export function bootstrap(config: KasperConfig) {
   const root =
     typeof config.root === "string"
@@ -87,22 +72,5 @@ export function bootstrap(config: KasperConfig) {
     transpiler.mode = config.mode;
   }
 
-  const { node, instance, nodes } = createComponent(transpiler, entryTag, config.args);
-
-  transpiler.destroy(root);
-  (node as any).$kasperInstance = instance;
-  root.innerHTML = "";
-  root.appendChild(node);
-
-  transpiler.transpile(nodes, instance, node);
-
-  if (typeof instance.onMount === "function") {
-    instance.onMount();
-  }
-
-  if (typeof instance.onRender === "function") {
-    instance.onRender();
-  }
-
-  return instance;
+  return transpiler.mountRoot(root, entryTag, config.args);
 }
