@@ -46,6 +46,8 @@ function native<K extends keyof Node>(key: K) {
 export const nextSibling = /* @__PURE__ */ native("nextSibling");
 export const firstChild = /* @__PURE__ */ native("firstChild");
 export const parentNode = /* @__PURE__ */ native("parentNode");
+const lastChild = /* @__PURE__ */ native("lastChild");
+const previousSibling = /* @__PURE__ */ native("previousSibling");
 export const childNodes = /* @__PURE__ */ native("childNodes");
 
 export function trackEffect(node: BoundNode, stop: Binding) {
@@ -129,7 +131,9 @@ export function destroyNodes(nodes: ArrayLike<BoundNode>) {
       bindings.$kasperEffects = null;
       // Named controls can silently mask a successful write. Keep the symbol.
       if (bindings !== node) Reflect.set(node, "$kasperEffects", null);
-      if (firstChild(node)) pushNodes(stack, childNodes(node));
+      // Snapshot descendants before invoking hooks, without materializing a
+      // live NodeList for each element in the retiring subtree.
+      for (let child = lastChild(node); child; child = previousSibling(child)) stack.push(child);
       destroyInstance(node, bindings);
       if (effects) for (const stop of effects) stop();
       if (bindings.$kasperRefresh) delete bindings.$kasperRefresh;

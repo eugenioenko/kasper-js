@@ -191,7 +191,7 @@ async function check(engine) {
         el = root();
       transpile(
         '<void @each="item of list" @key="item.id"><form><my-row @if="item.label" @:item="item"/>' +
-        '<button name="firstChild"/><button name="parentNode"/><button name="childNodes"/>' +
+        '<button name="lastChild"/><button name="previousSibling"/><button name="firstChild"/><button name="parentNode"/><button name="childNodes"/>' +
         '<button name="nextSibling"/><button name="$kasperEffects"/><button name="$kasperInstance"/>' +
         '<button name="$kasperRefresh"/><button name="$kasperEnd"/></form><i/></void>',
         { list },
