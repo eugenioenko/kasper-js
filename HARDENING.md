@@ -702,3 +702,14 @@ Only the intended empty-comment cases changed. No new default tests.
   row mount varied more (19.8 → 22 ms on the last comparison). Kept the
   queue lookup over a faster counter to avoid a second pending-state cache.
   Production gzip 19,448 bytes, no retained owners in the removal probe.
+
+### Diagnostic table generation
+
+- #129 passed in 76 s. Define the public codes once and generate the
+  internal named constants with the existing checked source generator.
+  Keep those constants independently removable by bundlers and let the
+  production minifier inline single-use codes. Simplify excerpt formatting.
+- Public code order, descriptors, readonly types and diagnostics matched
+  in 19,712 independent development and production comparisons. The 35
+  error-lab cases, 747 tests and Node 24 generation check passed. Gzip
+  19,448 → 19,351 bytes. A signal-only Rollup import dropped 30 bytes.

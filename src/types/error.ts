@@ -1,36 +1,5 @@
-import * as codes from "./codes";
-
-// Internal call sites import the codes directly. Signal-only consumers can
-// drop this public lookup table while retaining its literal types.
-export const KErrorCode = {
-  ROOT_ELEMENT_NOT_FOUND: codes.ROOT_ELEMENT_NOT_FOUND,
-  ENTRY_COMPONENT_NOT_FOUND: codes.ENTRY_COMPONENT_NOT_FOUND,
-  UNTERMINATED_COMMENT: codes.UNTERMINATED_COMMENT,
-  UNTERMINATED_STRING: codes.UNTERMINATED_STRING,
-  UNEXPECTED_CHARACTER: codes.UNEXPECTED_CHARACTER,
-  UNEXPECTED_EOF: codes.UNEXPECTED_EOF,
-  UNEXPECTED_CLOSING_TAG: codes.UNEXPECTED_CLOSING_TAG,
-  EXPECTED_TAG_NAME: codes.EXPECTED_TAG_NAME,
-  EXPECTED_CLOSING_BRACKET: codes.EXPECTED_CLOSING_BRACKET,
-  EXPECTED_CLOSING_TAG: codes.EXPECTED_CLOSING_TAG,
-  BLANK_ATTRIBUTE_NAME: codes.BLANK_ATTRIBUTE_NAME,
-  MISPLACED_CONDITIONAL: codes.MISPLACED_CONDITIONAL,
-  DUPLICATE_IF: codes.DUPLICATE_IF,
-  MULTIPLE_STRUCTURAL_DIRECTIVES: codes.MULTIPLE_STRUCTURAL_DIRECTIVES,
-  UNEXPECTED_TOKEN: codes.UNEXPECTED_TOKEN,
-  INVALID_LVALUE: codes.INVALID_LVALUE,
-  EXPECTED_EXPRESSION: codes.EXPECTED_EXPRESSION,
-  INVALID_DICTIONARY_KEY: codes.INVALID_DICTIONARY_KEY,
-  INVALID_POSTFIX_LVALUE: codes.INVALID_POSTFIX_LVALUE,
-  UNKNOWN_BINARY_OPERATOR: codes.UNKNOWN_BINARY_OPERATOR,
-  INVALID_PREFIX_RVALUE: codes.INVALID_PREFIX_RVALUE,
-  UNKNOWN_UNARY_OPERATOR: codes.UNKNOWN_UNARY_OPERATOR,
-  NOT_A_FUNCTION: codes.NOT_A_FUNCTION,
-  NOT_A_CLASS: codes.NOT_A_CLASS,
-  CIRCULAR_COMPUTED: codes.CIRCULAR_COMPUTED,
-  RUNTIME_ERROR: codes.RUNTIME_ERROR,
-  MISSING_REQUIRED_ATTR: codes.MISSING_REQUIRED_ATTR,
-} as const satisfies typeof codes;
+import type { KErrorCode } from "./error-codes";
+export { KErrorCode } from "./error-codes";
 
 export type KErrorCodeType = (typeof KErrorCode)[keyof typeof KErrorCode];
 
@@ -70,14 +39,13 @@ export const ErrorTemplates: Record<KErrorCodeType, (args: any) => string> = {
   "K007-2": (a) => a.message,
 };
 
-function codeSnippet(source: string, line: number, col: number, context = 2): string {
+function codeSnippet(source: string, line: number, col: number): string {
   const lines = source.split("\n");
   const errorLine = line - 1;
-  const start = Math.max(0, errorLine - context);
-  const end = Math.min(lines.length - 1, errorLine + context);
+  const start = Math.max(0, errorLine - 2);
 
   let result = "";
-  for (let i = start; i <= end; i++) {
+  for (let i = start; i < lines.length && i <= errorLine + 2; i++) {
     result += `\n  ${i === errorLine ? ">" : " "} | ${lines[i]}`;
     if (i === errorLine && col > 0) result += "\n" + " ".repeat(5 + col) + "^";
   }
@@ -130,13 +98,11 @@ export class KasperError extends Error {
       ? template(args)
       : (typeof args === 'string' ? args : "Unknown error");
 
-    const tagInfo = tag ? `\n  at <${tag}>` : "";
-    const snippet = line !== undefined && source ? codeSnippet(source, line, col ?? 0) : "";
-    const link = isDev
-      ? `\n\nSee: https://kasperjs.top/reference/errors#${code.toLowerCase().replace(".", "")}\n`
-      : "";
-
-    super(`[${code}] ${message}${tagInfo}${snippet}${link}`);
+    let text = `[${code}] ${message}`;
+    if (tag) text += `\n  at <${tag}>`;
+    if (line !== undefined && source) text += codeSnippet(source, line, col ?? 0);
+    if (isDev) text += `\n\nSee: https://kasperjs.top/reference/errors#${code.toLowerCase().replace(".", "")}\n`;
+    super(text);
     this.name = "KasperError";
     this.line = line;
     this.col = col;

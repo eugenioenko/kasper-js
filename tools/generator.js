@@ -86,6 +86,10 @@ ${indent}}
 
 `;
   }
+  emit(filename, file);
+}
+
+function emit(filename, file) {
   const path = `src/types/${filename}.ts`;
   if (process.argv.includes("--check")) {
     if (file !== fs.readFileSync(path, "utf8").replaceAll("\r\n", "\n")) throw Error(`Run pnpm generator to update ${path}`);
@@ -105,3 +109,9 @@ export abstract class Expr {
   // tslint:disable-next-line
   constructor() { }
 `);
+
+// Individual constants let consumers omit the public error table. Keep
+// the values literal so the minifier can inline single-use codes.
+const { KErrorCode } = require("../src/types/error-codes.ts");
+emit("codes", "// Generated from error-codes.ts by pnpm generator.\n" +
+  Object.entries(KErrorCode).map(([key, code]) => `export const ${key} = "${code}";\n`).join(""));
