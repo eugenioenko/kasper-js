@@ -1,5 +1,6 @@
+import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, abortOwner, trackEffect, trackBoundary, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, trackEffect, trackBoundary, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -640,15 +641,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const result: Record<string, any> = {};
     for (const arg of args) {
       const key = arg.name.split(":")[1];
-      if (this.mode === "development" && key.toLowerCase().startsWith("on")) {
-        const trimmed = arg.value.trim();
-        const isCallExpr = /^[\w$.][\w$.]*\s*\(.*\)\s*$/.test(trimmed) && !trimmed.includes("=>");
-        if (isCallExpr) {
-          console.warn(
-            `[Kasper] @:${key}="${arg.value}" runs during render. Pass or return a handler. ` +
-            `Avoid writing signals you read.`
-          );
-        }
+      if (this.mode === "development" && /^on/i.test(key) &&
+          /^\s*[\w$.]+\s*\(.*\)\s*$/.test(arg.value) && !arg.value.includes("=>")) {
+        console.warn(`[Kasper] @:${key}="${arg.value}" runs during render. Pass a handler.`);
       }
       result[key] = this.interpreter.execute(arg.value);
     }

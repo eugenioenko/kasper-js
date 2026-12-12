@@ -204,6 +204,8 @@ describe("Pending route guards", () => {
     let finish!: (allowed: boolean) => void;
     class Old extends Component { static template = "old"; }
     class Current extends Component { static template = "current"; }
+    // An earlier listener can suppress the router's cancellation callback.
+    router.$abortController.signal.addEventListener("abort", e => e.stopImmediatePropagation());
     router.setRoutes([{ path: "*", component: Old, guard: () => new Promise(r => { finish = r; }) }]);
     router.onMount();
     if (reason === "abort") router.$abortController.abort();
@@ -258,6 +260,9 @@ it("keeps only the latest route when teardown redirects", () => {
   router.setRoutes([{ path: "*", component: First }]);
   router.onMount();
   show(Stale);
+  expect(root.textContent).toBe("final");
+  router.setRoutes([{ get path() { show(Final); return "*"; }, component: Stale }]);
+  window.dispatchEvent(new PopStateEvent("popstate"));
   expect(root.textContent).toBe("final");
   router.$abortController.abort();
 });

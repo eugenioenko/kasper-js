@@ -1,3 +1,4 @@
+import { abortOwner } from "./abort";
 import type { Component } from "./component";
 import { handleError } from "./error-handler";
 import { effect, signal, SignalOptions, untracked } from "./signal";
@@ -12,7 +13,7 @@ class Request<T> {
 
   abort() {
     this.commit = undefined;
-    this.controller?.abort();
+    abortOwner(this.controller);
     this.controller = undefined;
   }
 
