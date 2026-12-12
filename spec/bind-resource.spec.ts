@@ -89,6 +89,22 @@ it("rejects read-only targets and stops writes until a binding is valid again", 
   expect(() => transpile('<input @bind="name" />', { name: computed(() => "test") }, document.createElement("div"))).toThrow(/writable signal/);
 });
 
+it("keeps failed keyed declarations from redirecting input to a parent", async () => {
+  const root = document.createElement("div"), name = signal("parent"), old = signal("row");
+  const rows = signal([{ field: { name: old } }]);
+  transpile('<div @each="r of rows.value" @key="1"><input @let="name = r.field.name" @bind="name"/></div>',
+    { rows, name, onError: vi.fn() }, root);
+  const input = root.querySelector("input")!;
+  rows.value = [{ field: null }];
+  await nextTick();
+  input.value = "edit";
+  input.dispatchEvent(new Event("input"));
+  expect([name.value, old.value]).toEqual(["parent", "row"]);
+  rows.value = [{ field: { name: signal("next") } }];
+  await nextTick();
+  expect(input.value).toBe("next");
+});
+
 it("aborts stale requests and ignores late completion after teardown", async () => {
   const id = signal(1);
   const jobs: { abort: AbortSignal; resolve: (n: number) => void }[] = [];

@@ -4,7 +4,7 @@ import { ExpressionParser } from "./expression-parser";
 import { Interpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scanner } from "./scanner";
-import { Scope, CallbackScope } from "./scope";
+import { Scope, CallbackScope, LocalScope } from "./scope";
 import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
 import { bindControl, optionsChanged, syncControl } from "./controls";
@@ -410,7 +410,6 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   private createSiblings(nodes: KNode.KNode[], parent?: Node, mount = mounts.get(parent)): void {
     let current = 0;
     const initialScope = this.interpreter.scope;
-    let groupScope: Scope | null = null;
 
     const owner = initialScope.get("$instance")?.$abortController?.signal;
     while (current < nodes.length && !owner?.aborted) {
@@ -423,15 +422,22 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const directives = bindings(el).directives;
         const $let = directives["@let"];
         if ($let) {
-          const first = !groupScope;
-          if (first) this.interpreter.scope = groupScope = new Scope(initialScope);
+          const scope = this.interpreter.scope = new LocalScope(this.interpreter.scope);
           if (initialScope.keyed) {
             // A declaration can precede a fragment or an empty conditional.
             // Keep its refresh in document order before any dependent binding.
             const marker: BoundNode = document.createComment("let");
             marker.$kasperRefresh = this.scopedRefresh(() => {
-              if (first) groupScope.init({ $ref: groupScope.values.$ref });
-              this.execute($let.value);
+              const old = scope.values;
+              scope.init();
+              try { this.execute($let.value); }
+              finally {
+                // A failed initializer must not expose a same-named parent
+                // binding to an input. Preserve the element's own reference.
+                for (const key of Object.keys(old)) {
+                  if (!(key in scope.values)) scope.set(key, key === "$ref" ? old[key] : undefined);
+                }
+              }
             });
             if (!insert(parent, marker, mount)) break;
             untracked(() => this.execute($let.value));

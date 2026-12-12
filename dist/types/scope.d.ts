@@ -7,7 +7,9 @@ export declare class Scope {
     set(name: string, value: any): void;
     get(key: string): any;
 }
-export declare class CallbackScope extends Scope {
+export declare class LocalScope extends Scope {
     get(key: string): any;
+}
+export declare class CallbackScope extends LocalScope {
     set(name: string, value: any): void;
 }

@@ -360,3 +360,8 @@ Only the intended empty-comment cases changed. No new default tests.
   A → B → C kept reporting A on clicks and showing stale projected content.
   Chromium and Firefox now show the current values, preserve the original
   button and ignore it after removal. Extended an existing nested loop test.
+- Review caught stale sibling references and a failed initializer falling
+  through to the parent signal of the same name. Use lexical declaration
+  scopes and keep undefined locals shadowing the parent. Verified in both
+  local engines that invalid rows cannot write to the previous or parent
+  signal and that a valid replacement restores editing.
