@@ -54,15 +54,14 @@ export function reconcile(
       if (content instanceof Boundary) refreshChildren(content.start.nextSibling, content.end);
       else refreshNode(content);
     } else {
-      const group = grouped && new Boundary(boundary, "row");
+      const target = grouped ? new Boundary(boundary, "row") : boundary;
       try {
-        const target = group || boundary;
         row = { scope: scope, content: target, boundary: boundary };
         const node = render(scope, target, row);
-        if (!group) row.content = node;
+        if (!grouped) row.content = node;
         mounted.set(key, row);
       } catch (error) {
-        if (group) remove(group);
+        if (grouped) remove(target);
         if (syncMount) throw error;
         // A failed retry must not strand later rows with stale scopes.
         failure ??= { error: error };

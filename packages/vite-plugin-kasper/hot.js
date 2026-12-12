@@ -6,22 +6,21 @@ const instrumented = new WeakSet();
 const edited = new WeakSet();
 const controlled = new WeakSet();
 
-// Use the runtime's form key even if a named control hides the host field.
-// Keep the string keys for ordinary components and older runtime builds.
-const effects = Symbol.for("kasper.effects");
-const formInstance = Symbol.for("kasper.form");
+// Only form hosts use a separate record. Other nodes, including hosts
+// mounted by earlier runtimes, keep their original instance property.
+const formBindings = Symbol.for("kasper.bindings");
 
-function instanceKey(host) {
-  return formInstance in host ? formInstance : "$kasperInstance";
+function bindings(host) {
+  return host?.[formBindings] ?? host;
 }
 
 function mountedInstance(host) {
-  const instance = host?.[instanceKey(host)];
+  const instance = bindings(host)?.$kasperInstance;
   return instance?.ref === host ? instance : undefined;
 }
 
 function detached(host) {
-  return host[effects] === null || host.$kasperEffects === null || !Reflect.get(Node.prototype, "parentNode", host);
+  return bindings(host).$kasperEffects === null || !Reflect.get(Node.prototype, "parentNode", host);
 }
 
 function checkable(element) {
@@ -139,9 +138,9 @@ function replace(record, snapshot, K) {
   const { ref: host, args, transpiler } = old;
   const nodes = new K.TemplateParser().parse(record.current.template ?? "");
   const scope = Element.prototype.getAttribute.call(host, "data-k-scope");
-  const key = snapshot.key ??= instanceKey(host);
-  const occupant = host[key];
-  const stale = expected => detached(host) || host[key] !== expected;
+  const state = bindings(host);
+  const occupant = state.$kasperInstance;
+  const stale = expected => detached(host) || state.$kasperInstance !== expected;
   // Field initializers can subscribe even when construction fails.
   const owner = new AbortController();
   let next;
@@ -165,7 +164,7 @@ function replace(record, snapshot, K) {
   if (stale()) return owner.abort();
   Element.prototype.replaceChildren.call(host);
   if (stale()) return owner.abort();
-  snapshot.next = host[key] = next;
+  snapshot.next = state.$kasperInstance = next;
   if (context) {
     transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots, context.branch);
   } else {

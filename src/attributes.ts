@@ -19,10 +19,9 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
   }
 
   function write(key: string, value: unknown, base?: string | null) {
-    if (key.startsWith("aria-") && value === false) value = "false";
-    const absent = value == null || value === false;
+    if (value === false) value = key.startsWith("aria-") ? "false" : null;
     if (key === "style") {
-      if (absent) value = base;
+      if (value == null) value = base;
       else if (typeof value === "object") {
         set(element, key, base);
         const declaration = Reflect.get(HTMLElement.prototype, "style", element);
@@ -34,16 +33,16 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
         return;
       } else if (base) value = base + "; " + value;
     } else if (key === "class" && base) {
-      value = absent || !value ? base : base + " " + value;
+      value = value ? base + " " + value : base;
     }
 
-    if (key === "checked" && element instanceof HTMLInputElement) element.checked = !absent;
+    if (key === "checked" && element instanceof HTMLInputElement) element.checked = value != null;
     if (key === "value" && (element instanceof HTMLInputElement ||
         element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)) {
-      selected = absent ? "" : value;
+      selected = value == null ? "" : value;
       controlValue(element, selected);
     }
-    const text = value == null || value === false ? null : String(value);
+    const text = value == null ? null : String(value);
     if (Element.prototype.getAttribute.call(element, key) !== text) set(element, key, text);
     if (key === "value") valueChanged(element, owner);
   }

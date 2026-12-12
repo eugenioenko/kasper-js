@@ -1,7 +1,7 @@
 import type { Component } from "./component";
 import { syncMount, isPending } from "./scheduler";
 import { isQueued } from "./signal";
-import { bindingsKey, endKey, detach, destroyNode, nextSibling, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
+import { detach, destroyNode, nextSibling, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
 
 // Structural directives render into a range between comments, while
 // ordinary children render into a DOM node.
@@ -9,10 +9,9 @@ export type RenderParent = Node | Boundary;
 
 // Named controls can shadow appendChild and insertBefore on a form.
 export function append(parent: RenderParent, node: Node) {
-  if (parent instanceof Boundary) {
-    const target = parent.parent;
-    if (target) Node.prototype.insertBefore.call(target, node, parent.end);
-  } else if (parent) Node.prototype.appendChild.call(parent, node);
+  const boundary = parent instanceof Boundary;
+  const target = boundary ? parent.parent : parent;
+  if (target) Node.prototype.insertBefore.call(target, node, boundary ? parent.end : null);
 }
 
 export class Boundary {
@@ -21,13 +20,13 @@ export class Boundary {
   private clearing = false;
   readonly end: Comment;
 
-  get disposed() { return this.start[bindingsKey] === null; }
+  get disposed() { return this.start.$kasperEffects === null; }
 
   // A child mount can tear down the entire range before setup returns.
   // Use the marker's normal binding list for both refresh and disposal.
   track(stop: Binding) {
     if (this.disposed) return stop();
-    this.start[endKey] = this.end;
+    this.start.$kasperEnd = this.end;
     this.refresh = stop.run;
     trackEffect(this.start, stop);
   }

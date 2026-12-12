@@ -910,20 +910,58 @@ Only the intended empty-comment cases changed. No new default tests.
   and 36 → 34 ms in Firefox. Node 90k took 66 → 54 ms. Lint, types,
   build and 749 tests passed. Gzip 19,453 → 19,366 bytes.
 
-### DOM binding ownership on forms
+### Template parser cursor
 
 - #141 passed in 78 s. An additional scanner stress mix with many
   consecutive operators was slower in Firefox (35 → 40 ms for 30k
   scans). Reverting the trie change did not help. Typical bindings
   and strings improved, so keep the new cursor and track this case.
-- A form control can hide even a framework-owned string property.
-  Store effects, refresh callbacks and end markers under registered
-  symbols shared across runtime copies. Use a symbol for component
-  instances on forms only. Keep the ordinary host property. Hot reload
-  remembers the key during rollback and still recognizes older hosts.
-- Extended existing browser and hot-reload fixtures. Verified 72 nested
-  and root cases per engine including four private names, scoped form
-  updates, focus and rollback in Chromium and Firefox. Type checking,
-  lint, 749 tests and the Vite integration passed. Gzip 19,435 bytes.
-  Ordinary list timings varied. Removal-heavy churn cost ~0.5–1.6 ms
-  extra in Chromium and ~2–3 ms in Firefox for 800 rows.
+- Move private parser helpers off the public prototype and pass the
+  parser cursor explicitly. Match name and unquoted-value terminators
+  directly without allocating a callback per identifier. Retain the
+  public fields including partial results and the location on failure.
+- Matched nodes, diagnostics and cursor state on 100k generated templates.
+  The Chromium render probe took 23.9 → 22 ms for 10k spans. Warm loops
+  in Chromium were mixed, with Firefox improving 48 → 42 ms on 16k
+  spans and 35 → 31 ms on nested markup. Rejected a slower variant with
+  closures per parse. Types, lint, build and 749 tests passed. Gzip
+  19,366 → 19,334 bytes. The differential corpus stays outside CI.
+
+### Shared renderer checks
+
+- #143 passed in 79 s. Another 68,824 parser comparisons matched.
+  Recursive parsing is still stack limited. A warmed Node probe reached
+  ~6,275 nested elements vs ~6,605 before. Real rendering runs into its
+  own limit much earlier. No fixed depth is guaranteed.
+- Share mount validation and weak owner detection. Use the same native
+  insertion path for ordinary parents and comment ranges. Choose the
+  keyed target once, normalize false attributes before writing and
+  limit diagnostic line splitting to the end of the snippet.
+- 570 snippet comparisons matched. In Chromium and Firefox, 60 shared
+  lazy retry rounds each had 420 mounts and 420 destroys. GC checks
+  released detached rows, event owners and lazy hosts. Types, lint,
+  749 tests and both local browser suites passed. Gzip 19,282 bytes.
+- The first verify job caught an inferred WeakRef type in generated
+  declarations. Reproduced with the plugin's ES2020 build. Declare only
+  the deref method used by the renderer and the feature-test fallback.
+  The plugin and both starter type checks then passed locally.
+
+### Form binding ownership and hot reload
+
+- #144 passed in 74 s after fixing the ES2020 declaration issue.
+- Named controls can even hide framework-owned properties. Keep a
+  separate binding record only on forms. Use the existing fields on
+  all other nodes and share a single teardown callback with older
+  runtimes when their field is available. Older builds still cannot
+  handle controls that shadow that field themselves.
+- Rejected a symbol-only change that stranded old listeners, and an
+  array mirror that retained owners via a detached form. Verified all
+  four old/new combinations on ordinary forms in Chromium and Firefox,
+  including form hosts, text, title and events. The four retained-form
+  probes in Chromium held zero owners. Tested new and previous runtimes
+  with hot edits, rollback, scoped styles and scroll restoration.
+- Reused two browser fixtures. Types, lint, 749 tests, the plugin build,
+  HMR, Chromium and Firefox passed. Native checks cover inserted DOM
+  too. On a 1k-row Chromium run mount cost ~1–2 ms extra, keyed updates
+  ~0.3–0.5 ms and removal ~1 ms. Prefer complete teardown. Gzip 19,426
+  bytes. Keep looking for ways to reduce repeated traversal work.
