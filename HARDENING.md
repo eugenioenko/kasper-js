@@ -351,3 +351,17 @@ Only the intended empty-comment cases changed. No new default tests.
 - In alternating Chromium row runs, mount medians were 19.2 ms for both
   builds, update 2.29 → 2.31 ms and reverse 2.57 → 2.64 ms. Reused the
   existing keyed lifecycle test. HMR and signal stress checks passed.
+
+### Keyed local declarations
+
+- #105 passed in 105 s including a 19 s queue. The five-run PR median
+  through #105 was 76 s. The `@let` follow-up refreshes declarations in
+  document order, including when there is no host element. A row changing
+  A → B → C kept reporting A on clicks and showing stale projected content.
+  Chromium and Firefox now show the current values, preserve the original
+  button and ignore it after removal. Extended an existing nested loop test.
+- Review caught stale sibling references and a failed initializer falling
+  through to the parent signal of the same name. Use lexical declaration
+  scopes and keep undefined locals shadowing the parent. Verified in both
+  local engines that invalid rows cannot write to the previous or parent
+  signal and that a valid replacement restores editing.

@@ -30,14 +30,16 @@ export class Scope {
   }
 }
 
-// Events and arrows introduce temporary bindings. Existing names belong to
-// their nearest lexical scope. Never assign through a component boundary.
-export class CallbackScope extends Scope {
+// An undefined binding still shadows the outer name.
+export class LocalScope extends Scope {
   public get(key: string): any {
-    // Even an omitted parameter shadows the outer binding.
     return key in this.values ? this.values[key] : this.parent.get(key);
   }
+}
 
+// Events and arrows introduce temporary bindings. Existing names belong to
+// their nearest lexical scope. Never assign through a component boundary.
+export class CallbackScope extends LocalScope {
   public set(name: string, value: any) {
     if (name in this.values) return super.set(name, value);
     for (let scope = this.parent; scope; scope = scope.parent) {

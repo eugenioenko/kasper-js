@@ -185,7 +185,7 @@ describe("Directive Edge Cases", () => {
     ]);
 
     const source = `
-      <void @each="row of data.value">
+      <void @each="row with idx of data.value" @key="idx">
         <div @let="isRowActive = row.active">
           <span @if="isRowActive">
             <i @each="char of row.items">{{char}}</i>
