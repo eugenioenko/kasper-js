@@ -6,7 +6,7 @@ import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scope, CallbackScope, LocalScope } from "./scope";
 import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
-import { bindControl, optionsChanged, syncControl } from "./controls";
+import { bindControl, closest, optionsChanged, syncControl } from "./controls";
 import { effect, untracked } from "./signal";
 import { subscribe } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
@@ -226,7 +226,8 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const dynamic = node.value.includes("{{");
     const text = document.createTextNode(dynamic ? "" : node.value);
     if (!insert(parent, text) || !dynamic) return;
-    const option = parent instanceof HTMLOptionElement ? parent : null;
+    // An option's implicit value includes text projected through a range.
+    const option = closest(text.parentNode, "option");
     const stop = this.scopedEffect(node, () => {
       const newValue = this.interpreter.render(node.value);
       const instance = this.interpreter.scope.get("$instance");
@@ -234,7 +235,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         queueUpdate(instance, () => {
           if (text.data !== newValue) {
             text.data = newValue;
-            if (option) optionsChanged(option.parentNode, instance);
+            if (option) optionsChanged(option, instance);
           }
         }, text);
       } else {
