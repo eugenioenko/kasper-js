@@ -1,8 +1,8 @@
 import { descriptor } from "./utils";
-import { mounts, claim, clear } from "./mount";
+import { claim, clear } from "./mount";
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, destroyChildren, bindingsFor, replaceChildren, firstChild, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, mounts, destroyChildren, bindingsFor, replaceChildren, firstChild, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed } from "./owned-updates";
 import { keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
@@ -80,8 +80,10 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     branch = this.branch
   ): void {
     let rendering = false, pending = false;
+    // A page may mount during a keyed row's render. Only lexical children
+    // inherit that row's blockers and its synchronous mount.
     const createdIn = parent && syncMount;
-    const render = (initial: boolean) => untracked(() => this.renderIn(this.interpreter.scope, branch, () => {
+    const render = (initial: boolean) => untracked(() => this.renderIn(this.interpreter.scope, parent && branch, () => {
       const signal = instance.$abortController?.signal;
       if (rendering) {
         pending = true;
