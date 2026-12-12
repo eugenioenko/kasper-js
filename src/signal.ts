@@ -6,10 +6,15 @@ type Subscriber = Listener & { derived?: ComputedSignal<any>; level?: number };
 
 interface Observer {
   fn: Subscriber;
-  deps: Set<Signal<any>>;
+  deps: Signal<any>[];
+  cursor: number;
   stopped: boolean;
 }
 let activeEffect: Observer | undefined;
+
+function trim(observer: Observer, length: number) {
+  while (observer.deps.length > length) observer.deps.pop()!.unsubscribe(observer.fn);
+}
 
 export function untracked<T>(fn: () => T): T {
   const parent = activeEffect;
@@ -86,10 +91,17 @@ export class Signal<T> {
   }
 
   protected track() {
-    if (activeEffect && !activeEffect.stopped) {
-      this.subscribers.add(activeEffect.fn);
-      activeEffect.deps.add(this);
+    const observer = activeEffect;
+    if (!observer || observer.stopped) return;
+    // Most runs read the same signals in order. Keep that prefix subscribed
+    // and only replace the tail when a branch changes.
+    if (observer.deps[observer.cursor] !== this) {
+      if (this.subscribers.has(observer.fn) && observer.deps.indexOf(this) < observer.cursor) return;
+      trim(observer, observer.cursor);
+      this.subscribers.add(observer.fn);
+      observer.deps.push(this);
     }
+    observer.cursor++;
   }
 
   get value(): T {
@@ -233,28 +245,29 @@ export function effect(fn: Listener, options?: SignalOptions): () => void {
 }
 
 function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal<any>) {
-  const clear = () => {
-    for (const dep of observer.deps) dep.unsubscribe(observer.fn);
-    observer.deps.clear();
-  };
   let running = false;
   const observer: Observer = {
     stopped: !!options?.signal?.aborted,
-    deps: new Set(),
+    deps: [],
+    cursor: 0,
     fn: () => {
       if (observer.stopped) return;
       if (running) throw Error("Recursive effect");
-      clear();
+      observer.cursor = 0;
       running = true;
       const parent = activeEffect;
       activeEffect = observer;
-      try { fn(); } finally { running = false; activeEffect = parent; }
+      try { fn(); } finally {
+        trim(observer, observer.cursor);
+        running = false;
+        activeEffect = parent;
+      }
     },
   };
   if (derived) observer.fn.derived = derived;
   const stop = () => {
     observer.stopped = true;
-    clear();
+    trim(observer, 0);
     options?.signal?.removeEventListener("abort", stop);
   };
   stop.run = observer.fn;
