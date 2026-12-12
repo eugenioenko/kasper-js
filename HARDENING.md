@@ -732,3 +732,14 @@ Only the intended empty-comment cases changed. No new default tests.
   Added a combined check to the optional render benchmark and extended
   two existing tests. Chromium and Firefox races, stress retention, type
   checks, lint and 747 tests passed. Production gzip 19,435 bytes.
+
+### Scanner token constants
+
+- #131 passed in 88 s. Generate internal numeric constants from the
+  grammar alongside the error codes. Scanner names still come from the
+  same tuples. Preserve the source module's bidirectional table while
+  dropping its construction from the browser bundle.
+- Compared 29,169 scanner inputs with #131. The 45k scan workload took
+  20.3 → 20.2 ms in Chromium and 34 → 35 ms in Firefox. A bundled
+  signal-only import still excludes the grammar. Gzip 19,435 → 19,354
+  bytes. Checked generation, type checking, lint and 747 tests passed.

@@ -3,7 +3,7 @@ import * as Expr from "./types/expressions";
 import { Scanner } from "./scanner";
 import { ExpressionParser as Parser } from "./expression-parser";
 import { Scope, CallbackScope } from "./scope";
-import { TokenType } from "./types/token";
+import * as TokenType from "./types/token-ids";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 

@@ -1,7 +1,8 @@
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 import * as Expr from "./types/expressions";
-import { ASSIGNMENT, precedence, Token, TokenType } from "./types/token";
+import { ASSIGNMENT, precedence, Token, type TokenType as TokenId } from "./types/token";
+import * as TokenType from "./types/token-ids";
 
 export class ExpressionParser {
   private current: number;
@@ -19,7 +20,7 @@ export class ExpressionParser {
     return expressions;
   }
 
-  private match(...types: TokenType[]): Token | undefined {
+  private match(...types: TokenId[]): Token | undefined {
     for (const type of types) {
       if (this.check(type)) return this.advance();
     }
@@ -39,7 +40,7 @@ export class ExpressionParser {
     return this.tokens[this.current - 1];
   }
 
-  private check(type: TokenType): boolean {
+  private check(type: TokenId): boolean {
     return this.peek().type === type;
   }
 
@@ -47,7 +48,7 @@ export class ExpressionParser {
     return this.check(TokenType.Eof);
   }
 
-  private consume(type: TokenType, message: string): Token {
+  private consume(type: TokenId, message: string): Token {
     const token = this.peek();
     if (token.type === type) return this.advance();
     return this.error(KErrorCode.UNEXPECTED_TOKEN, token, { message: message, token: token.lexeme });
@@ -205,7 +206,7 @@ export class ExpressionParser {
   }
 
   // Calls, lists and dictionaries share separator and spread syntax.
-  private entries(close: TokenType, message: string): Expr.Expr[] {
+  private entries(close: TokenId, message: string): Expr.Expr[] {
     const values: Expr.Expr[] = [];
     if (!this.check(close)) {
       do {

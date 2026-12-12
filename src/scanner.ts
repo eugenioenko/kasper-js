@@ -1,11 +1,12 @@
 import { commentEnd } from "./interpolation";
 import * as Utils from "./utils";
-import { definitions, Token, TokenType } from "./types/token";
+import { definitions, Token, type TokenType as TokenId } from "./types/token";
+import * as TokenType from "./types/token-ids";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 
 interface Operator {
-  type?: TokenType;
+  type?: TokenId;
   next: Operator[] | undefined;
 }
 
@@ -13,10 +14,10 @@ interface Operator {
 // Build a prefix tree once to match the longest spelling without making
 // temporary substrings on each scan.
 function lookupTables() {
-  const words: Record<string, TokenType> = Object.create(null);
+  const words: Record<string, TokenId> = Object.create(null);
   const root: Operator = { next: undefined };
-  for (const [name, , ...symbols] of definitions) {
-    const type = TokenType[name];
+  for (const [index, [name, , ...symbols]] of definitions.entries()) {
+    const type = index as TokenId;
     if (type >= TokenType.And) words[name.toLowerCase()] = type;
     for (const symbol of symbols) {
       let node = root;
@@ -74,7 +75,7 @@ export class Scanner {
     return char;
   }
 
-  private addToken(tokenType: TokenType, literal: any): void {
+  private addToken(tokenType: TokenId, literal: any): void {
     const text = this.source.slice(this.start, this.current);
     this.tokens.push(new Token(tokenType, text, literal, this.line, this.col));
   }
