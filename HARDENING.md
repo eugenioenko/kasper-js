@@ -763,4 +763,10 @@ Only the intended empty-comment cases changed. No new default tests.
   removal to keep failures local. Extended the existing browser check
   which failed against #132. Both local engines passed, including 420
   mounts and disposals per engine with and without WeakRef. HMR, lint,
-  type checks and 747 tests passed. Production gzip 19,454 bytes.
+  type checks and 748 tests passed. Production gzip 19,452 bytes.
+- A second pass caught shared imports racing a sibling's retry or
+  removal. Recheck the blocking range on each deferred completion.
+  Failed siblings join the pending retry until the existing per-turn
+  limit trips. A runaway loader stopped after 101 attempts in both
+  engines. Added one shared retry case and shortened the duplicate-key
+  warning while keeping the key and guidance.

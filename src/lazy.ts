@@ -53,7 +53,7 @@ class Attempt extends Map<Finish, Transpiler> {
       if (ref) entry = ref.deref();
       if (!entry) return;
       // A synchronous throw must still let the parent finish mounting first.
-      await Promise.resolve();
+      await undefined;
       failure = error;
     }
     // A handler can now start a new attempt with a fresh set of hosts.
@@ -81,32 +81,36 @@ export function mountLazy(
 
   // A queued structural update can retire this host or replace its arguments.
   const finish: Finish = (cls, error, silent) => {
-    const commit = () => {
-      if (!attached()) return;
-      if (cls) {
-        try {
-          destroyInstance(element);
-          owner.destroy(element);
-          element.replaceChildren();
-          if (!attached()) return;
-          render(cls, false, attached);
-          attached();
-          return;
-        } catch (cause) {
-          removeNode(element);
-          error = cause;
-        }
+    if (!attached()) return;
+    const blocker = branch?.boundary.blocker;
+    if (blocker) {
+      // Join a retry already queued by another host. Once the loop limit
+      // trips, wait for that update to finish before allowing a new retry.
+      if (!cls && !silent) branch.failed = true;
+      if (!blocker.disposed) nextTick(() => finish(cls, error, silent));
+      return;
+    }
+    if (cls) {
+      try {
+        destroyInstance(element);
+        owner.destroy(element);
+        element.replaceChildren();
+        if (!attached()) return;
+        render(cls, false, attached);
+        attached();
+        return;
+      } catch (cause) {
+        removeNode(element);
+        error = cause;
       }
-      if (branch) branch.failed = true;
-      if (!silent) handleError(error, "render", scope.get("$instance"));
-    };
-    if (branch?.boundary.blocked) nextTick(commit);
-    else commit();
+    }
+    if (branch) branch.failed = true;
+    if (!silent) handleError(error, "render", scope.get("$instance"));
   };
-  let hosts = pending.get(entry);
-  if (hosts) hosts.set(finish, owner);
-  else {
-    hosts = new Attempt([[finish, owner]]);
+  const current = pending.get(entry);
+  const hosts = current ?? new Attempt();
+  hosts.set(finish, owner);
+  if (!current) {
     pending.set(entry, hosts);
     void Attempt.load(entry);
   }

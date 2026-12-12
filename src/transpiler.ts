@@ -33,7 +33,7 @@ function instanceScope(entity: object, parent?: Scope) {
 function queueStructure(boundary: Boundary, task: () => void) {
   const instance = boundary.owner;
   queueUpdate(instance, () => {
-    if (boundary.disposed || boundary.outer?.blocked) return;
+    if (boundary.disposed || boundary.outer?.blocker) return;
     task();
     if (!boundary.disposed) optionsChanged(boundary.parent, instance);
   }, boundary);
@@ -174,7 +174,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       // A hook in another mount may write one of our signals. Preserve
       // this binding's queued update order and its own error handling.
       if (syncMount && syncMount !== mount) return inMount(refresh, null);
-      if (node && branch?.boundary.blocked) return retainDependencies();
+      if (node && branch?.boundary.blocker) return retainDependencies();
       try {
         this.renderIn(scope, branch, fn);
       } catch (cause) {
@@ -226,7 +226,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       const newValue = this.interpreter.render(node.value);
       const instance = this.interpreter.scope.get("$instance");
       queueUpdate(instance, () => {
-        if (!disposed(text) && !boundary?.blocked && text.data !== newValue) {
+        if (!disposed(text) && !boundary?.blocker && text.data !== newValue) {
           text.data = newValue;
           optionsChanged(text.parentNode, instance);
         }
@@ -354,7 +354,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
             const scope = rowScope(item);
             const key = this.interpreter.execute(keyAttr.value, scope);
             if (this.mode === "development" && pending.has(key)) {
-              console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use a unique key per item.`);
+              console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use unique keys.`);
             }
             pending.set(key, scope);
           }
@@ -558,7 +558,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         trackEffect(element, this.scopedEffect(attr, () => {
           const value = this.interpreter.execute(attr.value);
           queueUpdate(instance, () => {
-            if (!disposed(element) && !boundary?.blocked) write(value);
+            if (!disposed(element) && !boundary?.blocker) write(value);
           }, write);
         }));
       }

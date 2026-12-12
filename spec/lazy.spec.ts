@@ -68,6 +68,17 @@ describe("Lazy loading", () => {
     expect(component).toHaveBeenCalledTimes(2);
   });
 
+  it("retries all failed rows when the first error refreshes a shared list", async () => {
+    const rows = signal([1, 2]);
+    const component = vi.fn(async () => Loaded).mockRejectedValueOnce(Error("offline"));
+    const root = mount({ component, lazy: true }, '<x-lazy @each="r of rows.value" @key="r"/>',
+      { rows, onError: vi.fn().mockImplementationOnce(() => { rows.value = [1, 2]; }) });
+    await nextTick();
+    await nextTick();
+    expect(root.textContent).toBe("donedone");
+    expect(component).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["load", "mount"])("retries a failed %s on the next keyed update", async failure => {
     class Row extends Loaded {
       onMount() { if (!this.args.label) throw Error("empty"); }

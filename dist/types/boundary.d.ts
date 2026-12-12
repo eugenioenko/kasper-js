@@ -8,7 +8,7 @@ export declare class Boundary {
     disposed: boolean;
     private clearing;
     readonly end: Comment;
-    get blocked(): boolean;
+    get blocker(): Boundary | undefined;
     constructor(parent: RenderParent, label?: string, outer?: Boundary, owner?: Component);
     removing(remove: () => void): void;
     clear(): void;
