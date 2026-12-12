@@ -1,4 +1,4 @@
-import { UNEXPECTED_EOF } from "./types/codes";
+import { UNEXPECTED_EOF, UNTERMINATED_COMMENT, UNTERMINATED_STRING } from "./types/codes";
 import { KasperError, type KasperErrorOptions } from "./types/error";
 
 // End offset after a comment starting at the slash, zero for division,
@@ -30,9 +30,10 @@ export function interpolationEnd(text: string, start: number, raw?: KasperErrorO
       else if (text[start - 2] === "$" || text[i + 1] === "}") return i;
     } else if (c === "/") {
       const end = commentEnd(text, i);
-      if (end < 0) break;
+      if (end < 0) throw new KasperError(UNTERMINATED_COMMENT, {}, raw);
       if (end) i = end - 1;
     }
   }
+  if (quote) throw new KasperError(UNTERMINATED_STRING, { quote: quote }, raw);
   throw new KasperError(UNEXPECTED_EOF, { eofError: "Unclosed interpolation" }, raw);
 }

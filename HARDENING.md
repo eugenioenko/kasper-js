@@ -533,4 +533,5 @@ Only the intended empty-comment cases changed. No new default tests.
   Independent comparisons covered 10k generated expressions, 10k HTML
   samples and scanner comments. Local render benchmark parsing 25.1 →
   20.9 ms against #116, including deferred formatting of EOF diagnostics.
-  Gzip 19,266 → 19,429 bytes, only 27 bytes left under the ceiling.
+  Gzip 19,266 → 19,441 bytes. CI caught generic EOF errors masking
+  K002-1 and K002-2. Preserve both scanner codes in interpolation.
