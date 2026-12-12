@@ -988,3 +988,18 @@ Only the intended empty-comment cases changed. No new default tests.
   Keep first-close extraction for peers without nested interpolation,
   avoiding any new template parsing in their type generator. Their
   existing runtime parser limitations still apply to inspection.
+
+### Event setup and dispatch
+
+- Parse event names, modifier keys and flags once in the shared template
+  plan. Keep instance, scope, listener, removal and once behavior local to
+  each mount. Move event execution out of the transpiler.
+- Review caught a minifier-inlined callback retaining 30 removed rows and
+  buttons under live owners until promise settlement. Bind just the report
+  arguments. All 60 objects collected before settlement and 60 rejections
+  still reached their owners. Holding the thrown Errors themselves can
+  retain native stacks, as before.
+- Alternated Chromium builds on 1,000 interactive rows. Live heap fell
+  1,204,172 → 1,087,424 bytes. Mount 22.5 → 19.9 ms and 5k clicks 13.6 →
+  13.3 ms in one run. Timings varied. No extra DOM nodes or listeners
+  after churn. Gzip 19,444 bytes. Extended the existing once test.
