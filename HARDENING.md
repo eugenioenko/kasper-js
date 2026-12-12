@@ -806,3 +806,21 @@ Only the intended empty-comment cases changed. No new default tests.
   measured 26.4 ms mount on both builds, 4.63 → 4.47 ms update and
   8.5 → 9.5 ms removal. Gzip 19,454 bytes. Follow up separately on named
   controls shadowing DOM traversal properties during teardown.
+
+### Vite import updates and style injection
+
+- #135 passed in 61 s. A script ending in a semicolonless numeric export
+  could consume the generated style initializer as a call and crash on
+  import. Separate the statements and execute the built fixture in the
+  existing Chromium test.
+- Compare imported values on hot reload. A changed helper or signal can
+  invalidate a component even when its own text is unchanged. Refresh
+  source offsets on the style-only path without remounting. Keep drafts
+  for plain controls, including multiple selections, and let bindings
+  supply their new values. Dev tooling treats @attr as potentially
+  controlling a field, since its keys can change at runtime.
+- The extended test initially lost the second selected option. It now
+  passes production startup, changed imports, new selection, moved
+  template, recovery and rollback with one additional save. Plugin build,
+  eight checker tests and the playground integration passed locally.
+  No browser runtime bytes added.

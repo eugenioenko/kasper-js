@@ -4,10 +4,21 @@ const modules = new Map();
 const contexts = new WeakMap();
 const instrumented = new WeakSet();
 const edited = new WeakSet();
+const controlled = new WeakSet();
 
 function observe(transpiler) {
   if (instrumented.has(transpiler)) return;
   instrumented.add(transpiler);
+  // Restore drafts on plain controls only. Bindings may now read a new
+  // model, including a changed import, even if the markup is identical.
+  const create = transpiler.createElement;
+  transpiler.createElement = function (node, parent) {
+    const element = create.call(this, node, parent);
+    if (element && node.attributes.some(a => ["@bind", "@value", "@checked", "@attr"].includes(a.name))) {
+      controlled.add(element);
+    }
+    return element;
+  };
   const render = transpiler.renderComponentInstance;
   transpiler.renderComponentInstance = function (instance, nodes, host, scope, slots, branch = this.branch) {
     if (contexts.has(instance)) contexts.set(instance, { scope, slots, branch });
@@ -43,6 +54,7 @@ function remember(host) {
   const controls = () => [...host.querySelectorAll("input,textarea,select")];
   const fields = controls().map(el => ({
     key: [el.tagName, el.type, el.name, el.id].join("/"),
+    options: el.type === "select-multiple" ? [...el.options].map(o => [o.value, o.selected]) : null,
     value: el.value, checked: el.checked, active: el === document.activeElement,
     start: el.selectionStart, end: el.selectionEnd,
   }));
@@ -59,8 +71,16 @@ function remember(host) {
     controls().forEach((el, i) => {
       const field = fields[i];
       if (!field || el.type === "file" || field.key !== [el.tagName, el.type, el.name, el.id].join("/")) return;
-      el.value = field.value;
-      if (el.type === "checkbox" || el.type === "radio") el.checked = field.checked;
+      if (!controlled.has(el)) {
+        // Assigning a scalar value to a multiple select clears other selections.
+        if (field.options) {
+          field.options.forEach(([value, selected], index) => {
+            const option = el.options[index];
+            if (option?.value === value) option.selected = selected;
+          });
+        } else el.value = field.value;
+        if (el.type === "checkbox" || el.type === "radio") el.checked = field.checked;
+      }
       if (field.active) {
         el.focus({ preventScroll: true });
         if (field.start != null) el.setSelectionRange(field.start, field.end);
@@ -129,6 +149,14 @@ function replace(record, snapshot, K) {
   if (!stale(next)) restore(K);
 }
 
+// Vite may invalidate a component through an imported helper even when
+// its script text is unchanged. Each transform creates a new import table.
+function sameImports(a = {}, b = {}) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key]));
+}
+
 export function register(K, id, component, script, css) {
   let record = modules.get(id);
   if (!record) {
@@ -151,14 +179,17 @@ export function register(K, id, component, script, css) {
     });
     modules.set(id, record);
   }
-  const changed = record.current?.$scope !== component.$scope || record.script !== script || record.current?.template !== component.template;
   const previous = record.current;
   const previousScript = record.script;
   const previousStyle = record.style.textContent;
   if (previousStyle !== css) record.style.textContent = css;
   // Keep class identity across style-only edits so descendant signals can
   // still be matched when an enclosing component remounts.
-  if (previous && !changed) return record.live;
+  if (previous && previousScript === script && previous.template === component.template &&
+      previous.$scope === component.$scope && sameImports(previous.$imports, component.$imports)) {
+    previous.$source = component.$source;
+    return record.live;
+  }
   record.current = component;
   record.script = script;
   if (previous) {

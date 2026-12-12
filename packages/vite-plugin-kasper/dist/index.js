@@ -7,7 +7,7 @@ function transformKasper(result, hotId) {
     const parts = [hotId ? script.slice(0, exportOffset) + "      " + script.slice(exportOffset + 6) : script];
     if (style && !hotId) {
         parts.push(`
-(function() {
+;(function() {
   if (typeof document === 'undefined') return;
   const style = document.createElement('style');
   style.setAttribute('data-kasper', '${className}');

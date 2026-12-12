@@ -11,7 +11,7 @@ function transformKasper(result: ReturnType<typeof inspect>, hotId?: string): st
 
   if (style && !hotId) {
     parts.push(`
-(function() {
+;(function() {
   if (typeof document === 'undefined') return;
   const style = document.createElement('style');
   style.setAttribute('data-kasper', '${className}');
