@@ -284,8 +284,9 @@ describe("Scanner", () => {
 
     it("tracks multiple newlines", () => {
       const scanner = new Scanner();
-      const tokens = scanner.scan("a\n\n\nb");
+      const tokens = scanner.scan("a\n\n\nb !== /* c */ d");
       expect(tokens[1].line).toBe(4);
+      expect(tokens[3]).toMatchObject({ lexeme: "d", line: 4, col: 16 });
     });
   });
 
