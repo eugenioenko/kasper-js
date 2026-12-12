@@ -1195,3 +1195,18 @@ Only the intended empty-comment cases changed. No new default tests.
   conservative about declaration order. A closure referencing a later
   local can still warn because it could run before initialization. The
   older peer retains its own interpolation grammar.
+
+### CI workload balance
+
+- #159 took 110 s in verification and 50 s in the browser job. The
+  example and error suites took 33 s and 32 s after waiting for Astro.
+  Both use the generated playground directly. Start them once that
+  build and Chromium are ready. Discovery still waits for the built site.
+- Run root types and unit tests in the Playwright job with the two UI
+  workspaces they import. Verify both committed modules and compare a
+  fresh declaration tree so added and stale files fail the build.
+- Clean local installs passed both command sequences with Chromium
+  already available. Verification took 36.7 s. The four-project install
+  passed lint, types, smoke benchmarks and 755 tests in 1.56 s for
+  Vitest. Actionlint passed. Monitor overlapping browser memory and
+  timing on hosted runners.

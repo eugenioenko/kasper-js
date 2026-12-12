@@ -35,13 +35,16 @@ jobs:
           pnpm exec playwright install --only-shell chromium &
           browsers=$!
           node tools/generator.js --check
+          # The parallel job consumes the committed modules and declarations.
+          mv dist/types "$RUNNER_TEMP/tracked-types"
           pnpm build
-          # Browser checks run in parallel against this tracked distribution.
-          git diff --exit-code --stat -- dist/kasper.min.js
+          git diff --exit-code --stat -- dist
+          diff -qr "$RUNNER_TEMP/tracked-types" dist/types
           pnpm --filter vite-plugin-kasper build
 
-          pnpm --filter docs-web build &
-          docs=$!
+          # Build the playground once, before either Astro or its browser tests.
+          pnpm --filter docs-web exec node lab/build.mjs &
+          lab=$!
           (
             pnpm --filter kasper-template --filter project-sandbox type-check
             pnpm --filter kasper-template build
@@ -49,17 +52,22 @@ jobs:
           ) &
           starters=$!
 
+          wait "$lab"
+          pnpm --filter docs-web exec astro build &
+          docs=$!
+          wait "$browsers"
+          node --test --test-concurrency=2 spec/{learn,error-lab}.mjs &
+          examples=$!
+
           node --test packages/vite-plugin-kasper/check.test.js
           node spec/skill.mjs
           node packages/vite-plugin-kasper/check.js packages/create-kasper-app/template/src packages/project-sandbox/src demos/src
           pnpm --filter kasper-vscode build
           pnpm --filter kasper-vscode test
-          pnpm type-check
-          pnpm test
 
           wait "$docs"
-          wait "$browsers"
-          node --test --test-concurrency=2 spec/{playground,learn,error-lab,hot,discovery,starters}.mjs
+          node --test --test-concurrency=2 spec/{playground,hot,discovery,starters}.mjs
+          wait "$examples"
           wait "$starters"
 
       - name: Check for a docs deployment
@@ -84,8 +92,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: pnpm --filter kasper-js --filter kasper-benchmarks install --frozen-lockfile
+      - run: pnpm --filter kasper-js --filter kasper-benchmarks --filter '@kasper/*' install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm type-check
+      - run: pnpm test
       - name: Test the runtime and UI in Chromium, Firefox and WebKit
         # Firefox requires HOME to belong to the user running the browser.
         run: |
