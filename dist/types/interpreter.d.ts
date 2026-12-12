@@ -25,7 +25,8 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     private values;
     visitListExpr(expr: Expr.List): any;
     visitSpreadExpr(expr: Expr.Spread): any;
-    private templateParse;
+    protected templateParse(source: string, each?: boolean): Expr.Expr[];
+    protected interpolateTemplate(text: string): string;
     visitTemplateExpr(expr: Expr.Template): any;
     visitBinaryExpr(expr: Expr.Binary): any;
     private binary;
@@ -42,4 +43,11 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     visitEachExpr(expr: Expr.Each): any;
     visitVoidExpr(expr: Expr.Void): any;
     visitDebugExpr(expr: Expr.Void): any;
+}
+export declare class TemplateInterpreter extends Interpreter {
+    private expressions;
+    constructor();
+    protected templateParse(source: string, each?: boolean): Expr.Expr[];
+    execute(source: string, scope?: Scope, each?: boolean): any;
+    render(text: string): string;
 }

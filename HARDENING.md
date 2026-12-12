@@ -390,3 +390,19 @@ Only the intended empty-comment cases changed. No new default tests.
   and 19.0–23.2 ms after. The optional retention probe holding 500
   stopped or aborted watcher handles kept 1,000 sources and captures
   alive before the change and none afterward.
+
+### Renderer expression ownership
+
+- #108 passed in 70 s after correcting the playground inspector to count
+  absent collections as zero. It reads private signal fields.
+- Move the bounded syntax cache into the rendering interpreter. Standalone
+  evaluation still records results. Both interpreters share placeholder
+  evaluation, including string conversion of nullish results.
+- Chromium and Firefox counted 100 → 0 scans after mount for 100 signal
+  writes to a backtick binding. Extended the existing browser burst check.
+  Keyed fixture mount 19.7 → 18.6 ms, reverse 2.71 → 2.89 ms and retained
+  heap near 1.32 MB in both runs. Component churn left zero nodes/listeners.
+- Review caught a subclass collision with parse(). Kept the previous
+  templateParse name and visitor return type. Computed symbol methods
+  pulled the parser into signal-only bundles, so avoided those too.
+  The esbuild signal-only probe remains about 3.9 kB gzip.

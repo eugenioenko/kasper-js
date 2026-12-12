@@ -223,7 +223,7 @@ async function check(engine) {
       };
       const target = root();
       let clicks = signal(0);
-      transpile("<b>{{clicks.value}}</b>", { clicks }, target);
+      transpile('<b @title="`count {{clicks.value}}`">{{clicks.value}}</b>', { clicks }, target);
       obs.disconnect();
       obs.observe(target, {
         subtree: true,

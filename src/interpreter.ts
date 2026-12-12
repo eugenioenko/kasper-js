@@ -165,24 +165,21 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     return this.evaluate(expr.value);
   }
 
-  private templateParse(source: string): string {
+  protected templateParse(source: string, each = false) {
     const tokens = this.scanner.scan(source);
-    const expressions = this.parser.parse(tokens, source);
-    let result = "";
-    for (const expression of expressions) {
-      result += this.evaluate(expression).toString();
-    }
-    return result;
+    return each ? [this.parser.foreach(tokens, source)] : this.parser.parse(tokens, source);
+  }
+
+  protected interpolateTemplate(text: string): string {
+    return text.replace(/\{\{([\s\S]+?)\}\}/g, (_, source) => {
+      let result = "";
+      for (const expression of this.templateParse(source)) result += String(this.evaluate(expression));
+      return result;
+    });
   }
 
   public visitTemplateExpr(expr: Expr.Template): any {
-    const result = expr.value.replace(
-      /\{\{([\s\S]+?)\}\}/g,
-      (m, placeholder) => {
-        return this.templateParse(placeholder);
-      }
-    );
-    return result;
+    return this.interpolateTemplate(expr.value);
   }
 
   public visitBinaryExpr(expr: Expr.Binary): any {
@@ -348,5 +345,39 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     const result = this.evaluate(expr.value);
     console.log(result);
     return "";
+  }
+}
+
+// The renderer reuses syntax trees across scopes. Standalone interpreters
+// can record results on those trees, so only cache in this implementation.
+export class TemplateInterpreter extends Interpreter {
+  private expressions = new Map<string, Expr.Expr[]>();
+
+  constructor() { super(false); }
+
+  protected templateParse(source: string, each = false) {
+    const key = (each ? "each:" : "expr:") + source;
+    const cached = this.expressions.get(key);
+    if (cached) return cached;
+    const expressions = super.templateParse(source, each);
+    if (this.expressions.size >= 512) this.expressions.delete(this.expressions.keys().next().value!);
+    this.expressions.set(key, expressions);
+    return expressions;
+  }
+
+  public execute(source: string, scope = this.scope, each = false) {
+    const previous = this.scope;
+    this.scope = scope;
+    try {
+      let result;
+      for (const expression of this.templateParse(source, each)) result = this.evaluate(expression);
+      return result;
+    } finally {
+      this.scope = previous;
+    }
+  }
+
+  public render(text: string) {
+    return this.interpolateTemplate(text);
   }
 }

@@ -1,9 +1,7 @@
 import { type BoundNode, trackEffect, trackBoundary, destroyInstance, destroyNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
-import { ExpressionParser } from "./expression-parser";
-import { Interpreter } from "./interpreter";
+import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
-import { Scanner } from "./scanner";
 import { Scope, CallbackScope, LocalScope } from "./scope";
 import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
@@ -49,11 +47,8 @@ function insert(parent: Node | Boundary, child: BoundNode, token?: object) {
 type IfElseNode = [KNode.Element, KNode.Attribute];
 
 export class Transpiler implements KNode.KNodeVisitor<void> {
-  private scanner = new Scanner();
-  private parser = new ExpressionParser();
   private templateParser = new TemplateParser();
-  private interpreter = new Interpreter(false);
-  private expressions = new Map<string, ReturnType<ExpressionParser["parse"]>>();
+  private interpreter = new TemplateInterpreter();
   public registry: ComponentRegistry = {};
   public mode: "development" | "production" = "development";
 
@@ -224,34 +219,6 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     };
   }
 
-  private parseExpressions(source: string, each = false) {
-    const key = (each ? "each:" : "expr:") + source;
-    const cached = this.expressions.get(key);
-    if (cached) return cached;
-    const tokens = this.scanner.scan(source);
-    const expressions = each ? [this.parser.foreach(tokens, source)] : this.parser.parse(tokens, source);
-    if (this.expressions.size >= 512) this.expressions.delete(this.expressions.keys().next().value!);
-    this.expressions.set(key, expressions);
-    return expressions;
-  }
-
-  // evaluates expressions and returns the result of the first evaluation
-  private execute(source: string, overrideScope?: Scope): any {
-    const expressions = this.parseExpressions(source);
-
-    const restoreScope = this.interpreter.scope;
-    if (overrideScope) {
-      this.interpreter.scope = overrideScope;
-    }
-    try {
-      let result;
-      for (const expression of expressions) result = this.interpreter.evaluate(expression);
-      return result;
-    } finally {
-      this.interpreter.scope = restoreScope;
-    }
-  }
-
   public transpile(
     nodes: KNode.KNode[],
     entity: any,
@@ -284,7 +251,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     if (!insert(parent, text) || !dynamic) return;
     const option = parent instanceof HTMLOptionElement ? parent : null;
     const stop = this.scopedEffect(node, () => {
-      const newValue = this.evaluateTemplateString(node.value);
+      const newValue = this.interpreter.render(node.value);
       const instance = this.interpreter.scope.get("$instance");
       if (instance) {
         queueUpdate(instance, () => {
@@ -309,7 +276,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
     // Attributes can be replaced independently of their element.
     trackEffect(element, this.scopedEffect(node, () => {
-      Element.prototype.setAttribute.call(element, node.name, this.evaluateTemplateString(node.value));
+      Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node.value));
       if (node.name === "value") {
         if (element instanceof HTMLOptionElement) optionsChanged(element.parentNode, this.interpreter.scope.get("$instance"));
         else if (element instanceof HTMLInputElement) syncControl(element);
@@ -336,7 +303,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       const instance = this.interpreter.scope.get("$instance");
       const scope = new Scope(this.interpreter.scope);
       // Read through the first matching branch while tracking dependencies.
-      const match = expressions.find(([, attr]) => attr.name === "@else" || this.execute(attr.value, scope));
+      const match = expressions.find(([, attr]) => attr.name === "@else" || this.interpreter.execute(attr.value, scope));
       this.queueStructure(instance, boundary, () => {
         if (boundary.disposed) return;
         for (const child of boundary.nodes()) destroyNode(child);
@@ -371,7 +338,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     };
 
     trackBoundary(boundary, () => this.scopedEffect(each, () => {
-      const [name, indexKey, iterable] = this.interpreter.evaluate(this.parseExpressions(each.value, true)[0]);
+      const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
       let index = 0;
       const rowScope = (item: unknown) => {
         const scope = new Scope(originalScope, { [name]: item }, !!keyAttr);
@@ -385,7 +352,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const pending = new Map<unknown, Scope>();
         for (const item of iterable) {
           const scope = rowScope(item);
-          const key = this.execute(keyAttr.value, scope);
+          const key = this.interpreter.execute(keyAttr.value, scope);
           if (this.mode === "development" && pending.has(key)) {
             console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Keys must be unique to ensure correct reconciliation.`);
           }
@@ -430,7 +397,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
             marker.$kasperRefresh = this.scopedRefresh(() => {
               const old = scope.values;
               scope.init();
-              try { this.execute($let.value); }
+              try { this.interpreter.execute($let.value); }
               finally {
                 // A failed initializer must not expose a same-named parent
                 // binding to an input. Preserve the element's own reference.
@@ -440,8 +407,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
               }
             });
             if (!insert(parent, marker, mount)) break;
-            untracked(() => this.execute($let.value));
-          } else this.execute($let.value);
+            untracked(() => this.interpreter.execute($let.value));
+          } else this.interpreter.execute($let.value);
         }
 
         // 2. Validation: Structural directives are mutually exclusive
@@ -626,7 +593,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           const instance = restoreScope.get("$instance");
           const write = attributeWriter(element as HTMLElement, attr.name.slice(1), instance);
           trackEffect(element, this.scopedEffect(attr, () => {
-            const value = this.execute(attr.value);
+            const value = this.interpreter.execute(attr.value);
             if (instance) queueUpdate(instance, () => write(value), write);
             else write(value);
           }));
@@ -656,7 +623,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       if (!node.self) this.createSiblings(node.children, element);
       const binding = attrs.directives["@bind"];
       if (binding && !isVoid) {
-        bindControl(element, () => this.execute(binding.value), fn => this.scopedEffect(binding, fn));
+        bindControl(element, () => this.interpreter.execute(binding.value), fn => this.scopedEffect(binding, fn));
       }
       // Selects cannot apply the initial value until their options exist.
       if (!binding && element instanceof HTMLSelectElement) syncControl(element);
@@ -686,14 +653,12 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const isCallExpr = /^[\w$.][\w$.]*\s*\(.*\)\s*$/.test(trimmed) && !trimmed.includes("=>");
         if (isCallExpr) {
           console.warn(
-            `[Kasper] @:${key}="${arg.value}" — the expression is called during render and its return value is passed as the prop. ` +
-            `If it returns a function, that function becomes the handler (factory pattern). ` +
-            `If it returns undefined, the prop receives undefined. ` +
-            `If the function has reactive side effects, ensure it does not both read and write the same signal.`
+            `[Kasper] @:${key}="${arg.value}" runs during render. Return a handler or pass a function reference. ` +
+            `Avoid reading and writing the same signal.`
           );
         }
       }
-      result[key] = this.execute(arg.value);
+      result[key] = this.interpreter.execute(arg.value);
     }
     return result;
   }
@@ -707,35 +672,12 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         handleError(this.bindingError(error, instance, attr), "event", instance);
       };
       try {
-        const result = this.execute(attr.value, listenerScope);
+        const result = this.interpreter.execute(attr.value, listenerScope);
         if (typeof result?.then === "function") Promise.resolve(result).catch(report);
       } catch (error) {
         report(error);
       }
     });
-  }
-
-  private evaluateTemplateString(text: string): string {
-    if (!text) {
-      return text;
-    }
-    const regex = /\{\{.+\}\}/ms;
-    if (regex.test(text)) {
-      return text.replace(/\{\{([\s\S]+?)\}\}/g, (m, placeholder) => {
-        return this.evaluateExpression(placeholder);
-      });
-    }
-    return text;
-  }
-
-  private evaluateExpression(source: string): string {
-    const expressions = this.parseExpressions(source);
-
-    let result = "";
-    for (const expression of expressions) {
-      result += `${this.interpreter.evaluate(expression)}`;
-    }
-    return result;
   }
 
   // The development hot-replacement engine disposes a host independently.
@@ -785,7 +727,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   public extractRoutes(children: KNode.KNode[], parentGuard?: () => Promise<boolean>, scope?: Scope): RouteConfig[] {
-    return templateRoutes(children, source => this.execute(source, scope), parentGuard ? [parentGuard] : []);
+    return templateRoutes(children, source => this.interpreter.execute(source, scope), parentGuard ? [parentGuard] : []);
   }
 
   public visitDoctypeKNode(_node: KNode.Doctype): void {

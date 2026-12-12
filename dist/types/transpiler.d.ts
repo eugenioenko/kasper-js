@@ -5,11 +5,8 @@ import { KErrorCodeType } from "./types/error";
 import { type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
 export declare class Transpiler implements KNode.KNodeVisitor<void> {
-    private scanner;
-    private parser;
     private templateParser;
     private interpreter;
-    private expressions;
     registry: ComponentRegistry;
     mode: "development" | "production";
     readonly onError?: ErrorHandlerFn;
@@ -23,8 +20,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private bindingError;
     private scopedEffect;
     private scopedRefresh;
-    private parseExpressions;
-    private execute;
     transpile(nodes: KNode.KNode[], entity: any, container: Element): Node;
     visitElementKNode(node: KNode.Element, parent?: Node): void;
     visitTextKNode(node: KNode.Text, parent?: Node): void;
@@ -38,8 +33,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private createElement;
     private createComponentArgs;
     private createEventListener;
-    private evaluateTemplateString;
-    private evaluateExpression;
     private destroyInstance;
     destroy(container: Element): void;
     mountRoot(container: Element, tag: string, args?: Record<string, unknown>): Component<Record<string, any>>;
