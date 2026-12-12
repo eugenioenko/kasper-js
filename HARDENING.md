@@ -1210,3 +1210,30 @@ Only the intended empty-comment cases changed. No new default tests.
   passed lint, types, smoke benchmarks and 755 tests in 1.56 s for
   Vitest. Actionlint passed. Monitor overlapping browser memory and
   timing on hosted runners.
+
+### Cached expression lookups and campaign checkpoint
+
+- Use the source itself as the cache key. Only loop declarations produce
+  an Each node. Revalidate on a grammar mismatch. Independent comparisons
+  matched 28,320 parses, including 14,256 errors. The 512-entry cap limits
+  count. A short slice can still retain its original large backing string.
+- Against #160, 150k warm expression evaluations took 23.9 → 8.6 ms on
+  Node 24, 19.1 → 11 ms in Chromium and 18 → 15 ms in Firefox. Detached
+  click dispatch (25k) improved from 28.45 to 26.6 ms in Chromium and
+  stayed at 48 ms in Firefox. Firefox interpolation varied upward by 2 ms
+  for 90k strings. No consistent change to row timings. Gzip 19,445 B.
+- The first #160 run took 67 s. The recent 13 green PRs had a median of
+  82 s. Recheck the new workflow over more runs.
+- Repeated the opt-in benchmarks on 5951bd0 and #160 on the same machine.
+  Node 24 single, chain, fan, diamond and batch medians in ms went from
+  4.85 / 27.84 / 14.82 / 37.67 / 42.5 to 3.09 / 17 / 3.95 / 19.63 / 22.9.
+  Stopped watcher, aborted computed and pending request retention probes
+  each fell from 1,000 surviving references to zero with forced GC.
+- Chromium 151, 1,000 interactive keyed rows, median of seven samples.
+  Mount 25.3 → 19.4 ms (23%, shy of 25%), update one 11.58 → 2.87 ms,
+  reverse 12.16 → 3.03 ms, clear 6.2 → 5.4 ms. Retained JS heap fell from
+  2,961,628 to 1,083,208 B. Component churn 38.9 → 34.9 ms and 6,000
+  detached nodes → 0. Parsing 62.5 → 18.2 ms, evaluation 8.7 → 5.0 ms,
+  deep tree 12 → 12.4 ms, 5k connected clicks 11.2 → 12.7 ms. These last
+  two need further attention. Gzip grew from 16,684 B to 19,451 B across
+  the correctness work, above the 17 KiB aspiration. Keep the 19 KiB gate.

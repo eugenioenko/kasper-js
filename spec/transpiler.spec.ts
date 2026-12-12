@@ -368,6 +368,14 @@ describe("Transpiler", () => {
   });
 
   describe("@each directive", () => {
+    it("validates cached source again when switching grammars", () => {
+      const renderer = new Transpiler(), root = makeContainer();
+      const render = (text: string) => renderer.transpile(new TemplateParser().parse(text), { rows: [1] }, root);
+      render('<i @each="item of rows">{{rows}}</i>');
+      expect(() => render("{{item of rows}}")).toThrow("K004-3");
+      expect(() => render('<i @each="rows"/>')).toThrow("K004-1");
+    });
+
     it("renders one element per item", () => {
       const container = transpile('<li @each="item of list">x</li>', { list: [1, 2, 3] });
       expect(container.querySelectorAll("li")).toHaveLength(3);
