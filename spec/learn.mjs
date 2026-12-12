@@ -2,7 +2,7 @@ import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { cookbook, lessons } from "../docs-web/lab/projects.js";
-import { snippets } from "../docs-web/lab/snippets.mjs";
+import { snippets, showcase } from "../docs-web/lab/snippets.mjs";
 const server = await preview({
   configFile: false,
   build: { outDir: "docs-web/public" },
@@ -17,7 +17,7 @@ try {
   assert.ok(Object.keys(cookbook).length >= 50);
   for (const [kind, projects] of Object.entries({
     recipe: cookbook,
-    guide: snippets,
+    guide: { ...snippets, ...showcase },
   })) {
     for (const key of Object.keys(projects)) {
       await page.goto(url + kind + "=" + key);

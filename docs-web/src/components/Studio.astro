@@ -1,0 +1,80 @@
+---
+const source = `<section>
+  <small>COFFEE CLUB</small>
+  <h2>{{cups.value}} cups</h2>
+  <p>Total · ${"$"}{{cups.value * 4}}</p>
+  <button @on:click="cups.value++">
+    Add a cup
+  </button>
+</section>`;
+---
+<div id="workbench">
+  <div class="code-pane">
+    <div class="strip"><b>Counter.kasper</b><button id="restore" type="button">Reset ↺</button></div>
+    <textarea aria-label="Live Kasper template" autocapitalize="off" autocomplete="off" spellcheck="false">{source}</textarea>
+    <div class="line">State &nbsp; <code>cups = signal(2)</code></div>
+  </div>
+  <div class="preview">
+    <div class="strip"><b>● &nbsp; Live preview</b><span>Kasper.js</span></div>
+    <div id="sample"></div>
+    <div class="line" role="status" id="message">Try changing the price from 4 to 6.</div>
+  </div>
+</div>
+<script>
+ const panel = document.getElementById("workbench")!;
+ const field=panel.querySelector("textarea")!;
+ const start=field.value;
+ const view=document.getElementById("sample")!;
+ const message=document.getElementById("message")!;
+ let timer:number;
+ async function boot(){
+   const response=await fetch("/generated/kasper.min.js");
+   if(!response.ok) throw Error("Preview unavailable");
+   const core=await response.text();
+   const render=()=>{
+     const frame=document.createElement("iframe");
+     frame.setAttribute("sandbox","allow-scripts");
+     frame.title="Interactive coffee counter";
+     frame.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<style>
+body{color:#28192a;margin:0;display:grid;place-items:center;height:100vh;font:16px system-ui}
+section{width:224px;padding:24px 28px;border:1px solid #e7c8d6;border-radius:18px;background:white;box-shadow:0 10px 25px #720b3b12}
+small{font-weight:700;color:#a12057;letter-spacing:2px;font-size:11px}
+h2{font-size:42px;letter-spacing:-2px;line-height:1;margin:14px 0 4px}p{color:#745868;margin:0 0 20px}
+button{border-radius:9px;background:#a81856;border:0;width:100%;font:600 16px system-ui;color:white;padding:11px;cursor:pointer}button:hover{background:#8d1247}button:active{transform:translateY(1px)}
+</style><div id="mount"></div><script type="module">
+import {transpile,signal} from 'data:text/javascript;base64,${btoa(unescape(encodeURIComponent(core)))}';
+try { transpile(${JSON.stringify(field.value).replaceAll("<","\\u003c")}, {cups:signal(2)},document.querySelector('#mount')); parent.postMessage('','*') }
+catch(e){ parent.postMessage(e.message.split('\\n')[0],'*') }
+<\/script>`;
+     view.replaceChildren(frame);
+   };
+   window.addEventListener("message",e=>{
+     if(e.source!==view.querySelector("iframe")?.contentWindow || typeof e.data!=="string")return;
+     message.textContent=e.data || "Try changing the price from 4 to 6.";
+   });
+   field.oninput=()=>{clearTimeout(timer);timer=window.setTimeout(render,350)};
+   document.getElementById("restore")!.onclick=()=>{field.value=start;render()};
+   render();
+ }
+ boot().catch(()=>{message.textContent="Open the playground to try the counter."});
+</script>
+<style>
+ #workbench{display:grid;grid-template-columns:1.2fr 1fr;border-radius:18px;overflow:hidden;box-shadow:0 18px 45px #320b251c;border:1px solid var(--sl-color-gray-5);margin:1rem auto 3rem;text-align:left}
+ #workbench *{margin:0;box-sizing:border-box}
+ .code-pane,.preview{display:flex;flex-direction:column;min-width:0}
+ .code-pane{background:#201c2a;color:#f9dcec}
+ .strip,.line{display:flex;align-items:center;justify-content:space-between;padding:13px 22px;font-size:.84rem}
+ .strip{height:50px;border-bottom:1px solid #a9a0b329}
+ .strip span,.line{font-family:monospace}
+ button{color:inherit;border:0;background:transparent;font:inherit;cursor:pointer;padding:.5rem}
+ button:hover{text-decoration:underline}
+ textarea{background:transparent;color:#f6e8f2;resize:vertical;flex:1;min-height:270px;width:100%;border:none;padding:20px 22px;font:15px/1.75 ui-monospace,monospace;white-space:pre-wrap;outline-offset:-3px}
+ .line{justify-content:flex-start;min-height:46px;border-top:1px solid #a9a0b329}
+ .line code{background:none;color:#ffb8d8;font-size:14px}
+ .preview{background:radial-gradient(#dbbacc 0.85px,transparent 1px) 0 0/15px 15px,#fff1f7;color:#8e1649}
+ .preview .strip,.preview .line{background:#fff6fb}
+ #sample{display:grid;flex:1;min-height:270px}
+ #sample :global(iframe){border:0;width:100%;height:100%;min-height:270px}
+ @media(max-width:800px){#workbench{grid-template-columns:1fr}textarea{font-size:13px;padding:16px}}
+</style>

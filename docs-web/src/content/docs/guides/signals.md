@@ -1,6 +1,6 @@
 ---
 title: Signals & Reactivity
-description: Fine-grained reactivity with signals, computed values, and effects.
+description: Learn JavaScript signals with a runnable Kasper counter, computed values, watchers and cancellable requests.
 ---
 
 Kasper's reactivity system is built on **Signals** — reactive primitives that track their dependencies automatically. Unlike frameworks that re-render entire components, Kasper uses signals to perform surgical updates directly to the specific text nodes or attributes that changed.

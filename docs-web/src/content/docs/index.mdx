@@ -1,45 +1,28 @@
 ---
 title: Kasper.js
-description: Reactive components without the complexity. A signal, a class, and an HTML template — for developers and AI agents.
+description: Try a lightweight JavaScript framework with signals, HTML templates and class components. Start in the browser or build a TypeScript app with Vite.
 template: splash
 hero:
   title: Kasper.js
-  tagline: A signal, a class, and an HTML template. That's all you need, whether you're writing the code yourself or working with an AI agent.
-  actions:
-    - text: Get Started
-      link: /getting-started/installation/
-      icon: right-arrow
-    - text: Playground
-      link: /playground/
-      icon: external
-      variant: secondary
-    - text: View on GitHub
-      link: https://github.com/eugenioenko/kasper-js
-      icon: external
-      variant: minimal
 ---
-
+import Studio from '../../components/Studio.astro';
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-Kasper exists because building reactive UIs shouldn't require understanding a compiler, a scheduler, a virtual DOM reconciler, and a hook dependency system.
+<Studio />
+
+## Pick a starting point
 
 <CardGrid>
-  <Card title="No Build Step Required" icon="rocket">
-    Import one ES module and start building. Signals, router, slots, and lazy loading all work without a bundler. A build pipeline adds only the `.kasper` single-file component format.
+  <Card title="Add a widget" icon="puzzle">
+    Mount a small component on an existing page. [Start without a build step](/guides/without-a-build/) or [expose a custom element](/guides/custom-elements/).
   </Card>
-  <Card title="HTML-first Templates" icon="document">
-    Directives are standard HTML attributes: `@if`, `@each`, `@on:click`. Write `@if` where you'd write `if`. Templates are readable by anyone who knows HTML.
+  <Card title="Build an application" icon="rocket">
+    [Set up Vite](/getting-started/installation/) for single-file components, scoped styles and state-preserving hot updates. Explore [production architecture](/guides/architecture/).
   </Card>
-  <Card title="Automatic Cleanup" icon="approve-check">
-    Components are classes. `this.watch()`, `this.effect()`, and `this.computed()` all release automatically on destroy. No dependency arrays, no manual unsubscribe.
+  <Card title="Learn by changing code" icon="open-book">
+    Try the [52 runnable recipes](/guides/cookbook/), inspect a [showcase app](/guides/showcase/) or [fix a broken example](/reference/error-lab/).
   </Card>
-  <Card title="Fine-grained Signals" icon="list-format">
-    Reactive primitives that update only the exact DOM nodes that depend on them. No virtual DOM, no diffing, no full re-renders.
-  </Card>
-  <Card title="AI Agent Ready" icon="star">
-    Entire API fits in a single context window. Paste [llms.txt](https://kasperjs.top/llms.txt) into any agent and it can write idiomatic Kasper code from scratch.
-  </Card>
-  <Card title="Rich Expression Language" icon="puzzle">
-    Arrow functions, pipeline operator `|>`, optional chaining, spread, and more — a proper AST-based expression interpreter, not eval.
+  <Card title="Evaluate Kasper" icon="list-format">
+    Read the [framework comparisons](/compare/react/), [reproduce the benchmarks](/compare/benchmarks/) or [review the source](https://github.com/eugenioenko/kasper-js).
   </Card>
 </CardGrid>

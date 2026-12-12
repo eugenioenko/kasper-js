@@ -2,13 +2,18 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
 export default defineConfig({
+  site: "https://kasperjs.top",
   integrations: [
     starlight({
       components: {
+        Hero: "./src/components/Hero.astro",
         SocialIcons: './src/components/SocialIcons.astro',
       },
       customCss: ['./src/styles/custom.css'],
       head: [
+        { tag: "meta", attrs: { property: "og:image", content: "https://kasperjs.top/social.png" } },
+        { tag: "meta", attrs: { property: "og:image:alt", content: "Kasper.js interactive coffee counter and its HTML template" } },
+        { tag: "meta", attrs: { name: "twitter:image", content: "https://kasperjs.top/social.png" } },
         {
           tag: 'script',
           attrs: {
@@ -55,6 +60,7 @@ gtag('config', 'G-04FFNYJXWM');`,
             { label: 'Vite Integration', link: '/guides/vite/' },
             { label: 'Cookbook', link: '/guides/cookbook/' },
             { label: 'Production architecture', link: '/guides/architecture/' },
+            { label: 'Showcase', link: '/guides/showcase/' },
             { label: 'Examples', link: '/guides/examples/' }
           ]
         },

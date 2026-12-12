@@ -4,27 +4,30 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Build & Test](https://github.com/eugenioenko/kasper-js/actions/workflows/node.js.yml/badge.svg)](https://github.com/eugenioenko/kasper-js/actions)
 
-A signal, a class, and an HTML template. That's all you need, whether you're writing the code yourself or working with an AI agent.
+Build reactive interfaces with a JavaScript class, signals and an HTML template. Start in a browser or use single-file components with Vite.
 
-- **[Documentation](https://kasperjs.top)**
-- **[Live Demos](https://stackblitz.com/github/eugenioenko/kasper-js/tree/main/demos)**
-- **[LLM AI Agent Documentation](https://kasperjs.top/llms.txt)**
+**[Try the playground](https://kasperjs.top/playground/?example=counter)** · [Interactive tutorial](https://kasperjs.top/getting-started/tutorial/) · [Docs](https://kasperjs.top) · [52 recipes](https://kasperjs.top/guides/cookbook/) · [Showcase](https://kasperjs.top/guides/showcase/) · [Agent reference](https://kasperjs.top/llms.txt)
 
----
+[![Live coffee counter changing from two to three cups, then recalculating after a template edit](docs-web/public/counter.gif)](https://kasperjs.top/)
 
-## Why Kasper.js
+## How it works
 
-Kasper exists because building reactive UIs shouldn't require understanding a compiler, a scheduler, a virtual DOM reconciler, and a hook dependency system.
+```mermaid
+flowchart LR
+  A[Click Add] --> B[Write cups.value]
+  B --> C[Computed total]
+  B --> D[Update cup count]
+  C --> E[Update price]
+```
 
-**No build step required.** Import one ES module and you have a complete reactive component framework — signals, router, slots, lazy loading, the works. The only thing a build pipeline adds is the `.kasper` single-file component format, which needs the Vite plugin to transform. Everything else runs directly in the browser.
+- **Run a widget from one ES module.** The core includes routing, slots and lazy components. Add the Vite plugin for `.kasper` components, scoped CSS and hot updates.
+- **Follow the data.** Read `count.value` in a template, pass a writable signal to `@bind` or inspect subscriptions in the playground. Component effects, watchers and resources clean up on teardown.
+- **Debug a binding.** [Search the error lab](https://kasperjs.top/reference/error-lab/) for a failing example, a correction and a runnable project. Use `kasper-check --json --warnings src` for tooling.
+- **Check availability.** The playground and exported ZIP use the repository builds. Features on main may precede npm releases.
 
-**Templates that read like HTML.** Kasper directives are standard HTML attributes: `@if`, `@each`, `@on:click`. Write `@if` where you'd write `if`, `@each` where you'd write a loop. Any template is readable by anyone who knows HTML, with no framework knowledge required. The expression evaluator is a custom recursive-descent parser, not `eval` and not `new Function`, so it works under strict Content Security Policies too.
+### Performance snapshot
 
-**Components that clean up after themselves.** A component is a class. `this.watch()`, `this.effect()`, and `this.computed()` are all released automatically when the component is destroyed, via a single `AbortController` the class owns. No dependency arrays. No `return () => unsubscribe()`. No stale closure warnings. The component lifecycle is the class lifecycle.
-
-Zero runtime dependencies. CI checks the production module against a 19 KiB gzip budget.
-
----
+CI enforces a 19 KiB gzip budget for the standalone production module. One local Chromium run of the 1,000-row Kasper fixture measured a 14.5 ms median mount and 2.9 ms for 500 sequential label changes. These timings exclude paint. [Reproduce the DOM, Kasper and Vue comparison](https://kasperjs.top/compare/benchmarks/) or [inspect the raw trials](packages/benchmarks/results.json).
 
 ## Quick Start
 

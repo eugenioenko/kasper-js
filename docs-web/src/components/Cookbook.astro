@@ -25,13 +25,13 @@ field.oninput = () => {
  for(const group of document.querySelectorAll<HTMLElement>("[data-category]")){
    let count=0;
    for(const detail of group.querySelectorAll("details")){
-     detail.hidden = !detail.textContent?.toLowerCase().includes(field.value.toLowerCase().trim());
+     detail.hidden = !(detail.id+" "+detail.textContent).toLowerCase().includes(field.value.toLowerCase().trim());
      if(!detail.hidden) count++;
    }
    group.hidden=!count;
    total+=count;
  }
- document.querySelector("#recipe-count")!.textContent = total+" recipes";
+ document.querySelector("#recipe-count")!.textContent = total+(total===1?" recipe":" recipes");
 };
 if(location.hash) document.getElementById(location.hash.slice(1))?.setAttribute("open","");
 </script>

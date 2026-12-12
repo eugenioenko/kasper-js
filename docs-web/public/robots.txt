@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://kasperjs.top/sitemap-index.xml
