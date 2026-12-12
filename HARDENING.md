@@ -334,3 +334,20 @@ Only the intended empty-comment cases changed. No new default tests.
   29,169 differential inputs apart from corrected columns. Independent
   review verified offsets and token data across 832,950 combinations.
   Verified signal-only package consumers drop the scanner tables.
+
+### Keyed component arguments
+
+- #104 passed in 83 s. Same-key replacement used to leave computed
+  values, effects and requests subscribed to old inputs. Track individual
+  argument replacements only in keyed components using those observers.
+  Keep snapshot reads out of the structural effect. Batch a reused subtree
+  so forwarded values settle before callbacks. Direct watches stay bound
+  to the specific signal supplied by the caller.
+- Chromium and Firefox, including independent nested probes, showed only
+  consistent pairs (1, 2), (2, 4), (3, 6). Verified failure ownership,
+  projected slots, recovery, request cancellation and teardown. A retained
+  computed closing over a disposed component kept its callback alive.
+  The optional retention probe now measures 1,000 → 0 such owners.
+- In alternating Chromium row runs, mount medians were 19.2 ms for both
+  builds, update 2.29 → 2.31 ms and reverse 2.57 → 2.64 ms. Reused the
+  existing keyed lifecycle test. HMR and signal stress checks passed.

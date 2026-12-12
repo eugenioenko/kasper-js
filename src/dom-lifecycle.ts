@@ -1,4 +1,4 @@
-import type { Component } from "./component";
+import { refreshComponent, type Component } from "./component";
 import type { Boundary } from "./boundary";
 import { handleError } from "./error-handler";
 
@@ -31,6 +31,12 @@ export function trackBoundary(boundary: Boundary, setup: () => Binding) {
 }
 
 export function refreshNode(node: BoundNode) {
+  if (node.$kasperInstance && node.$kasperRefresh) {
+    refreshComponent(node.$kasperInstance, () => refreshBindings(node));
+  } else refreshBindings(node);
+}
+
+function refreshBindings(node: BoundNode) {
   node.$kasperRefresh?.();
   node.$kasperEffects?.forEach(stop => stop.run?.());
   if (node.firstChild) refreshChildren(node.firstChild);

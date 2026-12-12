@@ -13,6 +13,15 @@ const files = process.argv.slice(2);
 if (!files.length) files.push("dist/kasper.min.js");
 for (const file of files) {
   const { Component } = await import(resolve(file));
+  const kept = [];
+  const owners = Array.from({ length: 1000 }, () => {
+    const instance = new Component();
+    kept.push(instance.computed(() => !!instance.args));
+    instance.$abortController.abort();
+    return new WeakRef(instance);
+  });
+  console.log(file, { computeds: kept.length, owners: await retained(owners) });
+
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
   class Owner extends Component {

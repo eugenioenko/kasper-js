@@ -1,6 +1,6 @@
 import { handleError } from "./error-handler";
 import { createResource } from "./resource";
-import { Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
+import { batch, signal, Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
 import { Transpiler } from "./transpiler";
 import { KNode } from "./types/nodes";
 
@@ -15,9 +15,47 @@ function ownedCallback<Args extends unknown[]>(owner: Component, fn: (...args: A
       const result = fn(...args);
       if (typeof (result as PromiseLike<unknown>)?.then === "function") Promise.resolve(result).catch(report);
     } catch (error) {
+      bindingFailed(error);
       report(error);
     }
   };
+}
+
+// Most props are snapshots. Only reused hosts with component-owned
+// observers need to track replacement of individual argument values.
+export const keyedArgs = /* @__PURE__ */ new WeakSet<object>();
+function lifetime(owner: Component) {
+  const args = owner.args;
+  if (keyedArgs.delete(args)) {
+    for (const key of Object.keys(args)) {
+      const slot = signal(args[key]);
+      Object.defineProperty(args, key, {
+        get: () => slot.value,
+        set: value => { slot.value = value; },
+      });
+    }
+  }
+  return { signal: owner.$abortController.signal };
+}
+
+// A keyed subtree shares one signal batch so forwarded props and computed
+// parents settle together. Only unhandled errors need a final owner lookup.
+let failures: Map<unknown, Component | null> | undefined;
+
+export function bindingFailed(error: unknown) {
+  failures?.set(error, null);
+}
+
+export function refreshComponent(owner: Component, refresh: () => void) {
+  if (failures) return refresh();
+  failures = new Map();
+  try { batch(refresh); }
+  catch (error) {
+    const source = failures.get(error);
+    if (source !== null) handleError(error, "render", source ?? owner);
+  } finally {
+    failures = undefined;
+  }
 }
 
 interface ComponentArgs<TArgs extends Record<string, any> = Record<string, any>> {
@@ -59,7 +97,7 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
    * Runs immediately and re-runs when any signal dependency changes.
    */
   effect(fn: () => void): void {
-    rawEffect(ownedCallback(this, fn), { signal: this.$abortController.signal });
+    rawEffect(ownedCallback(this, fn), lifetime(this));
   }
 
   /**
@@ -75,11 +113,17 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
    * The internal effect is automatically cleaned up when the component is destroyed.
    */
   computed<T>(fn: () => T): Signal<T> {
-    return rawComputed(fn, { signal: this.$abortController.signal });
+    return rawComputed(() => {
+      try { return fn(); }
+      catch (error) {
+        if (failures && !failures.has(error)) failures.set(error, this);
+        throw error;
+      }
+    }, lifetime(this));
   }
 
   resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T) {
-    return createResource(load, { signal: this.$abortController.signal }, this);
+    return createResource(load, lifetime(this), this);
   }
 
   onMount() { }

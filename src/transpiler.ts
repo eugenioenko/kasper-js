@@ -1,5 +1,5 @@
 import { type BoundNode, trackEffect, trackBoundary, destroyInstance, destroyNode } from "./dom-lifecycle";
-import type { Component, ComponentClass, ComponentRegistry } from "./component";
+import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { ExpressionParser } from "./expression-parser";
 import { Interpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -198,6 +198,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const instance = scope.get("$instance");
         const error = this.bindingError(e, instance, node);
         if (!isBatching()) throw error;
+        bindingFailed(e);
         untracked(() => handleError(error, "render", instance));
       } finally {
         this.interpreter.scope = prev;
@@ -370,7 +371,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       const [name, indexKey, iterable] = this.interpreter.evaluate(this.parseExpressions(each.value, true)[0]);
       let index = 0;
       const rowScope = (item: unknown) => {
-        const scope = new Scope(originalScope, { [name]: item });
+        const scope = new Scope(originalScope, { [name]: item }, !!keyAttr);
         if (indexKey) scope.set(indexKey, index++);
         return scope;
       };
@@ -524,14 +525,19 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
       if (isComponent) {
         const argsAttr = attrs.args;
-        const args = this.createComponentArgs(argsAttr);
+        const args = untracked(() => this.createComponentArgs(argsAttr));
         const slots = captureSlots(node.children, restoreScope);
 
         if (!insert(parent, element, mount)) return;
 
-        if (argsAttr.length) {
+        if (argsAttr.length && restoreScope.keyed) {
+          keyedArgs.add(args);
           (element as BoundNode).$kasperRefresh = this.scopedRefresh(() => {
-            Object.assign(args, this.createComponentArgs(argsAttr));
+            try { Object.assign(args, this.createComponentArgs(argsAttr)); }
+            catch (error) {
+              bindingFailed(error);
+              handleError(error, "render", restoreScope.get("$instance"));
+            }
           });
         }
 

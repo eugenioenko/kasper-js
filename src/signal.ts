@@ -389,7 +389,8 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
     stopped: !!options?.signal?.aborted,
     deps: [],
     fn: () => {
-      if (observer.stopped) return;
+      // A keyed refresh may request a binding already queued by a new prop.
+      if (observer.stopped || observer.fn.cause !== undefined) return;
       if (running) throw Error("Recursive effect");
       observer.fn.cursor = 0;
       running = true;
@@ -408,11 +409,16 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
   }
   const stop = () => {
     observer.stopped = true;
+    // A retained computed or disposer must release the owner's callback.
+    fn = undefined;
     trim(observer, 0);
     options?.signal?.removeEventListener("abort", stop);
   };
   stop.run = observer.fn;
-  if (observer.stopped) return stop;
+  if (observer.stopped) {
+    fn = undefined;
+    return stop;
+  }
   options?.signal?.addEventListener("abort", stop, { once: true });
   try {
     observer.fn();
