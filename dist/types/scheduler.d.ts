@@ -1,6 +1,7 @@
 import { Component } from "./component";
 type Task = () => void;
 export declare function queueUpdate(instance: Component, task: Task, binding?: object): void;
+export declare function queueCommit(instance: Component, key: object, task: Task): void;
 export declare function isBatching(): boolean;
 export declare function flushSync(fn: () => void): void;
 /**

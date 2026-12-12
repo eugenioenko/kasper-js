@@ -8,6 +8,7 @@ const nextTickCallbacks: Task[] = [];
 let updating: Component | undefined;
 let currentTasks: Map<object, Task> | undefined;
 let processed: Set<object> | undefined;
+let commits: Map<object, Task> | undefined;
 let isScheduled = false;
 let batchingEnabled = true;
 
@@ -43,7 +44,17 @@ function flush() {
         processed.add(binding);
         run(instance, task);
       }
+      // A property setter can schedule another render. The current task
+      // iterator is exhausted, so send any new work to the next pass.
+      updating = undefined;
+      if (commits) {
+        for (const task of commits.values()) {
+          if (instance.$abortController?.signal.aborted) break;
+          run(instance, task);
+        }
+      }
     } finally {
+      commits = undefined;
       updating = undefined;
       currentTasks = undefined;
       processed = undefined;
@@ -85,6 +96,14 @@ export function queueUpdate(instance: Component, task: Task, binding?: object) {
     isScheduled = true;
     queueMicrotask(flush);
   }
+}
+
+// DOM writes that depend on the final child list (such as selection)
+// must finish before onRender, even when option updates enqueue more work.
+export function queueCommit(instance: Component, key: object, task: Task) {
+  if (!batchingEnabled) task();
+  else if (updating === instance) (commits ??= new Map()).set(key, task);
+  else queueUpdate(instance, () => queueCommit(instance, key, task), key);
 }
 
 export function isBatching(): boolean {

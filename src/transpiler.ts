@@ -5,7 +5,8 @@ import { Interpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scanner } from "./scanner";
 import { Scope } from "./scope";
-import { effect, Signal, untracked } from "./signal";
+import { bindControl, optionsChanged, controlValue, watchControl, syncControl } from "./controls";
+import { effect, untracked } from "./signal";
 import { subscribe } from "./lazy";
 import { reconcile, type Row } from "./keyed";
 import { Boundary } from "./boundary";
@@ -271,12 +272,16 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
 
     if (!dynamic) return;
+    const option = parent instanceof HTMLOptionElement ? parent : null;
     const stop = this.scopedEffect(node, () => {
       const newValue = this.evaluateTemplateString(node.value);
       const instance = this.interpreter.scope.get("$instance");
       if (instance) {
         queueUpdate(instance, () => {
-          if (text.data !== newValue) text.data = newValue;
+          if (text.data !== newValue) {
+            text.data = newValue;
+            if (option) optionsChanged(option.parentNode, instance);
+          }
         }, text);
       } else {
         text.textContent = newValue;
@@ -295,6 +300,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     // Attributes can be replaced independently of their element.
     trackEffect(element, this.scopedEffect(node, () => {
       Element.prototype.setAttribute.call(element, node.name, this.evaluateTemplateString(node.value));
+      if (node.name === "value") {
+        if (element instanceof HTMLOptionElement) optionsChanged(element.parentNode, this.interpreter.scope.get("$instance"));
+        else if (element instanceof HTMLInputElement) syncControl(element);
+      }
     }));
   }
 
@@ -317,6 +326,14 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       return attrib as KNode.Attribute;
     }
     return null;
+  }
+
+  private queueStructure(instance: Component, boundary: Boundary, task: () => void) {
+    if (!instance) return task();
+    queueUpdate(instance, () => {
+      task();
+      if (!boundary.disposed) optionsChanged(boundary.parent, instance);
+    }, boundary);
   }
 
   private doIf(expressions: IfElseNode[], parent: Node): void {
@@ -371,11 +388,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         }
       };
 
-      if (instance) {
-        queueUpdate(instance, task, boundary);
-      } else {
-        task();
-      }
+      this.queueStructure(instance, boundary, task);
     };
 
     trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], run));
@@ -431,8 +444,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           }
         };
       }
-      if (instance) queueUpdate(instance, task, boundary);
-      else task();
+      this.queueStructure(instance, boundary, task);
     }));
   }
 
@@ -684,6 +696,12 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
         for (const attr of shorthandAttributes) {
           const realName = (attr as KNode.Attribute).name.slice(1);
+          const token = {};
+          let selected: unknown;
+          if (realName === "value" && element instanceof HTMLSelectElement) {
+            const select = element;
+            watchControl(select, () => controlValue(select, selected));
+          }
 
           if (realName === "class") {
             const stop = this.scopedEffect(attr, () => {
@@ -694,7 +712,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
               };
 
               if (instance) {
-                queueUpdate(instance, task);
+                queueUpdate(instance, task, token);
               } else {
                 task();
               }
@@ -713,10 +731,9 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
                   element instanceof HTMLTextAreaElement ||
                   element instanceof HTMLSelectElement
                 )) {
-                  const next = value == null || value === false ? "" : String(value);
-                  if (element.value !== next && !(element instanceof HTMLInputElement && element.type === "file" && next)) {
-                    element.value = next;
-                  }
+                  const next = value === false ? "" : value;
+                  if (element instanceof HTMLSelectElement) selected = next;
+                  controlValue(element, next);
                 }
                 if (value === false || value === null || value === undefined) {
                   if (realName !== "style") {
@@ -733,10 +750,14 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
                     (element as HTMLElement).setAttribute(realName, value);
                   }
                 }
+                if (realName === "value") {
+                  if (element instanceof HTMLOptionElement) optionsChanged(element.parentNode, instance);
+                  else if (element instanceof HTMLInputElement) syncControl(element);
+                }
               };
 
               if (instance) {
-                queueUpdate(instance, task);
+                queueUpdate(instance, task, token);
               } else {
                 task();
               }
@@ -774,11 +795,11 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
       if (!node.self) this.createSiblings(node.children, element);
       const binding = this.findAttr(node, ["@bind"]);
-      if (binding && !isVoid) this.bindControl(element, binding);
-      // Selects cannot apply the initial value until their options exist.
-      if (element instanceof HTMLSelectElement && this.findAttr(node, ["@value"])) {
-        element.value = element.getAttribute("value") ?? "";
+      if (binding && !isVoid) {
+        bindControl(element, () => this.execute(binding.value), fn => this.scopedEffect(binding, fn));
       }
+      // Selects cannot apply the initial value until their options exist.
+      if (!binding && element instanceof HTMLSelectElement) syncControl(element);
       return element;
     } catch (e: any) {
       // Attribute bindings may already exist before the element is inserted.
@@ -790,48 +811,6 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       this.error(KErrorCode.RUNTIME_ERROR, { message: e?.message || String(e) }, node.name);
     } finally {
       this.interpreter.scope = restoreScope;
-    }
-  }
-
-  private bindControl(element: Node, attr: KNode.Attribute): void {
-    const input = element instanceof HTMLInputElement;
-    const select = element instanceof HTMLSelectElement;
-    if ((!input && !select && !(element instanceof HTMLTextAreaElement)) || (input && element.type === "file")) {
-      throw new Error("@bind requires a non-file input, textarea or select");
-    }
-    let target: Signal<any>;
-    let composing = false;
-    const stop = this.scopedEffect(attr, () => {
-      target = this.execute(attr.value);
-      if (!(target instanceof Signal) || !target.writable) {
-        throw new Error("@bind expects a writable signal. Use @bind=\"name\" instead of name.value");
-      }
-      const value = target.value;
-      if (input && element.type === "checkbox") element.checked = !!value;
-      else if (input && element.type === "radio") element.checked = element.value === String(value);
-      else if (select && element.multiple) {
-        const selected = new Set(Array.isArray(value) ? value : []);
-        Array.from(element.options).forEach(option => { option.selected = selected.has(option.value); });
-      } else if (!composing && element.value !== String(value ?? "")) {
-        element.value = value ?? "";
-      }
-    });
-    trackEffect(element, stop);
-    const update = (event: Event) => {
-      if (event.type === "compositionstart") composing = true;
-      if (event.type === "compositionend") composing = false;
-      if (composing || (event as InputEvent).isComposing) return;
-      if (input && element.type === "radio" && !element.checked) return;
-      if (input && element.type === "checkbox") target.value = element.checked;
-      else if (input && ["number", "range"].includes(element.type)) target.value = element.value === "" ? null : Number(element.value);
-      else if (select && element.multiple) target.value = Array.from(element.selectedOptions, option => option.value);
-      else target.value = element.value;
-    };
-    const events = select || (input && ["checkbox", "radio"].includes(element.type))
-      ? ["change"] : ["input", "compositionstart", "compositionend"];
-    for (const name of events) {
-      element.addEventListener(name, update);
-      trackEffect(element, () => element.removeEventListener(name, update));
     }
   }
 
