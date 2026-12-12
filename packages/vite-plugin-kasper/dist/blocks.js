@@ -1,11 +1,13 @@
-import { TemplateParser } from "kasper-js";
+import { Interpreter, TemplateParser } from "kasper-js";
 // A closing tag can also be quoted, commented, interpolated or nested.
 // For ambiguous templates let the runtime consume the contents. It stops
 // just after the first unmatched "</". Keep the first candidate on syntax
 // errors so inspection can diagnose the template and the script separately.
 function templateEnd(source, offset, first) {
     const last = source.lastIndexOf("</template>");
-    if (last === first)
+    // Older peers without nested interpolation can loop at EOF on partial
+    // templates. Keep their original first-close behavior in kasper-types.
+    if (last === first || !("interpolate" in Interpreter))
         return first;
     const parser = new TemplateParser();
     try {

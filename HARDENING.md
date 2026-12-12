@@ -984,3 +984,7 @@ Only the intended empty-comment cases changed. No new default tests.
   retain HTML raw-text closing rules.
 - Verified nesting, comments, source offsets and navigation in existing
   plugin and editor suites. Starter and demo checks and HMR passed.
+- Review against the published 0.3.25 peer found an older EOF loop.
+  Keep first-close extraction for peers without nested interpolation,
+  avoiding any new template parsing in their type generator. Their
+  existing runtime parser limitations still apply to inspection.
