@@ -1,25 +1,7 @@
-// Optional Chromium benchmark. Pass multiple builds to alternate their order.
-import { chromium } from "playwright";
-import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { compare } from "./browser.mjs";
 
-const files = process.argv.slice(2);
-if (!files.length) files.push("dist/kasper.min.js");
-const trials = new Map(files.map(file => [file, []]));
-const browser = await chromium.launch();
-
-async function measure(file) {
-  const page = await browser.newPage();
-  await page.route("https://kasper.test/**", route => route.request().url().endsWith(".js")
-    ? route.fulfill({ path: resolve(file), contentType: "application/javascript" })
-    : route.fulfill({ body: "<!doctype html><body></body>", contentType: "text/html" }));
-  await page.goto("https://kasper.test/");
-  const cdp = await page.context().newCDPSession(page);
-  const heap = async () => {
-    await cdp.send("HeapProfiler.collectGarbage");
-    return (await cdp.send("Runtime.getHeapUsage")).usedSize;
-  };
-  await page.evaluate(async () => { window.K = await import("/core.js"); });
+await compare(async (page, heap) => {
   const before = await heap();
   const mountMs = await page.evaluate(() => {
     const rows = K.signal(Array.from({ length: 1000 }, (_, id) => ({ id, name: "item " + id })));
@@ -48,30 +30,18 @@ async function measure(file) {
     }
     const updateMs = await change((r, i) => r.with(2, { id: 2, name: "upd" + i }));
     if (document.querySelectorAll("span")[2].textContent !== "upd9") throw Error("Bad update");
+    const first = document.querySelector("button");
     const reverseMs = await change(r => r.toReversed());
+    rows.value = rows.value.toReversed();
+    await K.nextTick();
+    const buttons = document.querySelectorAll("button");
+    buttons[0].click();
+    if (buttons[999] !== first || window.selected !== 999) throw Error("Bad reorder");
     const start = performance.now();
     rows.value = [];
     await K.nextTick();
     return { updateMs, reverseMs, clearMs: performance.now() - start };
   });
   assert.equal(await page.locator("button").count(), 0);
-  await page.close();
   return { mountMs, heapBytes, ...times };
-}
-
-try {
-  for (let i = 0; i < 8; i++) {
-    for (const file of i % 2 ? files.toReversed() : files) {
-      const sample = await measure(file);
-      if (i) trials.get(file).push(sample);
-    }
-  }
-  for (const [file, samples] of trials) {
-    const medians = Object.fromEntries(Object.keys(samples[0]).map(key => [
-      key, +samples.map(sample => sample[key]).sort((a, b) => a - b)[3].toFixed(2),
-    ]));
-    console.log(file, medians);
-  }
-} finally {
-  await browser.close();
-}
+});
