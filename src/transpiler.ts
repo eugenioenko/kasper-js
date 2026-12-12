@@ -46,14 +46,15 @@ function claim(container: BoundNode) {
   return token;
 }
 
-function disposed(parent?: BoundNode | Boundary) {
-  return parent instanceof Boundary ? parent.disposed : parent?.$kasperEffects === null;
+function disposed(parent?: BoundNode | Boundary, mount?: object) {
+  return (parent instanceof Boundary ? parent.disposed : parent?.$kasperEffects === null) ||
+    (mount !== undefined && mounts.get(parent) !== mount);
 }
 
 function insert(parent: RenderParent, child: BoundNode, token?: object) {
   // A binding or component argument can replace its own mount before the
   // new child has been inserted and become visible to normal teardown.
-  if (disposed(parent) || (token && mounts.get(parent) !== token)) {
+  if (disposed(parent, token)) {
     destroyNode(child);
     return false;
   }
@@ -381,7 +382,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
     const owner = initialScope.get("$instance")?.$abortController?.signal;
     while (current < nodes.length && !owner?.aborted) {
-      if (disposed(parent) || (mount && mounts.get(parent) !== mount)) break;
+      if (disposed(parent, mount)) break;
       const node = nodes[current++];
       if (node.type === "element") {
         const el = node as KNode.Element;

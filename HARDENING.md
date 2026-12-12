@@ -926,3 +926,22 @@ Only the intended empty-comment cases changed. No new default tests.
   spans and 35 → 31 ms on nested markup. Rejected a slower variant with
   closures per parse. Types, lint, build and 749 tests passed. Gzip
   19,366 → 19,334 bytes. The differential corpus stays outside CI.
+
+### Shared renderer checks
+
+- #143 passed in 79 s. Another 68,824 parser comparisons matched.
+  Recursive parsing is still stack limited. A warmed Node probe reached
+  ~6,275 nested elements vs ~6,605 before. Real rendering runs into its
+  own limit much earlier. No fixed depth is guaranteed.
+- Share mount validation and weak owner detection. Use the same native
+  insertion path for ordinary parents and comment ranges. Choose the
+  keyed target once, normalize false attributes before writing and
+  limit diagnostic line splitting to the end of the snippet.
+- 570 snippet comparisons matched. In Chromium and Firefox, 60 shared
+  lazy retry rounds each had 420 mounts and 420 destroys. GC checks
+  released detached rows, event owners and lazy hosts. Types, lint,
+  749 tests and both local browser suites passed. Gzip 19,282 bytes.
+- The first verify job caught an inferred WeakRef type in generated
+  declarations. Reproduced with the plugin's ES2020 build. Declare only
+  the deref method used by the renderer and the feature-test fallback.
+  The plugin and both starter type checks then passed locally.
