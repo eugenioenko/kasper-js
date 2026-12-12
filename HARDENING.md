@@ -311,7 +311,7 @@ Only the intended empty-comment cases changed. No new default tests.
 - Verified 165 call and member-access cases against JavaScript, including
   side effects before invalid calls. The first pass regressed 100,000
   evaluations from 7.9 to 10.4 ms. Keeping a direct variable lookup for
-  ordinary properties restored the 7.9 ms median in alternating Chromium
+  ordinary properties restored the 7.9 ms median in interleaved Chromium
   probes. Replaced duplicate tests to keep suite size unchanged.
 
 ### Expression grammar
@@ -348,7 +348,7 @@ Only the intended empty-comment cases changed. No new default tests.
   projected slots, recovery, request cancellation and teardown. A retained
   computed closing over a disposed component kept its callback alive.
   The optional retention probe now measures 1,000 → 0 such owners.
-- In alternating Chromium row runs, mount medians were 19.2 ms for both
+- In interleaved Chromium row runs, mount medians were 19.2 ms for both
   builds, update 2.29 → 2.31 ms and reverse 2.57 → 2.64 ms. Reused the
   existing keyed lifecycle test. HMR and signal stress checks passed.
 
@@ -1142,3 +1142,15 @@ Only the intended empty-comment cases changed. No new default tests.
   bounded self-removal. Disconnect also disposes children when a
   component constructor omits props and has no renderer. Keep public
   destroy overrides when present. 754 tests in 1.92 s. Gzip 19,455 bytes.
+
+### Deep teardown
+
+- Chromium overflowed before releasing a leaf binding
+  under 12,000 detached wrappers created outside the parser. Snapshot
+  each sibling list in reverse on an explicit stack before any hooks,
+  retaining parent-first document order without recursive calls. The
+  browser regression now passes locally in Chromium and Firefox. In 30
+  interleaved Chromium samples, destroying 2,000 eight-node subtrees
+  took a median 10.3 → 5.3 ms. 754 unit tests passed in 1.90 s and
+  production gzip measured 19,453 bytes. Template nesting
+  limits remain unchanged.
