@@ -26,7 +26,7 @@
     "demo": "pnpm --filter create-kasper-app --filter sandbox dev",
     "docs": "pnpm --filter docs-web dev",
     "docs:build": "pnpm --filter docs-web build",
-    "playground": "npx serve . -l 3000"
+    "playground": "pnpm --filter docs-web dev --open /playground/"
   },
   "files": [
     "dist",

@@ -69,3 +69,4 @@ docs-web/dist
 docs-web/.astro
 kasper-demos/dist
 packages/create-kasper-app/template/dist/
+docs-web/public/generated/

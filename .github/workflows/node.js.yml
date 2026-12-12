@@ -68,3 +68,6 @@ jobs:
 
       - name: Exercise live Vite updates and production isolation
         run: node spec/hot.mjs
+
+      - name: Exercise the playground and build its exported project
+        run: node spec/playground.mjs
