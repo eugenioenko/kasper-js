@@ -401,7 +401,7 @@ describe("Transpiler", () => {
       const parser = new TemplateParser();
       const itemNodes = parser.parse("<span>item</span>");
       const registry = {
-        "x-item": { selector: "", component: Item as any, template: null, nodes: itemNodes },
+        "x-item": { selector: "", component: Item as any, nodes: itemNodes },
       };
       const transpiler = new Transpiler({ registry });
       const container = makeContainer();
@@ -470,7 +470,7 @@ describe("Transpiler", () => {
       const list = signal([{ id: 1 }, { id: 2 }, { id: 3 }]);
       const parser = new TemplateParser();
       const registry = {
-        "x-item": { selector: "", component: Item as any, template: null, nodes: parser.parse("<span></span>") },
+        "x-item": { selector: "", component: Item as any, nodes: parser.parse("<span></span>") },
       };
       const transpiler = new Transpiler({ registry });
       const container = makeContainer();
@@ -619,7 +619,6 @@ describe("Transpiler", () => {
         "type-check": {
           selector: "",
           component: TypeChecker as any,
-          template: null,
           nodes: parser.parse("<span></span>"),
         },
       };
@@ -649,7 +648,6 @@ describe("Transpiler", () => {
         "x-getter": {
           selector: "",
           component: WithGetter as any,
-          template: null,
           nodes: parser.parse("<span></span>"),
         },
       };
@@ -674,7 +672,6 @@ describe("Transpiler", () => {
         "x-watch": {
           selector: "",
           component: Watcher as any,
-          template: null,
           nodes: parser.parse("<span></span>"),
         },
       };

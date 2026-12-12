@@ -4,11 +4,7 @@
     "declaration": true,
     "emitDeclarationOnly": true,
     "declarationDir": "./dist/types",
-    "noEmit": false,
-    "paths": {
-      "@kasper/*": ["src/*"],
-      "token": ["src/types/token.ts"]
-    }
+    "noEmit": false
   },
   "include": ["src"],
   "exclude": ["node_modules", "dist", "spec"]

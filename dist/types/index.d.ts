@@ -13,3 +13,7 @@ export { ExpressionParser, Interpreter, Scanner, TemplateParser, Transpiler, Sig
 export type { SignalOptions };
 export { execute, transpile, bootstrap as App, lazy, Component, navigate, Router };
 export type { ErrorHandlerFn } from "./error-handler";
+export type { KasperConfig } from "./kasper";
+export type { ComponentClass, ComponentRegistry } from "./component";
+export type { RouteConfig } from "./router";
+export type { ErrorPhase } from "./error-handler";

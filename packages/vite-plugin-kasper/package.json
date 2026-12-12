@@ -16,7 +16,9 @@
     "build": "tsc",
     "dev": "tsc --watch"
   },
+  "bin": { "kasper-types": "./types.js" },
   "files": [
+    "types.js",
     "dist",
     "README.md",
     "LICENSE"

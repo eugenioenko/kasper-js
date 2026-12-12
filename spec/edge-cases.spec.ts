@@ -62,7 +62,7 @@ describe("Directive Edge Cases", () => {
     class MyComp extends Component { }
     const parser = new TemplateParser();
     const registry = {
-      "my-comp": { selector: "", component: MyComp as any, template: null, nodes: parser.parse("<span>Component</span>") }
+      "my-comp": { selector: "", component: MyComp as any, nodes: parser.parse("<span>Component</span>") }
     };
     const transpiler = new Transpiler({ registry });
     const container = makeContainer();
@@ -270,7 +270,7 @@ describe("Integration Edge Cases", () => {
 
     const parser = new TemplateParser();
     const registry = {
-      "child-comp": { selector: "", component: Child as any, template: null, nodes: parser.parse("<span>{{args.count}}</span>") }
+      "child-comp": { selector: "", component: Child as any, nodes: parser.parse("<span>{{args.count}}</span>") }
     };
     const transpiler = new Transpiler({ registry });
     const container = makeContainer();
@@ -295,7 +295,7 @@ describe("Integration Edge Cases", () => {
 
     const parser = new TemplateParser();
     const registry = {
-      "child-comp": { selector: "", component: Child as any, template: null, nodes: parser.parse("<span>{{args.count.value}}</span>") }
+      "child-comp": { selector: "", component: Child as any, nodes: parser.parse("<span>{{args.count.value}}</span>") }
     };
     const transpiler = new Transpiler({ registry });
     const container = makeContainer();
@@ -899,7 +899,7 @@ describe("Advanced Reactivity & Lifecycle Edge Cases", () => {
 
     const parser = new TemplateParser();
     const registry = {
-      "test-comp": { selector: "", component: Comp as any, template: null, nodes: parser.parse("<div>{{s1.value}} {{s2.value}}</div>") }
+      "test-comp": { selector: "", component: Comp as any, nodes: parser.parse("<div>{{s1.value}} {{s2.value}}</div>") }
     };
     const transpiler = new Transpiler({ registry });
     const container = makeContainer();

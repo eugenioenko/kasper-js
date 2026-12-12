@@ -140,5 +140,5 @@ generateExpressionAST(
   "Expr",
   ExpressionAST,
   "expressions",
-  `import { Token, TokenType } from 'token';\n\n`
+  `import { Token, TokenType } from './token';\n\n`
 );
