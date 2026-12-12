@@ -76,7 +76,7 @@ export function queueUpdate(instance: Component, task: Task, binding?: object) {
   }
 
   // New bindings created by a structural directive belong to its render.
-  if (binding && currentTasks && updating === instance && currentTasks.get(binding) !== null) {
+  if (binding && updating === instance && currentTasks.get(binding) !== null) {
     currentTasks.set(binding, task);
     return;
   }

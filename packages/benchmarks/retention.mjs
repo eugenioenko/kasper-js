@@ -17,9 +17,10 @@ for (const file of files) {
   const watched = Array.from({ length: 500 }, (_, i) => {
     const source = signal(0), data = { value: 0 };
     const controller = new AbortController();
+    if (i % 3 === 0) controller.abort();
     const stop = source.onChange(value => { data.value = value; }, controller);
     handles.push(stop);
-    if (i % 2) controller.abort();
+    if (i % 3 === 1) controller.abort();
     else stop();
     return [new WeakRef(source), new WeakRef(data)];
   });

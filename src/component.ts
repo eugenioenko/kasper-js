@@ -39,7 +39,7 @@ function lifetime(owner: Component) {
       });
     }
   }
-  return { signal: owner.$abortController.signal };
+  return owner.$abortController;
 }
 
 // A keyed subtree shares one signal batch so forwarded props and computed

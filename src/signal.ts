@@ -1,3 +1,4 @@
+import { onAbort } from "./abort";
 import * as KErrorCode from "./types/codes";
 import { KasperError } from "./types/error";
 import { observeResult, handleError } from "./error-handler";
@@ -53,33 +54,40 @@ const notifications: Listener[] = [];
 type Write = { target: Signal<any>; parent: Write | null; replays?: number };
 let cause: Write | null = null;
 let destinations: (Write & { others?: Set<Signal<any>> }) | undefined;
-let runs: Map<Signal<any>, number> | undefined;
+type Ancestry = WeakSet<Write>;
+let runs: Map<Signal<any>, number | Ancestry> | undefined;
 let watcher: Watcher<any> | undefined;
 let blocked: Map<Watcher<any>, Write> | undefined;
 
-function firstWrite(target: Signal<any>, link: Write | null) {
+function firstWrite(target: Signal<any>, link: Write | null, history?: Ancestry) {
+  // A miss rules out every ancestor visited. Cache just the midpoint so
+  // sibling relays share progress without retaining the entire path.
   let first: Write | undefined;
-  for (; link; link = link.parent) if (link.target === target) first = link;
+  let middle = link, step = false;
+  for (; link && !history?.has(link); link = link.parent) {
+    if (link.target === target) first = link;
+    if (step) middle = middle.parent;
+    step = !step;
+  }
+  if (!first) history?.add(middle);
   return first;
 }
 
 function traceWrite(target: Signal<any>) {
   if (!flushing && !settling) return null;
-  const link = { target: target, parent: cause };
-  if (destinations?.target === target || destinations?.others?.has(target)) return link;
-  if (cause) {
-    runs ??= new Map();
-    const count = runs.get(target) ?? 0;
-    // Only inspect ancestry for frequently written signals. Charge the
-    // original write, keeping independent updates in one batch separate.
-    if (count >= 100) {
-      const first = firstWrite(target, cause);
-      if (first && (first.replays = (first.replays ?? 0) + 1) >= 100) {
-        if (watcher) (blocked ??= new Map()).set(watcher, first);
-        throw Error("Recursive signal update limit exceeded");
-      }
+  const link: Write = { target: target, parent: cause };
+  if (!cause || destinations?.target === target || destinations?.others?.has(target)) return link;
+  runs ??= new Map();
+  const history = runs.get(target) ?? 0;
+  // Only check ancestry once a signal is written frequently in this flush.
+  if (typeof history === "number") {
+    runs.set(target, history < 99 ? history + 1 : new WeakSet());
+  } else {
+    const first = firstWrite(target, cause, history);
+    if (first && (first.replays = (first.replays ?? 0) + 1) >= 100) {
+      if (watcher) (blocked ??= new Map()).set(watcher, first);
+      throw Error("Recursive signal update limit exceeded");
     }
-    runs.set(target, count + 1);
   }
   if (!destinations) destinations = link;
   else (destinations.others ??= new Set()).add(target);
@@ -251,20 +259,20 @@ export class Signal<T> {
   }
 
   onChange(fn: Watcher<T>, options?: SignalOptions): () => void {
-    if (options?.signal?.aborted) return () => {};
+    let abort = options?.signal;
     // Retaining a stopped handle must not pin the signal or callback.
-    let registration = { source: this, abort: options?.signal };
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- clear the reference on stop
+    let source: this | undefined = this;
     const watch: Watcher<T> = (value, old) => observeResult(fn(value, old), undefined, watcherError);
     (this.watchers ??= new Set()).add(watch);
     const stop = () => {
-      if (!registration) return;
-      const { source, abort } = registration;
-      registration = fn = undefined;
+      if (!source) return;
       source.watchers!.delete(watch);
       if (!source.watchers!.size) source.watchers = undefined;
       abort?.removeEventListener("abort", stop);
+      source = fn = abort = undefined;
     };
-    registration.abort?.addEventListener("abort", stop, { once: true });
+    onAbort(abort, stop);
     return stop;
   }
 
@@ -310,7 +318,7 @@ class ComputedSignal<T> extends Signal<T> {
       } finally {
         this.computing = false;
       }
-    }, options, this);
+    }, options?.signal, this);
   }
 
   markDependents() {
@@ -402,10 +410,10 @@ class ComputedSignal<T> extends Signal<T> {
 }
 
 export function effect(fn: Listener, options?: SignalOptions): () => void {
-  return observe(fn, options);
+  return observe(fn, options?.signal);
 }
 
-function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal<any>) {
+export function observe(fn: Listener, abort?: AbortSignal, derived?: ComputedSignal<any>) {
   let running = false;
   const observer: Subscriber = () => {
     // A keyed refresh may request a binding already queued by a new prop.
@@ -429,7 +437,6 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
     }
   };
   observer.deps = [];
-  observer.stopped = !!options?.signal?.aborted;
   observer.derived = derived;
   if (derived) derived.run = observer;
   const stop = () => {
@@ -437,15 +444,11 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
     // A retained computed or disposer must release the owner's callback.
     fn = undefined;
     trim(observer, 0);
-    options?.signal?.removeEventListener("abort", stop);
-    options = undefined;
+    abort?.removeEventListener("abort", stop);
+    abort = undefined;
   };
   stop.run = observer;
-  if (observer.stopped) {
-    fn = options = undefined;
-    return stop;
-  }
-  options?.signal?.addEventListener("abort", stop, { once: true });
+  onAbort(abort, stop);
   try {
     observer();
   } catch (error) {

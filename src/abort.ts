@@ -6,3 +6,8 @@ export function abortOwner(owner?: AbortController) {
   try { void reason.stack; } catch { /* custom stack formatter */ }
   owner.abort(reason);
 }
+
+export function onAbort(signal: AbortSignal | undefined, stop: () => void) {
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+}

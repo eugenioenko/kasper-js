@@ -1,7 +1,7 @@
-import { abortOwner } from "./abort";
+import { abortOwner, onAbort } from "./abort";
 import type { Component } from "./component";
 import { handleError } from "./error-handler";
-import { effect, signal, SignalOptions, untracked } from "./signal";
+import { observe, signal, SignalOptions, untracked } from "./signal";
 
 type Result<T> = { value: T } | { error: unknown };
 
@@ -34,6 +34,7 @@ export function resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T, op
 export function createResource<T>(
   load: (abort: AbortSignal) => PromiseLike<T> | T, options?: SignalOptions, owner?: Component
 ) {
+  let abort = options?.signal;
   const revision = signal(0);
   let disposed = false;
   const state = signal<{ value?: T; loading: boolean; error?: unknown }>({ loading: false });
@@ -49,7 +50,7 @@ export function createResource<T>(
     request?.abort();
     if (request === current && state.peek().loading) publish({ value: state.peek().value, loading: false });
   });
-  const stop = effect(() => {
+  const stop = observe(() => {
     void revision.value;
     const prior = current;
     // During abort callbacks cancel() still refers to the old request. If
@@ -66,17 +67,16 @@ export function createResource<T>(
     } catch (error) {
       request.commit?.({ error: error });
     }
-  }, options);
+  }, abort);
   const dispose = () => {
     disposed = true;
-    options?.signal?.removeEventListener("abort", dispose);
+    abort?.removeEventListener("abort", dispose);
     stop();
     cancel();
     // A retained request handle should release its loader and owner too.
-    load = owner = options = undefined;
+    load = owner = abort = undefined;
   };
-  if (options?.signal?.aborted) dispose();
-  else options?.signal?.addEventListener("abort", dispose, { once: true });
+  onAbort(abort, dispose);
   const refetch = () => { revision.value = revision.peek() + 1; };
   return {
     get value() { return state.value.value; },
