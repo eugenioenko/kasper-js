@@ -180,7 +180,8 @@ describe("Error handling: component onError hook", () => {
 
 describe("Error handling: reactive template errors", () => {
   it("calls the global handler when a template expression throws during reactive update", async () => {
-    const handler = vi.fn();
+    const side = signal(0);
+    const handler = vi.fn((_error: Error, _context: { phase: string }) => { void side.value; });
     setErrorHandler(handler);
 
     class BrokenComp extends Component {
@@ -199,8 +200,8 @@ describe("Error handling: reactive template errors", () => {
     const comp = (container.querySelector("broken-comp") as any)?.$kasperInstance as BrokenComp;
 
     comp.data.value = null;
-
-    expect(handler).toHaveBeenCalled();
+    side.value++;
+    expect(handler).toHaveBeenCalledOnce();
     expect(handler.mock.calls[0][1].phase).toBe("render");
   });
 

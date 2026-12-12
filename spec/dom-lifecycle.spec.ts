@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { App, Component, lazy, nextTick, signal, transpile } from "../src";
+import { App, Component, type ComponentClass, lazy, nextTick, signal, transpile } from "../src";
 
 it("makes refs available on mount and releases previous apps on replacement", () => {
   const root = document.body.appendChild(document.createElement("div"));
@@ -170,4 +170,41 @@ it("tracks the replacement row's nested condition when a key is reused", async (
   active.value = false;
   await nextTick();
   expect(root.textContent).toBe("");
+});
+
+it("coalesces a parent render requested during child setup or teardown", () => {
+  const root = document.createElement("div"), tick = signal(0), seen = vi.fn();
+  let mounted = false, destroyed = false;
+  class Row extends Component {
+    onMount() {
+      this.watch(tick, seen);
+      if (!mounted) { mounted = true; this.args.refresh(); }
+    }
+    onDestroy() {
+      if (!destroyed) { destroyed = true; this.args.refresh(); }
+    }
+  }
+  class Parent extends Component {
+    static template = '<x-row @:refresh="render"/><i>tail</i>';
+  }
+  const parent = App({ root, registry: { "kasper-app": { component: Parent }, "x-row": { component: Row } } });
+  expect(root.textContent).toBe("tail");
+  parent.render();
+  tick.value++;
+  expect(seen).toHaveBeenCalledOnce();
+});
+
+it("keeps the latest root mounted from a teardown hook", () => {
+  const root = document.createElement("div"), tick = signal(0), calls: string[] = [];
+  const show = (component: ComponentClass) => App({ root, registry: { "kasper-app": { component } } });
+  class Last extends Component {
+    static template = "last";
+    onMount() { this.watch(tick, () => calls.push(this.ref!.textContent)); }
+  }
+  class First extends Component { onDestroy() { show(Last); } }
+  class Stale extends Last { static template = "stale"; }
+  show(First);
+  show(Stale);
+  tick.value++;
+  expect([root.textContent, ...calls]).toEqual(["last", "last"]);
 });

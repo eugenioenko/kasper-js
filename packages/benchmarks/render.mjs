@@ -34,10 +34,14 @@ await compare(async (page, heap, cdp) => {
 
   await page.evaluate(() => {
     window.destroyed = 0;
+    window.signals = [];
     class Child extends K.Component {
       static template = '<button @on:click="hit()">{{args.id}}</button>';
       hit() {}
-      onDestroy() { window.destroyed++; }
+      onDestroy() {
+        if (this.args.id === 0) window.signals.push(this.$abortController.signal);
+        window.destroyed++;
+      }
     }
     class Root extends K.Component {
       static template = '<x-child @each="n of rows.value" @:id="n"/>';

@@ -106,6 +106,10 @@ export function queueCommit(instance: Component, key: object, task: Task) {
   else queueUpdate(instance, () => queueCommit(instance, key, task), key);
 }
 
+export function isUpdating(instance: Component) {
+  return updating === instance;
+}
+
 export function isBatching(): boolean {
   return batchingEnabled;
 }

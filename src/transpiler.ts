@@ -13,10 +13,9 @@ import { reconcile, type Row } from "./keyed";
 import { Boundary } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
 import { TemplateParser } from "./template-parser";
-import { queueUpdate, flushSync } from "./scheduler";
+import { queueUpdate, flushSync, isBatching, isUpdating } from "./scheduler";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
 import { handleError, type ErrorHandlerFn } from "./error-handler";
-import { isBatching } from "./scheduler";
 import * as KNode from "./types/nodes";
 
 const KEY_MAP: Record<string, string[]> = {
@@ -38,6 +37,33 @@ const KEY_MAP: Record<string, string[]> = {
   minus: ["-"],
   equal: ["="],
 };
+
+// Different apps can synchronously claim the same root during construction
+// or teardown. Only the latest mount may replace its children.
+const mounts = new WeakMap<Node, object>();
+
+function claim(container: BoundNode) {
+  if (container.$kasperEffects === null) delete container.$kasperEffects;
+  const token = {};
+  mounts.set(container, token);
+  return token;
+}
+
+function disposed(parent?: BoundNode | Boundary) {
+  return parent instanceof Boundary ? parent.disposed : parent?.$kasperEffects === null;
+}
+
+function insert(parent: Node | Boundary, child: BoundNode, token?: object) {
+  // A binding or component argument can replace its own mount before the
+  // new child has been inserted and become visible to normal teardown.
+  if (disposed(parent) || (token && mounts.get(parent as Node) !== token)) {
+    destroyNode(child);
+    return false;
+  }
+  if (parent instanceof Boundary) parent.insert(child);
+  else parent?.appendChild(child);
+  return child.$kasperEffects !== null;
+}
 
 type IfElseNode = [KNode.Element, KNode.Attribute];
 
@@ -70,20 +96,35 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     parent?: Scope,
     slots?: Record<string, unknown>
   ): void {
+    let rendering = false, pending = false;
     const render = (initial: boolean) => untracked(() => {
-      if (instance.$abortController?.signal.aborted) return;
+      const signal = instance.$abortController?.signal;
+      if (signal?.aborted) return;
+      if (rendering) {
+        pending = true;
+        return;
+      }
+      rendering = true;
       const previous = this.interpreter.scope;
       try {
-        if (!initial) {
-          this.destroy(element);
-          element.replaceChildren();
-        }
-        if (slots) instance.$slots = slots;
-        const scope = this.interpreter.scope = new Scope(parent, instance);
-        scope.set("$instance", instance);
-        flushSync(() => this.createSiblings(nodes, element));
-        if (initial && !instance.$abortController?.signal.aborted) instance.onMount?.();
-        if (!instance.$abortController?.signal.aborted) instance.onRender?.();
+        let pass = 0;
+        do {
+          if (pass === 100) throw Error("Recursive component update limit exceeded");
+          if (!initial || pass) {
+            this.destroy(element);
+            if (signal?.aborted) return;
+            element.replaceChildren();
+          }
+          // Requests from onDestroy are satisfied by the render about to run.
+          pending = false;
+          if (slots) instance.$slots = slots;
+          const scope = this.interpreter.scope = new Scope(parent, instance);
+          scope.set("$instance", instance);
+          flushSync(() => this.createSiblings(nodes, element));
+          if (initial && !pass && !signal?.aborted) instance.onMount?.();
+          if (!pending && !signal?.aborted && !isUpdating(instance)) instance.onRender?.();
+          pass++;
+        } while (pending && !signal?.aborted);
       } catch (error) {
         if ((element as BoundNode).$kasperInstance === instance) {
           // The caller owns the host. Hot replacement can reuse it after
@@ -94,6 +135,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         }
         throw error;
       } finally {
+        rendering = false;
         this.interpreter.scope = previous;
       }
     });
@@ -175,7 +217,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const instance = scope.get("$instance");
         const error = this.bindingError(e, instance, node);
         if (!isBatching()) throw error;
-        handleError(error, "render", instance);
+        untracked(() => handleError(error, "render", instance));
       } finally {
         this.interpreter.scope = prev;
       }
@@ -230,17 +272,19 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     entity: any,
     container: Element
   ): Node {
+    const mount = claim(container);
     this.destroy(container);
+    if (mounts.get(container) !== mount) return container;
     container.replaceChildren();
     this.bindMethods(entity);
     this.interpreter.scope = new Scope(null, entity);
     this.interpreter.scope.set("$instance", entity);
     try {
-      flushSync(() => this.createSiblings(nodes, container));
+      flushSync(() => this.createSiblings(nodes, container, mount));
       return container;
     } catch (error) {
-      this.destroy(container);
-      container.replaceChildren();
+      if (mounts.get(container) === mount) this.destroy(container);
+      if (mounts.get(container) === mount) container.replaceChildren();
       throw error;
     }
   }
@@ -252,15 +296,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   public visitTextKNode(node: KNode.Text, parent?: Node): void {
     const dynamic = node.value.includes("{{");
     const text = document.createTextNode(dynamic ? "" : node.value);
-    if (parent) {
-      if ((parent as any).insert && typeof (parent as any).insert === "function") {
-        (parent as any).insert(text);
-      } else {
-        parent.appendChild(text);
-      }
-    }
-
-    if (!dynamic) return;
+    if (!insert(parent, text) || !dynamic) return;
     const option = parent instanceof HTMLOptionElement ? parent : null;
     const stop = this.scopedEffect(node, () => {
       const newValue = this.evaluateTemplateString(node.value);
@@ -318,7 +354,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       const match = expressions.find(([, attr]) => attr.name === "@else" || this.execute(attr.value, scope));
       this.queueStructure(instance, boundary, () => {
         if (boundary.disposed) return;
-        boundary.nodes().forEach(destroyNode);
+        for (const child of boundary.nodes()) destroyNode(child);
         boundary.clear();
         if (!match || boundary.disposed) return;
         const previous = this.interpreter.scope;
@@ -374,7 +410,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       } else {
         task = () => {
           if (boundary.disposed) return;
-          boundary.nodes().forEach(destroyNode);
+          for (const child of boundary.nodes()) destroyNode(child);
           boundary.clear();
           for (const item of iterable) {
             if (boundary.disposed) break;
@@ -386,13 +422,14 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }));
   }
 
-  private createSiblings(nodes: KNode.KNode[], parent?: Node): void {
+  private createSiblings(nodes: KNode.KNode[], parent?: Node, mount = mounts.get(parent)): void {
     let current = 0;
     const initialScope = this.interpreter.scope;
     let groupScope: Scope | null = null;
 
     const owner = initialScope.get("$instance")?.$abortController?.signal;
     while (current < nodes.length && !owner?.aborted) {
+      if (disposed(parent) || (mount && mounts.get(parent) !== mount)) break;
       const node = nodes[current++];
       if (node.type === "element") {
         const el = node as KNode.Element;
@@ -466,6 +503,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }));
       this.bindMethods(instance);
       (host as BoundNode).$kasperInstance = instance;
+      if ((host as BoundNode).$kasperEffects === null) destroyInstance(host);
       return instance;
     } catch (error) {
       owner.abort();
@@ -475,6 +513,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
   private createElement(node: KNode.Element, parent?: Node): Node | undefined {
     let element: Node;
+    const mount = mounts.get(parent);
     const restoreScope = this.interpreter.scope;
     try {
       const attrs = bindings(node);
@@ -507,8 +546,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const args = this.createComponentArgs(argsAttr);
         const slots = captureSlots(node.children, restoreScope);
 
-        if (parent instanceof Boundary) parent.insert(element);
-        else parent?.appendChild(element);
+        if (!insert(parent, element, mount)) return;
 
         if (argsAttr.length) {
           (element as BoundNode).$kasperRefresh = this.scopedRefresh(() => {
@@ -595,13 +633,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         }
       }
 
-      if (parent && !isVoid) {
-        if ((parent as any).insert && typeof (parent as any).insert === "function") {
-          (parent as any).insert(element);
-        } else {
-          parent.appendChild(element);
-        }
-      }
+      if (!isVoid && !insert(parent, element, mount)) return;
 
       const refAttr = attrs.directives["@ref"];
       if (refAttr && !isVoid) {
@@ -762,15 +794,17 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
   private mountHost(container: Element, tag: string, Class: ComponentClass, args: Record<string, unknown>, nodes: KNode.KNode[], current?: () => boolean) {
     const host = document.createElement(tag);
+    const mount = claim(container);
+    const stale = () => mounts.get(container) !== mount || (current && !current());
     const instance = this.createInstance(Class, host, args);
     // A constructor or onDestroy hook can synchronously navigate again.
-    if (current && !current()) {
+    if (stale()) {
       this.destroyInstance(host);
       return;
     }
     const previous = container.firstChild;
     this.destroy(container);
-    if (current && !current()) {
+    if (stale()) {
       if (previous?.parentNode === container) previous.remove();
       this.destroyInstance(host);
       return;
