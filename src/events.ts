@@ -8,12 +8,12 @@ import { handleError, observeResult } from "./error-handler";
 import { trackEffect } from "./dom-lifecycle";
 
 // Literal key matching already covers aliases such as Up and Esc.
-const KEY_MAP: Record<string, string[]> = {
-  esc: ["Escape"], escape: ["Esc"], space: [" ", "Spacebar"],
-  up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"],
-  del: ["Delete"], delete: ["Del"], ins: ["Insert"],
-  dot: ["."], comma: [","], slash: ["/"], backslash: ["\\"],
-  plus: ["+"], minus: ["-"], equal: ["="],
+const KEY_MAP: Record<string, string> = {
+  Escape: "esc", Esc: "escape", " ": "space", Spacebar: "space",
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  Delete: "del", Del: "delete", Insert: "ins",
+  ".": "dot", ",": "comma", "/": "slash", "\\": "backslash",
+  "+": "plus", "-": "minus", "=": "equal",
 };
 
 const system = ["ctrl", "shift", "alt", "meta"] as const;
@@ -30,7 +30,6 @@ export function eventBinding(attr: Attribute) {
   const stop = keys.delete("stop");
   const passive = keys.delete("passive");
   const required = system.filter(m => keys.delete(m)).map(m => `${m}Key` as const);
-  const names = [...keys];
 
   return (element: Node, interpreter: TemplateInterpreter, renderer: Transpiler) => {
     const owner = interpreter.scope;
@@ -38,9 +37,7 @@ export function eventBinding(attr: Attribute) {
     const remove = () => Node.prototype.removeEventListener.call(element, name, listener, capture);
 
     function listener(event: Event & Partial<KeyboardEvent>) {
-      if (names.length && !names.some(key =>
-        key === event.key?.toLowerCase() || KEY_MAP[key]?.includes?.(event.key)
-      )) return;
+      if (keys.size && !keys.has(event.key?.toLowerCase()) && !keys.has(KEY_MAP[event.key])) return;
       for (const key of required) if (!event[key]) return;
 
       // Native once would consume the listener on the first unmatched key.
