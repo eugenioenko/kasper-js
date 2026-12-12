@@ -35,9 +35,9 @@ describe("Boundary", () => {
     const dom = document.createElement("div");
     const outer = new Boundary(dom, "if");
     // Should not throw — inner boundary must use outer.insert() instead of appendChild
-    expect(() => new Boundary(outer as any, "each")).not.toThrow();
+    expect(() => new Boundary(outer, "each")).not.toThrow();
 
-    const inner = new Boundary(outer as any, "each");
+    const inner = new Boundary(outer, "each");
     const span = document.createElement("span");
     inner.insert(span);
 

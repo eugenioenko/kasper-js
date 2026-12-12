@@ -95,3 +95,19 @@ and reverse timings average ten changes per sample.
 
 Removed branches release refs, event handlers and attribute bindings even after
 an attribute was removed. Keyed refresh re-collects structural dependencies.
+
+### Keyed reconciliation
+
+- #87 moved browser checks into the matching Playwright image to avoid apt
+  failures. All three engines passed in a 60 s job. The other job took 91 s.
+- A single ordered map now captures pending row scopes and keys. Nested
+  structural effects refresh their own children. Wrapperless keyed rows move
+  as a range and retain identity. A failing group case replaced a redundant
+  shallow mutation case, keeping the local suite at 731.
+- Alternating Chromium medians against #86 on the same interactive fixture
+  were 3.69 → 2.44 ms for a single replacement and 4.55 → 2.83 ms for
+  reversal. Mount was 21.5 → 21.0 ms, retained JS heap stayed near 1.33 MB
+  and clear was 5.6 → 5.8 ms. No consistent teardown speedup.
+- Follow up on detached lazy hosts, failed import retries, keyed argument and
+  local variable refresh, slot ownership, form retargeting, option lists and
+  cancellation during resource replacement.

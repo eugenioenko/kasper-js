@@ -34,8 +34,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private findAttr;
     private doIf;
     private doEach;
-    private doEachUnkeyed;
-    private doEachKeyed;
     private createSiblings;
     private createInstance;
     private createElement;

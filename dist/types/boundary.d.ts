@@ -2,7 +2,7 @@ export declare class Boundary {
     readonly start: Comment;
     disposed: boolean;
     readonly end: Comment;
-    constructor(parent: Node, label?: string);
+    constructor(parent: Node | Boundary, label?: string);
     clear(): void;
     insert(node: Node): void;
     nodes(): Node[];
