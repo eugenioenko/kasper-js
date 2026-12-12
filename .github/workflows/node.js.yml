@@ -5,91 +5,111 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [24.x]
-
+  verify:
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.docs.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: "pnpm"
-
-      - run: pnpm install --frozen-lockfile
-      - name: Verify isolated dependency layout
-        run: test ! -d node_modules/.pnpm/node_modules
-
-      - name: Build kasper-js
-        run: pnpm build
-
-      - name: Build vite-plugin-kasper
-        run: pnpm --filter vite-plugin-kasper build
-
-      - name: Validate tooling and example components
+          # A main push can span several commits. Compare the whole push for Pages.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install isolated workspace
         run: |
+          pnpm install --frozen-lockfile
+          test ! -d node_modules/.pnpm/node_modules
+          echo "PLAYWRIGHT_VERSION=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu24-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Build, check types and test while browsers install
+        shell: bash
+        run: |
+          pnpm exec playwright install --with-deps --only-shell chromium firefox webkit &
+          browsers=$!
+          pnpm build
+          pnpm --filter vite-plugin-kasper build
+
+          pnpm --filter docs-web build &
+          docs=$!
+          (
+            pnpm --filter kasper-template --filter project-sandbox type-check
+            pnpm --filter kasper-template build
+            bash spec/packed-starter.sh
+          ) &
+          starters=$!
+
           node --test packages/vite-plugin-kasper/check.test.js
           node spec/skill.mjs
           node packages/vite-plugin-kasper/check.js packages/create-kasper-app/template/src packages/project-sandbox/src demos/src
-
-      - name: Test bundled VS Code providers
-        run: pnpm --filter kasper-vscode build && pnpm --filter kasper-vscode test
-
-      - name: Check core and consumer types
-        run: |
+          pnpm --filter kasper-vscode build
+          pnpm --filter kasper-vscode test
           pnpm type-check
-          pnpm --filter kasper-template --filter project-sandbox type-check
+          pnpm lint
+          pnpm test
 
-      - name: Build docs-web
-        run: pnpm --filter docs-web build
+          wait "$docs"
+          wait "$starters"
+          wait "$browsers"
 
-      - name: Build template
-        run: pnpm --filter kasper-template build
+      - name: Test production, UI, HMR, playground and documentation
+        run: |
+          node --test --test-concurrency=2 spec/browser.cjs spec/{playground,learn,error-lab,hot,ui,discovery,starters}.mjs
+          node packages/benchmarks/run.js --smoke
 
-      - name: Verify the packed starter outside the workspace
-        run: bash spec/packed-starter.sh
+      - name: Check for a docs deployment
+        id: docs
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ -z "$BEFORE" ]] || ! git diff --quiet "$BEFORE" HEAD -- docs-web; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.docs.outputs.publish == 'true'
+        with:
+          path: docs-web/dist
 
-      - name: Lint
-        run: pnpm lint
-
-      - name: Test
-        run: pnpm test
-
-      - name: Install browser engines
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
-
-      - name: Test production bundle in Chromium, Firefox and WebKit
-        run: pnpm test:browser
-
-      - name: Exercise live Vite updates and production isolation
-        run: node spec/hot.mjs
-
-      - name: Exercise the playground and build its exported project
-        run: node spec/playground.mjs
-
-      - name: Mount cookbook examples and solve tutorial exercises
-        run: node spec/learn.mjs
-
-      - name: Reproduce diagnostics and verify fixes
-        run: node spec/error-lab.mjs
-
-      - name: Validate benchmark fixtures
-        run: node packages/benchmarks/run.js --smoke
-
-      - name: Verify the built homepage and documentation search
-        run: node spec/discovery.mjs
-
-      - name: Verify UI control keyboard and focus behavior
-        run: node spec/ui.mjs
-
-      - name: Exercise every starter in the playground
-        run: node spec/starters.mjs
+  deploy:
+    needs: verify
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Main builds can finish out of order. Check under the Pages lock.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: latest
+        run: |
+          if git diff --quiet HEAD origin/main -- docs-web; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/deploy-pages@v4
+        if: steps.latest.outputs.current == 'true'
+        id: deployment
