@@ -4,3 +4,14 @@ packages:
   - 'packages/create-kasper-app/template'
   - 'docs-web'
   - 'project-sandbox'
+
+# Surface undeclared dependencies in both apps and tooling.
+nodeLinker: isolated
+hoist: false
+onlyBuiltDependencies: [esbuild]
+
+# @vitest/expect imports the runner in its public type declarations.
+packageExtensions:
+  '@vitest/expect@4.0.18':
+    dependencies:
+      '@vitest/runner': 4.0.18

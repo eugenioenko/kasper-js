@@ -780,3 +780,9 @@ Changing a single label in a 1,000-row keyed list and issuing 100 synchronous
 writes to a text binding should each produce one mutation and zero scanner calls.
 These are operation counts for the fixtures. List reconciliation still visits
 each row, and the checks do not measure frame rate.
+
+## Working on the repository
+
+Use Node 24 and the pnpm version pinned in package.json. Run `pnpm install --frozen-lockfile`, `pnpm build` and `pnpm --filter vite-plugin-kasper build` before testing workspace consumers. Run `pnpm type-check`, `pnpm lint` and `pnpm test` for local checks.
+
+The workspace uses isolated dependency links with hoisting disabled. Declare imports in the consuming package. If a third-party package omits a dependency, document a version-specific package extension in pnpm-workspace.yaml. When switching from an older checkout, use a fresh install to avoid stale links in node_modules.
