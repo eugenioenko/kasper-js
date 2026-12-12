@@ -80,3 +80,6 @@ jobs:
 
       - name: Validate benchmark fixtures
         run: node packages/benchmarks/run.js --smoke
+
+      - name: Verify the built homepage and documentation search
+        run: node spec/discovery.mjs

@@ -3,6 +3,8 @@ title: Examples
 description: Live demo applications built with Kasper.js on StackBlitz.
 ---
 
+[Try selected apps immediately in the Kasper showcase](/guides/showcase/).
+
 The examples below run on StackBlitz and showcase real Kasper.js applications. **If the preview gets stuck on loading, refresh the browser tab** — StackBlitz requires a one-time Service Worker boot that occasionally needs a second load.
 
 All examples use the `.kasper` single-file component format with `vite-plugin-kasper`.

@@ -4,8 +4,63 @@
   --sl-color-accent-high: #e04f9a;
 }
 
-:root[data-theme='light'] {
+:root[data-theme="light"] {
   --sl-color-accent-low: #fce7f3;
   --sl-color-accent: #d41d67;
   --sl-color-accent-high: #9d1450;
+}
+.intro {
+  text-align: center;
+  max-width: 750px;
+  margin: 1.5rem auto 2rem;
+}
+.intro .eyebrow {
+  font-size: 0.76rem;
+  letter-spacing: 0.17em;
+  font-weight: 700;
+  color: var(--sl-color-accent-high);
+}
+.intro h1 {
+  font-size: clamp(2.6rem, 7vw, 5.7rem);
+  font-weight: 750;
+  letter-spacing: -0.066em;
+  line-height: 1.05;
+  margin: 0.6rem auto;
+}
+.intro h1 em {
+  color: var(--sl-color-accent-high);
+  font-family: Georgia, serif;
+  font-weight: normal;
+  letter-spacing: -0.06em;
+}
+.intro p {
+  max-width: 620px;
+  font-size: 1.14rem;
+  line-height: 1.55;
+  margin: 1rem auto;
+}
+.intro .links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 1.5rem auto;
+}
+.intro .links a {
+  margin: 0;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 100px;
+  padding: 0.7rem 1.3rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+  color: var(--sl-color-white);
+}
+.intro .links a:first-child {
+  color: white;
+  background: #b41b5b;
+  border-color: transparent;
+}
+.intro .links a:hover {
+  text-decoration: underline;
 }

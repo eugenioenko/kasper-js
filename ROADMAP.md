@@ -15,12 +15,12 @@ Each checked item has working code or content on the main branch and a correspon
 
 ## Discoverability
 
-- [ ] 09 Interactive landing page
+- [x] 09 Interactive landing page
 - [x] 10 Reproducible benchmarks
 - [x] 11 Framework comparisons
-- [ ] 12 Search and social metadata
-- [ ] 13 Application showcase
-- [ ] 14 GitHub README
+- [x] 12 Search and social metadata
+- [x] 13 Application showcase
+- [x] 14 GitHub README
 
 ## Documentation
 

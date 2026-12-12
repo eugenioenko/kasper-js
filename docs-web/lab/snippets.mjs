@@ -17,3 +17,29 @@ for (const page of ["components", "signals", "styling", "pipes"]) {
     files: { "App.kasper": source, "main.ts": main.replaceAll("Demo", name) },
   };
 }
+
+export const showcase = {};
+for (const name of ["HexExplorer", "PipelineDemo", "DataTable"]) {
+  const read = (path) =>
+    readFileSync(
+      new URL(
+        "../../demos/src/components/" + path + ".kasper",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+  const files = {
+    "App.kasper": read(name),
+    "main.ts": main.replaceAll("Demo", name),
+  };
+  if (files["App.kasper"].includes("<ui-button")) {
+    files["UIButton.kasper"] = read("UI/UIButton");
+    files["main.ts"] =
+      "import { UIButton } from './UIButton.kasper';\n" +
+      files["main.ts"].replace(
+        "registry: {",
+        "registry: { 'ui-button': { component: UIButton },",
+      );
+  }
+  showcase[name] = { title: name, files };
+}
