@@ -18,149 +18,153 @@ export class TemplateParser {
     this.source = source;
     this.nodes = [];
 
-    this.children(this.nodes);
+    children(this, this.nodes);
     this.source = "";
     return this.nodes;
   }
+}
 
-  private match(text: string): boolean {
-    if (!this.check(text)) return false;
-    this.current += text.length;
-    this.col += text.length;
-    return true;
+function match(cursor: TemplateParser, text: string): boolean {
+  if (!check(cursor, text)) return false;
+  cursor.current += text.length;
+  cursor.col += text.length;
+  return true;
+}
+
+function advance(cursor: TemplateParser, closing?: string | string[]): void {
+  if (eof(cursor)) {
+    error(cursor, KErrorCode.UNEXPECTED_EOF, { eofError: `Expected closing ${closing}` });
   }
-
-  private advance(closing?: string | string[]): void {
-    if (this.eof()) {
-      this.error(KErrorCode.UNEXPECTED_EOF, { eofError: `Expected closing ${closing}` });
-    }
-    if (this.source[this.current] === "\n") {
-      this.line += 1;
-      this.col = 0;
-    }
-    this.current++;
-    this.col++;
+  if (cursor.source[cursor.current] === "\n") {
+    cursor.line += 1;
+    cursor.col = 0;
   }
+  cursor.current++;
+  cursor.col++;
+}
 
-  private check(text: string): boolean {
-    return this.source.startsWith(text, this.current);
-  }
+function check(cursor: TemplateParser, text: string): boolean {
+  return cursor.source.startsWith(text, cursor.current);
+}
 
-  private eof(): boolean {
-    return this.current >= this.source.length;
-  }
+function eof(cursor: TemplateParser): boolean {
+  return cursor.current >= cursor.source.length;
+}
 
-  private error(code: KErrorCodeType, args: any = {}): any {
-    throw new KasperError(code, args, this);
-  }
+function error(cursor: TemplateParser, code: KErrorCodeType, args: unknown = {}): never {
+  throw new KasperError(code, args, cursor);
+}
 
-  private children(nodes: Node.KNode[], name?: string) {
-    this.whitespace();
-    while (!this.eof()) {
-      if (this.match("</")) {
-        if (!name) this.error(KErrorCode.UNEXPECTED_CLOSING_TAG);
-        if (this.match(name)) {
-          this.whitespace();
-          if (this.match(">")) return;
-        }
-        break;
+function children(cursor: TemplateParser, nodes: Node.KNode[], name?: string) {
+  while (true) {
+    whitespace(cursor);
+    if (eof(cursor)) break;
+    if (match(cursor, "</")) {
+      if (!name) error(cursor, KErrorCode.UNEXPECTED_CLOSING_TAG);
+      if (match(cursor, name)) {
+        whitespace(cursor);
+        if (match(cursor, ">")) return;
       }
-      if (this.match("<!--")) this.until("-->");
-      else if (this.match("<!doctype") || this.match("<!DOCTYPE")) {
-        nodes.push(new Node.Doctype(this.until(">").trim(), this.line));
-      } else if (this.match("<")) nodes.push(this.element());
-      else {
-        const text = this.text();
-        if (text) nodes.push(text);
-      }
-      this.whitespace();
+      break;
     }
-    if (name) this.error(KErrorCode.EXPECTED_CLOSING_TAG, { name: name });
+    if (match(cursor, "<!--")) until(cursor, "-->");
+    else if (match(cursor, "<!doctype") || match(cursor, "<!DOCTYPE")) {
+      nodes.push(new Node.Doctype(until(cursor, ">").trim(), cursor.line));
+    } else if (match(cursor, "<")) nodes.push(element(cursor));
+    else text(cursor, nodes);
+  }
+  if (name) error(cursor, KErrorCode.EXPECTED_CLOSING_TAG, { name: name });
+}
+
+function element(cursor: TemplateParser): Node.KNode {
+  const line = cursor.line;
+  const name = identifier(cursor, "/", ">");
+  if (!name) {
+    error(cursor, KErrorCode.EXPECTED_TAG_NAME);
   }
 
-  private element(): Node.KNode {
-    const line = this.line;
-    const name = this.identifier("/", ">");
-    if (!name) {
-      this.error(KErrorCode.EXPECTED_TAG_NAME);
+  const attrs = attributes(cursor);
+
+  const explicit = match(cursor, "/>");
+  const self = explicit || SelfClosingTags.includes(name);
+  if (!explicit && !match(cursor, ">")) {
+    error(cursor, KErrorCode.EXPECTED_CLOSING_BRACKET);
+  }
+  const contents: Node.KNode[] = [];
+  if (!self) children(cursor, contents, name);
+  return new Node.Element(name, attrs, contents, self, line);
+}
+
+function attributes(cursor: TemplateParser): Node.Attribute[] {
+  const attributes: Node.Attribute[] = [];
+  while (!check(cursor, ">") && !check(cursor, "/>") && !eof(cursor)) {
+    const line = cursor.line;
+    const name = identifier(cursor, "=", ">", "/>");
+    if (!name) error(cursor, KErrorCode.BLANK_ATTRIBUTE_NAME);
+    let value = "";
+    if (match(cursor, "=")) {
+      whitespace(cursor);
+      const quote = cursor.source[cursor.current];
+      if (match(cursor, "'") || match(cursor, '"')) value = until(cursor, quote);
+      else value = identifier(cursor, ">", "/>");
+      whitespace(cursor);
     }
-
-    const attributes = this.attributes();
-
-    const explicit = this.match("/>");
-    const self = explicit || SelfClosingTags.includes(name);
-    if (!explicit && !this.match(">")) {
-      this.error(KErrorCode.EXPECTED_CLOSING_BRACKET);
-    }
-    const children: Node.KNode[] = [];
-    if (!self) this.children(children, name);
-    return new Node.Element(name, attributes, children, self, line);
+    attributes.push(new Node.Attribute(name, decodeEntities(value), line));
   }
+  return attributes;
+}
 
-  private attributes(): Node.Attribute[] {
-    const attributes: Node.Attribute[] = [];
-    while (!this.check(">") && !this.check("/>") && !this.eof()) {
-      const line = this.line;
-      const name = this.identifier("=", ">", "/>");
-      if (!name) this.error(KErrorCode.BLANK_ATTRIBUTE_NAME);
-      let value = "";
-      if (this.match("=")) {
-        this.whitespace();
-        const quote = this.source[this.current];
-        if (this.match("'") || this.match('"')) value = this.until(quote);
-        else value = this.identifier(">", "/>");
-        this.whitespace();
-      }
-      attributes.push(new Node.Attribute(name, this.decodeEntities(value), line));
-    }
-    return attributes;
+function text(cursor: TemplateParser, nodes: Node.KNode[]) {
+  const start = cursor.current;
+  const line = cursor.line;
+  while (!eof(cursor) && !check(cursor, "<")) {
+    if (match(cursor, "{{")) {
+      const end = interpolationEnd(cursor.source, cursor.current, cursor);
+      while (cursor.current < end + 2) advance(cursor);
+    } else advance(cursor);
   }
+  const raw = cursor.source.slice(start, cursor.current).trim();
+  if (raw) nodes.push(new Node.Text(decodeEntities(raw), line));
+}
 
-  private text(): Node.KNode {
-    const start = this.current;
-    const line = this.line;
-    while (!this.eof() && !this.check("<")) {
-      if (this.match("{{")) {
-        const end = interpolationEnd(this.source, this.current, this);
-        while (this.current < end + 2) this.advance();
-      } else this.advance();
-    }
-    const raw = this.source.slice(start, this.current).trim();
-    if (!raw) {
-      return null;
-    }
-    return new Node.Text(this.decodeEntities(raw), line);
-  }
+function decodeEntities(text: string): string {
+  if (!text.includes("&")) return text;
+  return text
+    .replace(/&nbsp;/g, "\u00a0")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&"); // must be last to avoid double-decoding
+}
 
-  private decodeEntities(text: string): string {
-    if (!text.includes("&")) return text;
-    return text
-      .replace(/&nbsp;/g, "\u00a0")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&amp;/g, "&"); // must be last to avoid double-decoding
-  }
+function isSpace(cursor: TemplateParser) {
+  return (WhiteSpaces as readonly string[]).includes(cursor.source[cursor.current]);
+}
 
-  private whitespace(): void {
-    while ((WhiteSpaces as readonly string[]).includes(this.source[this.current])) this.advance();
-  }
+function whitespace(cursor: TemplateParser): void {
+  while (isSpace(cursor)) advance(cursor);
+}
 
-  private identifier(...closing: string[]): string {
-    this.whitespace();
-    const start = this.current;
-    const atDelimiter = (char: string) => this.check(char);
-    while (!(WhiteSpaces as readonly string[]).includes(this.source[this.current]) &&
-           !closing.some(atDelimiter)) this.advance(closing);
-    const name = this.source.slice(start, this.current).trim();
-    this.whitespace();
-    return name;
-  }
+// The first delimiter varies by context. All identifiers end at > or />.
+// Keep the full list for unfinished-input diagnostics.
+type Delimiters = ["/", ">"] | ["=", ">", "/>"] | [">", "/>"];
 
-  private until(closing: string): string {
-    const start = this.current;
-    while (!this.match(closing)) this.advance(closing);
-    return this.source.slice(start, this.current - closing.length);
+function identifier(cursor: TemplateParser, ...closing: Delimiters): string {
+  whitespace(cursor);
+  const start = cursor.current;
+  while (!isSpace(cursor)) {
+    const c = cursor.source[cursor.current];
+    if (c === ">" || c === closing[0] || (c === "/" && check(cursor, "/>"))) break;
+    advance(cursor, closing);
   }
+  const name = cursor.source.slice(start, cursor.current).trim();
+  whitespace(cursor);
+  return name;
+}
+
+function until(cursor: TemplateParser, closing: string): string {
+  const start = cursor.current;
+  while (!match(cursor, closing)) advance(cursor, closing);
+  return cursor.source.slice(start, cursor.current - closing.length);
 }
