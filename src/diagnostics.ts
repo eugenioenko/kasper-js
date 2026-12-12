@@ -1,4 +1,5 @@
-import { KasperError, KErrorCode } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError } from "./types/error";
 import { untracked } from "./signal";
 import type { Attribute, KNode } from "./types/nodes";
 

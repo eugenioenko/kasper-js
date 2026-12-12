@@ -1,6 +1,7 @@
 import { Component, ComponentClass } from "./component";
 import { handleError } from "./error-handler";
-import { KasperError, KErrorCode } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError } from "./types/error";
 import type { KNode, Element, Attribute } from "./types/nodes";
 
 type Guard = () => Promise<boolean>;

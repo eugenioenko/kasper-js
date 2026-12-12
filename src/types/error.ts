@@ -1,49 +1,40 @@
+import * as codes from "./codes";
+
+// Internal call sites import the codes directly. Signal-only consumers can
+// drop this public lookup table while retaining its literal types.
 export const KErrorCode = {
-  // Bootstrap
-  ROOT_ELEMENT_NOT_FOUND: "K001-1",
-  ENTRY_COMPONENT_NOT_FOUND: "K001-2",
-
-  // Scanner
-  UNTERMINATED_COMMENT: "K002-1",
-  UNTERMINATED_STRING: "K002-2",
-  UNEXPECTED_CHARACTER: "K002-3",
-
-  // Template Parser
-  UNEXPECTED_EOF: "K003-1",
-  UNEXPECTED_CLOSING_TAG: "K003-2",
-  EXPECTED_TAG_NAME: "K003-3",
-  EXPECTED_CLOSING_BRACKET: "K003-4",
-  EXPECTED_CLOSING_TAG: "K003-5",
-  BLANK_ATTRIBUTE_NAME: "K003-6",
-  MISPLACED_CONDITIONAL: "K003-7",
-  DUPLICATE_IF: "K003-8",
-  MULTIPLE_STRUCTURAL_DIRECTIVES: "K003-9",
-
-  // Expression Parser
-  UNEXPECTED_TOKEN: "K004-1",
-  INVALID_LVALUE: "K004-2",
-  EXPECTED_EXPRESSION: "K004-3",
-  INVALID_DICTIONARY_KEY: "K004-4",
-
-  // Interpreter
-  INVALID_POSTFIX_LVALUE: "K005-1",
-  UNKNOWN_BINARY_OPERATOR: "K005-2",
-  INVALID_PREFIX_RVALUE: "K005-3",
-  UNKNOWN_UNARY_OPERATOR: "K005-4",
-  NOT_A_FUNCTION: "K005-5",
-  NOT_A_CLASS: "K005-6",
-
-  // Signals
-  CIRCULAR_COMPUTED: "K006-1",
-
-  // Transpiler
-  RUNTIME_ERROR: "K007-1",
-  MISSING_REQUIRED_ATTR: "K007-2",
-} as const;
+  ROOT_ELEMENT_NOT_FOUND: codes.ROOT_ELEMENT_NOT_FOUND,
+  ENTRY_COMPONENT_NOT_FOUND: codes.ENTRY_COMPONENT_NOT_FOUND,
+  UNTERMINATED_COMMENT: codes.UNTERMINATED_COMMENT,
+  UNTERMINATED_STRING: codes.UNTERMINATED_STRING,
+  UNEXPECTED_CHARACTER: codes.UNEXPECTED_CHARACTER,
+  UNEXPECTED_EOF: codes.UNEXPECTED_EOF,
+  UNEXPECTED_CLOSING_TAG: codes.UNEXPECTED_CLOSING_TAG,
+  EXPECTED_TAG_NAME: codes.EXPECTED_TAG_NAME,
+  EXPECTED_CLOSING_BRACKET: codes.EXPECTED_CLOSING_BRACKET,
+  EXPECTED_CLOSING_TAG: codes.EXPECTED_CLOSING_TAG,
+  BLANK_ATTRIBUTE_NAME: codes.BLANK_ATTRIBUTE_NAME,
+  MISPLACED_CONDITIONAL: codes.MISPLACED_CONDITIONAL,
+  DUPLICATE_IF: codes.DUPLICATE_IF,
+  MULTIPLE_STRUCTURAL_DIRECTIVES: codes.MULTIPLE_STRUCTURAL_DIRECTIVES,
+  UNEXPECTED_TOKEN: codes.UNEXPECTED_TOKEN,
+  INVALID_LVALUE: codes.INVALID_LVALUE,
+  EXPECTED_EXPRESSION: codes.EXPECTED_EXPRESSION,
+  INVALID_DICTIONARY_KEY: codes.INVALID_DICTIONARY_KEY,
+  INVALID_POSTFIX_LVALUE: codes.INVALID_POSTFIX_LVALUE,
+  UNKNOWN_BINARY_OPERATOR: codes.UNKNOWN_BINARY_OPERATOR,
+  INVALID_PREFIX_RVALUE: codes.INVALID_PREFIX_RVALUE,
+  UNKNOWN_UNARY_OPERATOR: codes.UNKNOWN_UNARY_OPERATOR,
+  NOT_A_FUNCTION: codes.NOT_A_FUNCTION,
+  NOT_A_CLASS: codes.NOT_A_CLASS,
+  CIRCULAR_COMPUTED: codes.CIRCULAR_COMPUTED,
+  RUNTIME_ERROR: codes.RUNTIME_ERROR,
+  MISSING_REQUIRED_ATTR: codes.MISSING_REQUIRED_ATTR,
+} as const satisfies typeof codes;
 
 export type KErrorCodeType = (typeof KErrorCode)[keyof typeof KErrorCode];
 
-export const ErrorTemplates: Record<string, (args: any) => string> = {
+export const ErrorTemplates: Record<KErrorCodeType, (args: any) => string> = {
   "K001-1": (a) => `Root element not found: ${a.root}`,
   "K001-2": (a) => `Entry component <${a.tag}> not found in registry.`,
   
@@ -85,16 +76,12 @@ function codeSnippet(source: string, line: number, col: number, context = 2): st
   const start = Math.max(0, errorLine - context);
   const end = Math.min(lines.length - 1, errorLine + context);
 
-  const result: string[] = [""];
+  let result = "";
   for (let i = start; i <= end; i++) {
-    const indicator = i === errorLine ? ">" : " ";
-    result.push(`  ${indicator} | ${lines[i]}`);
-    if (i === errorLine && col > 0) {
-      const pointer = " ".repeat(6 + col - 1) + "^";
-      result.push(pointer);
-    }
+    result += `\n  ${i === errorLine ? ">" : " "} | ${lines[i]}`;
+    if (i === errorLine && col > 0) result += "\n" + " ".repeat(5 + col) + "^";
   }
-  return result.join("\n");
+  return result;
 }
 
 export interface KasperErrorOptions {

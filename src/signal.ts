@@ -1,4 +1,5 @@
-import { KasperError, KErrorCode } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError } from "./types/error";
 import { observeResult, handleError } from "./error-handler";
 
 type Listener = () => void;

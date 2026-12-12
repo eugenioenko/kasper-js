@@ -14,7 +14,8 @@ import { Boundary } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, flushSync, isBatching, isUpdating } from "./scheduler";
-import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError, KErrorCodeType } from "./types/error";
 import { observeResult, handleError, type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
 
