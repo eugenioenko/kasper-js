@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import ts from "typescript";
+import { blocks } from "../vite-plugin-kasper/dist/blocks.js";
 import { inspect } from "../vite-plugin-kasper/dist/inspect.js";
 
 const directives = [
@@ -26,9 +27,7 @@ const directives = [
   "on:submit.prevent",
 ];
 function model(document) {
-  const text = document.getText();
-  const start = text.indexOf("<script>") + 8;
-  const script = text.slice(start, text.indexOf("</script>", start));
+  const { text: script, offset: start } = blocks(document.getText()).script;
   const ast = ts.createSourceFile(
     "script.ts",
     script,

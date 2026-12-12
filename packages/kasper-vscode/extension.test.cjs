@@ -63,7 +63,7 @@ test("bundled extension validates unsaved documents without loading the workspac
   );
   plugin.exports.activate({ subscriptions: [] });
   const text =
-    '<template><input @bind="name.value" /></template>\n<script>export class Form { name = 1; }</script>';
+    '<!-- <script>example</script> --><template><input @bind="name.value" /></template>\n<script>export class Form { name = 1; }</script>';
   const document = {
     languageId: "kasper",
     fileName: "Form.kasper",

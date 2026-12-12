@@ -974,3 +974,17 @@ Only the intended empty-comment cases changed. No new default tests.
   an older owner has cleared its own marker. Tested queued writes and
   replacement from a constructor before mount. Combined the two scope
   capture paths in the renderer. Gzip 19,453 bytes.
+
+### Single-file component boundaries
+
+- The plugin, type overlays and editor used separate substring searches.
+  Comments and tag-shaped text could select a different script or style,
+  or truncate a quoted interpolation. Share one section reader and consult
+  the runtime parser for ambiguous template endings. Script and style
+  retain HTML raw-text closing rules.
+- Verified nesting, comments, source offsets and navigation in existing
+  plugin and editor suites. Starter and demo checks and HMR passed.
+- Review against the published 0.3.25 peer found an older EOF loop.
+  Keep first-close extraction for peers without nested interpolation,
+  avoiding any new template parsing in their type generator. Their
+  existing runtime parser limitations still apply to inspection.
