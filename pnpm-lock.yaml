@@ -81,6 +81,9 @@ importers:
 
   packages/vite-plugin-kasper:
     devDependencies:
+      kasper-js:
+        specifier: workspace:*
+        version: link:../..
       typescript:
         specifier: ^5.4.5
         version: 5.9.3

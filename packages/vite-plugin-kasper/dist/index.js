@@ -1,50 +1,8 @@
 import { transformWithEsbuild } from "vite";
-function parseBlocks(source) {
-    const templateMatch = source.match(/<template>([\s\S]*?)<\/template>/);
-    const scriptMatch = source.match(/<script>([\s\S]*?)<\/script>/);
-    const styleMatch = source.match(/<style>([\s\S]*?)<\/style>/);
-    return {
-        template: templateMatch ? templateMatch[1].trim() : "",
-        script: scriptMatch ? scriptMatch[1].trim() : "",
-        style: styleMatch ? styleMatch[1].trim() : "",
-    };
-}
-function extractClassName(script) {
-    const match = script.match(/export\s+class\s+(\w+)/);
-    return match ? match[1] : null;
-}
-function extractImports(script) {
-    const names = [];
-    // named: import { X, Y as Z } from '...'
-    const namedRe = /import\s*\{([^}]+)\}\s*from/g;
-    let match;
-    while ((match = namedRe.exec(script)) !== null) {
-        for (const item of match[1].split(",")) {
-            const parts = item.trim().split(/\s+as\s+/);
-            const name = parts[parts.length - 1].trim();
-            if (name)
-                names.push(name);
-        }
-    }
-    // default: import X from '...'
-    const defaultRe = /import\s+(\w+)\s+from/g;
-    while ((match = defaultRe.exec(script)) !== null) {
-        names.push(match[1]);
-    }
-    // namespace: import * as X from '...'
-    const namespaceRe = /import\s*\*\s*as\s+(\w+)\s+from/g;
-    while ((match = namespaceRe.exec(script)) !== null) {
-        names.push(match[1]);
-    }
-    return [...new Set(names)];
-}
-function transformKasper(source, id) {
-    const { template, script, style } = parseBlocks(source);
-    const className = extractClassName(script);
-    if (!className) {
-        throw new Error(`[vite-plugin-kasper] No exported class found in ${id}`);
-    }
-    const parts = [];
+import { inspect, formatDiagnostic } from "./inspect.js";
+function transformKasper(result) {
+    const { template, script, style, imports, className } = result;
+    const parts = [script];
     if (style) {
         parts.push(`
 (function() {
@@ -53,11 +11,10 @@ function transformKasper(source, id) {
   style.setAttribute('data-kasper', '${className}');
   style.textContent = ${JSON.stringify(style)};
   document.head.appendChild(style);
+  if (import.meta.hot) import.meta.hot.dispose(() => style.remove());
 })();`);
     }
-    parts.push(script);
     parts.push(`${className}.template = ${JSON.stringify(template)};`);
-    const imports = extractImports(script);
     if (imports.length > 0) {
         parts.push(`${className}.$imports = { ${imports.join(", ")} };`);
     }
@@ -69,7 +26,11 @@ export default function kasper() {
         async transform(source, id) {
             if (!id.endsWith(".kasper"))
                 return;
-            const code = transformKasper(source, id);
+            const result = inspect(source, id);
+            const issue = result.diagnostics[0];
+            if (issue)
+                this.error(formatDiagnostic(issue), { line: issue.line, column: issue.column - 1 });
+            const code = transformKasper(result);
             return transformWithEsbuild(code, id.replace(".kasper", ".ts"), {
                 loader: "ts",
             });

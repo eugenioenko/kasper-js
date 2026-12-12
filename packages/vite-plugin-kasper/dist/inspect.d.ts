@@ -1,0 +1,18 @@
+export interface Diagnostic {
+    file: string;
+    line: number;
+    column: number;
+    code: string;
+    message: string;
+    hint: string;
+    excerpt: string;
+}
+export declare function inspect(source: string, file: string, checkScript?: boolean): {
+    className: string;
+    imports: string[];
+    diagnostics: Diagnostic[];
+    template: string;
+    style: string;
+    script: string;
+};
+export declare function formatDiagnostic(d: Diagnostic): string;

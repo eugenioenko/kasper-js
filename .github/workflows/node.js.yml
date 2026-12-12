@@ -35,6 +35,11 @@ jobs:
       - name: Build vite-plugin-kasper
         run: pnpm --filter vite-plugin-kasper build
 
+      - name: Validate tooling and example components
+        run: |
+          node --test packages/vite-plugin-kasper/check.test.js
+          node packages/vite-plugin-kasper/check.js packages/create-kasper-app/template/src packages/project-sandbox/src demos/src
+
       - name: Check core and consumer types
         run: |
           pnpm type-check
