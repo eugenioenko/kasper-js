@@ -32,12 +32,12 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     visitAttributeKNode(node: KNode.Attribute, parent?: Node): void;
     visitCommentKNode(_node: KNode.Comment, _parent?: Node): void;
     private findAttr;
+    private queueStructure;
     private doIf;
     private doEach;
     private createSiblings;
     private createInstance;
     private createElement;
-    private bindControl;
     private createComponentArgs;
     private createEventListener;
     private evaluateTemplateString;

@@ -148,3 +148,16 @@ full and filtered installs. Verify the committed production module against
 a fresh build so the browser job can run the same bytes without rebuilding.
 Move lint and the benchmark smoke check there. Four non-DOM suites now use
 Node directly. Local suite duration was 1.44 s with isolation preserved.
+
+### Form binding ownership
+
+- #91 passed in 84 s from workflow start, including a cold cache.
+- Move control synchronization into `src/controls.ts`. Clear invalid write
+  targets and discard unfinished input when the target changes during IME
+  composition. Apply selections after option updates and before render hooks.
+  Existing tests now combine dynamic controls and replacement scenarios.
+- Chromium and Firefox probes verified keyed, unkeyed, grouped and multiple
+  selections. One hundred writes in a tick now perform one mutation per
+  shorthand attribute. The suite took 1.42 s for 731 tests. At 18.1 KiB
+  gzipped the runtime remains below the 19 KiB gate but exceeds the 17 KiB
+  aim. Profile duplication before taking further size tradeoffs.

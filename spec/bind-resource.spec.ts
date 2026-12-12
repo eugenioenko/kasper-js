@@ -23,16 +23,33 @@ it("binds a text control in both directions and waits for composition", async ()
   expect(text.value).toBe("after");
 });
 
-it("binds boolean, radio, numeric and select controls", () => {
+it("binds boolean, radio, numeric and dynamic select controls", async () => {
   const root = document.createElement("div");
   const flags = signal(["a"]);
+  const options = signal<string[]>([]), first = signal("initial");
+  const renders: string[] = [];
+  const onRender = () => renders.push(root.querySelector("select")!.value);
   const choice = signal("b");
   const amount = signal(3);
   const checked = signal(false);
-  transpile('<input type="checkbox" @bind="checked" /><input type="radio" value="a" @bind="choice" /><input type="number" @bind="amount" /><select @bind="choice"><option>a</option><option>b</option></select><select multiple @bind="flags"><option>a</option><option>b</option></select>', { flags, choice, amount, checked }, root);
+  transpile(`
+    <input type="checkbox" @bind="checked"/>
+    <input type="radio" value="a" @bind="choice"/>
+    <input type="number" @bind="amount"/>
+    <select @bind="choice">
+      <option value="{{first.value}}">first</option>
+      <option @each="o of options.value">{{o}}</option>
+    </select>
+    <select multiple @bind="flags">
+      <option @each="o of options.value" @key="o" @value="o"/>
+    </select>
+  `, { flags, choice, amount, checked, options, first, onRender }, root);
+  first.value = "changed";
+  options.value = ["a", "b"];
+  await nextTick();
   const [box, radio, number] = root.querySelectorAll("input");
   const [single, multi] = root.querySelectorAll("select");
-  expect(single.value).toBe("b");
+  expect(renders).toEqual(["b"]);
   box.checked = true;
   box.dispatchEvent(new Event("change"));
   expect(checked.value).toBe(true);
@@ -50,7 +67,25 @@ it("binds boolean, radio, numeric and select controls", () => {
   expect(amount.value).toBeNull();
 });
 
-it("rejects binding read-only values", () => {
+it("rejects read-only targets and stops writes until a binding is valid again", () => {
+  const root = document.createElement("div"), onError = vi.fn();
+  const outside = { value: "unchanged" }, name = signal("first");
+  const model = signal<typeof outside>(name);
+  transpile('<input @bind="model.value"/>', { model, onError }, root);
+  const input = root.querySelector("input")!;
+  model.value = outside;
+  input.value = "edit";
+  input.dispatchEvent(new Event("input"));
+  expect([name.value, outside.value]).toEqual(["first", "unchanged"]);
+  expect(onError).toHaveBeenCalledOnce();
+  model.value = name;
+  expect(input.value).toBe("first");
+  input.dispatchEvent(new Event("compositionstart"));
+  input.value = "pending";
+  const other = signal("second");
+  model.value = other;
+  input.dispatchEvent(new Event("compositionend"));
+  expect([input.value, other.value]).toEqual(["second", "second"]);
   expect(() => transpile('<input @bind="name" />', { name: computed(() => "test") }, document.createElement("div"))).toThrow(/writable signal/);
 });
 
