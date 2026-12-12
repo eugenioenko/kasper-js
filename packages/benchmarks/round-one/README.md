@@ -1,6 +1,6 @@
 # Rendering pass 1
 
-Kasper old is the [original build](./before.json) from `4f016ba`. Kasper new is the build from `e575f66`. The baseline ran separately on the same machine with the same fixture. The [five-framework run](../results.json) rotated framework order. Both runs discarded a warm-up round. See the [benchmark method](../README.md#method) for the workload and validation.
+Kasper old is the [original build](./before.json) from `4f016ba`. Kasper new is the build from `e575f66`. The baseline ran separately on the same machine with the same fixture. The [five-framework run](https://github.com/eugenioenko/kasper-js/blob/63f45ebc4fb47029ae1241d0b869d1fdf6ed34b6/packages/benchmarks/results.json) rotated framework order. Both runs discarded a warm-up round. See the [benchmark method](../README.md#method) for the workload and validation.
 
 Kasper now reuses parsed expressions and defers storage for signal dependencies. Simple keyed rows refresh their bindings in order without scanning descendants. Nested structures and components still use the live DOM. A two-row swap moves only the displaced rows. Teardown snapshots children without allocating a live node list for each parent.
 
