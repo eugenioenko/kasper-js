@@ -105,6 +105,21 @@ it("keeps failed keyed declarations from redirecting input to a parent", async (
   expect(input.value).toBe("next");
 });
 
+it("resolves alternate branch declarations before binding a reused control", async () => {
+  const root = document.createElement("div"), name = signal("outer"), first = signal("A"), next = signal("B");
+  const rows = signal([first]);
+  transpile('<void @each="r of rows.value" @key="1"><i @if="false"/>' +
+    '<input @elseif="name.value" @let="name = r" @bind="name"/><b @else @let="name = 0">{{name}}</b></void>',
+    { rows, name }, root);
+  const input = root.querySelector("input")!;
+  rows.value = [next];
+  await nextTick();
+  input.value = "";
+  input.dispatchEvent(new Event("input"));
+  await nextTick();
+  expect([name.value, first.value, next.value, root.textContent]).toEqual(["outer", "A", "", "0"]);
+});
+
 it("aborts stale requests and ignores late completion after teardown", async () => {
   const id = signal(1);
   const jobs: { abort: AbortSignal; resolve: (n: number) => void }[] = [];

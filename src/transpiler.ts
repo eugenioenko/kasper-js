@@ -44,7 +44,7 @@ function insert(parent: Node | Boundary, child: BoundNode, token?: object) {
   return child.$kasperEffects !== null;
 }
 
-type IfElseNode = [KNode.Element, KNode.Attribute];
+type IfElseNode = [KNode.Element, KNode.Attribute, KNode.Attribute?];
 type Branch = { match: IfElseNode; scope: Scope; failed?: boolean };
 
 export class Transpiler implements KNode.KNodeVisitor<void> {
@@ -323,15 +323,37 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
     trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], () => {
       const instance = this.interpreter.scope.get("$instance");
-      const scope = new Scope(this.interpreter.scope);
-      // Read through the first matching branch while tracking dependencies.
-      const match = expressions.find(([, attr]) => attr.name === "@else" || this.interpreter.execute(attr.value, scope));
+      const parent = new Scope(this.interpreter.scope);
+      let scope = parent;
+      let match: IfElseNode | undefined;
+      let source: KNode.Attribute;
+      try {
+        // Alternate declarations are local to their own condition and body.
+        match = expressions.find(([, attr, local]) => {
+          scope = local ? new LocalScope(parent) : parent;
+          if (local) {
+            source = local;
+            this.interpreter.execute(local.value, scope);
+          }
+          source = attr;
+          return attr.name === "@else" || this.interpreter.execute(attr.value, scope);
+        });
+      } catch (error) {
+        // A failed branch must not leave controls bound to a previous item.
+        this.queueStructure(instance, boundary, () => {
+          active = undefined;
+          if (!boundary.disposed) clearBoundary(boundary);
+        });
+        bindingFailed(error);
+        throw this.bindingError(error, instance, source);
+      }
       this.queueStructure(instance, boundary, () => {
         if (boundary.disposed) return;
         const first = boundary.start.nextSibling;
         if (active && active.match === match && !active.failed) {
           // Refresh condition assignments without losing the mounted reference.
           scope.set("$ref", active.scope.values.$ref);
+          active.scope.parent = scope.parent;
           active.scope.init(scope.values);
           refreshChildren(first, boundary.end);
           return;
@@ -464,7 +486,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
             const attrs = bindings(next as KNode.Element).directives;
             const attr = attrs["@elseif"] ?? attrs["@else"];
             if (attr) {
-              expressions.push([next as KNode.Element, attr]);
+              expressions.push([next as KNode.Element, attr, attrs["@let"]]);
               current += 1;
             } else {
               break;
