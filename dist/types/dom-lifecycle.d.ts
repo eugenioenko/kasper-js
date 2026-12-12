@@ -1,4 +1,6 @@
+import type { RenderParent } from "./boundary";
 import type { Component } from "./component";
+export declare const mounts: WeakMap<RenderParent, object>;
 export type Binding = (() => void) & {
     run?: () => void;
 };

@@ -468,6 +468,25 @@ describe("Transpiler", () => {
   });
 
   describe("@key keyed reconciliation", () => {
+    it("keeps a routed draft and concurrent page updates on row refresh", async () => {
+      const rows = signal(["first"]), label = signal("before");
+      class Page extends Component {
+        static template = '<input @if="true"/>{{label.value}}';
+        label = label;
+      }
+      const root = transpile('<div @each="name of rows.value" @key="1" @title="name">' +
+        '<router><route @path="*" @component="Page"/></router></div>', { rows, Page });
+      const input = root.querySelector("input")!;
+      input.value = "draft";
+      rows.value = ["second"];
+      label.value = "after";
+      await nextTick();
+      expect(root.querySelector("div")!.title).toBe("second");
+      expect(root.querySelector("input")!.value).toBe("draft");
+      expect(root.textContent).toBe("after");
+      new Transpiler().destroy(root);
+    });
+
     it("renders the same as unkeyed initially", () => {
       const list = signal([{ id: 1, name: "a" }, { id: 2, name: "b" }]);
       const container = transpile('<li @each="item of list.value" @key="item.id">{{item.name}}</li>', { list });

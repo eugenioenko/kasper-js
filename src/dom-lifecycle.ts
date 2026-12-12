@@ -1,8 +1,13 @@
+import type { RenderParent } from "./boundary";
 import { descriptor } from "./utils";
 import { abortOwner } from "./abort";
 import { publish } from "./owned-updates";
 import type { Component } from "./component";
 import { runTask } from "./error-handler";
+
+// An independently mounted app owns its children. The enclosing keyed row
+// still owns any bindings it installed on the host itself.
+export const mounts = new WeakMap<RenderParent, object>();
 
 export type Binding = (() => void) & { run?: () => void };
 interface Bindings {
@@ -61,7 +66,7 @@ export function refreshNode(node: BoundNode, bindings = bindingsFor(node)) {
 function refreshBindings(node: BoundNode, bindings: Bindings) {
   bindings.$kasperRefresh?.();
   bindings.$kasperEffects?.forEach(stop => stop.run?.());
-  refreshChildren(firstChild(node));
+  if (!mounts.has(node)) refreshChildren(firstChild(node));
 }
 
 export function refreshChildren(child: BoundNode | null, end?: Node) {

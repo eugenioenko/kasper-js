@@ -1268,3 +1268,20 @@ Only the intended empty-comment cases changed. No new default tests.
   No retained owners. Timings varied across two runs under concurrent
   browser load (batch ~21–26 ms, previous ~21–25). No speed claim.
   756 tests in 1.84 s. Gzip 19,452 bytes.
+
+### Nested mounts in a keyed row
+
+- #163 passed in 72 s. Independent review found an unchanged keyed
+  list could remount a conditional input inside an independently mounted
+  app and drop its draft. Refresh the outer attributes and handlers on
+  the host, leaving its independently claimed children to their renderer.
+  Teardown still walks the full subtree.
+- An initial route can mount during the row's synchronous render. The
+  page has no lexical parent. It must not inherit a row blocker or its
+  own queued updates can be dropped. One routed regression covers both
+  the draft and the concurrent signal update. Verified 50 ownership
+  scenarios per engine in Chromium and Firefox, including native widgets,
+  nested apps, direct mounts, routes, ordinary components and teardown.
+- 757 tests in 1.75 s. Chromium 1,000-row mount 21.1 ms both builds,
+  update 3.31 → 3.36 ms, reverse 3.49 → 3.68 ms. The extra mount lookup
+  is on the refresh path. Gzip 19,453 bytes.

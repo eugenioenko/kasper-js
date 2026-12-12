@@ -1,11 +1,8 @@
 import type { Transpiler } from "./transpiler";
-import type { RenderParent } from "./boundary";
-import { type BoundNode, retiring, destroyChildren, bindingsFor, replaceChildren, destroyInstance } from "./dom-lifecycle";
+import { type BoundNode, mounts, retiring, destroyChildren, bindingsFor, replaceChildren, destroyInstance } from "./dom-lifecycle";
 
 // Different apps can synchronously claim the same root during construction
 // or teardown. Only the latest mount may replace its children.
-export const mounts = new WeakMap<RenderParent, object>();
-
 export function claim(container: BoundNode) {
   if (retiring.includes(container)) return;
   if (container.$kasperEffects === null) delete container.$kasperEffects;
