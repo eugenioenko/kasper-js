@@ -66,5 +66,8 @@ export declare class TemplateInterpreter extends Interpreter {
     };
     protected templateParse(source: string, each?: boolean): Expr.Expr[];
     execute(source: string, scope?: Scope, mode?: "each" | "reference", observe?: (value: unknown) => void): any;
-    render(text: string): string;
+    private placeholders;
+    render(node: {
+        value: string;
+    }): string;
 }

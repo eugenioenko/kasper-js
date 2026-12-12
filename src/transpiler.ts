@@ -198,7 +198,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     if (!insert(parent, text) || !dynamic) return;
     const boundary = this.branch?.boundary;
     const stop = this.binding(node, () => {
-      const newValue = this.interpreter.render(node.value);
+      const newValue = this.interpreter.render(node);
       const instance = this.interpreter.scope.get("$instance");
       queueUpdate(instance, () => {
         if (!disposed(text) && !boundary?.blocker && text.data !== newValue) {
@@ -219,7 +219,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     }
     // Attributes can be replaced independently of their element.
     trackEffect(element, this.binding(node, () => {
-      Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node.value));
+      Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node));
       if (node.name === "value") valueChanged(element, this.interpreter.scope.get("$instance"));
     }));
   }

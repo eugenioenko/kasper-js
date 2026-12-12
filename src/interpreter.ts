@@ -436,7 +436,21 @@ export class TemplateInterpreter extends Interpreter {
     }
   }
 
-  public render(text: string) {
+  // Rows share syntax, never values. A single interpolation needs neither
+  // a new delimiter scan nor an intermediate string on subsequent reads.
+  private placeholders = new WeakMap<object, { text: string; expression: Expr.Expr }>();
+
+  public render(node: { value: string }) {
+    const text = node.value;
+    const cached = this.placeholders.get(node);
+    if (cached?.text === text) return String(this.evaluate(cached.expression));
+    if (text.length > 4 && text.startsWith("{{") && interpolationEnd(text, 2) === text.length - 2) {
+      const expressions = this.templateParse(text.slice(2, -2));
+      if (expressions.length === 1) {
+        this.placeholders.set(node, { text, expression: expressions[0] });
+        return String(this.evaluate(expressions[0]));
+      }
+    }
     return this.interpolateTemplate(text);
   }
 }
