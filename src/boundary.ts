@@ -1,9 +1,13 @@
+// Structural directives render into a range between comments, while
+// ordinary children render into a DOM node.
+export type RenderParent = Node | Boundary;
+
 export class Boundary {
   readonly start: Comment;
   disposed = false;
   readonly end: Comment;
 
-  constructor(parent: Node | Boundary, label: string = "boundary") {
+  constructor(parent: RenderParent, label: string = "boundary") {
     this.start = document.createComment(`${label}-start`);
     this.end = document.createComment(`${label}-end`);
     if (parent instanceof Boundary) {

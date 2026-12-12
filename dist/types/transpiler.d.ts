@@ -1,10 +1,11 @@
 import { type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { RouteConfig } from "./router";
 import { Scope } from "./scope";
+import { type RenderParent } from "./boundary";
 import { KErrorCodeType } from "./types/error";
 import { type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
-export declare class Transpiler implements KNode.KNodeVisitor<void> {
+export declare class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     private branch?;
     private templateParser;
     private interpreter;
