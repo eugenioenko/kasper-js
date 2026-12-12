@@ -659,15 +659,26 @@ At runtime, the scope resolver checks `$imports` as a fallback when a name is no
 
 ### TypeScript declarations
 
-```ts
-// src/kasper.d.ts
-declare module '*.kasper' {
-  import type { Component } from 'kasper-js';
-  type AnyComponent = new (...args: any[]) => Component;
-  const exports: Record<string, AnyComponent>;
-  export = exports;
+Run `npm run type-check` in the starter. For a manual setup with a version of
+`vite-plugin-kasper` that includes `kasper-types`, add these settings to
+`tsconfig.json` and run `npx kasper-types && npx tsc --noEmit` after edits.
+
+```json
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client"],
+    "rootDirs": ["src", "node_modules/.kasper"]
+  },
+  "include": ["src", "node_modules/.kasper/**/*.ts"]
 }
 ```
+
+The command mirrors the script blocks under `src` into an editor cache.
+TypeScript checks named imports, fields and methods at their original line
+numbers. Template expressions are outside this check. Remove any old
+`declare module '*.kasper'` shim so misspelled imports produce errors.
 
 ### Imports in templates
 

@@ -3,9 +3,11 @@
     "target": "ES2020",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "types": ["vite/client"],
+    "rootDirs": ["src", "node_modules/.kasper"],
     "strict": true,
     "esModuleInterop": true,
     "lib": ["ES2020", "DOM"]
   },
-  "include": ["src"]
+  "include": ["src", "node_modules/.kasper/**/*.ts"]
 }

@@ -35,6 +35,11 @@ jobs:
       - name: Build vite-plugin-kasper
         run: pnpm --filter vite-plugin-kasper build
 
+      - name: Check core and consumer types
+        run: |
+          pnpm type-check
+          pnpm --filter kasper-template --filter project-sandbox type-check
+
       - name: Build docs-web
         run: pnpm --filter docs-web build
 

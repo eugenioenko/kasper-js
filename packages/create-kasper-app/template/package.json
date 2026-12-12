@@ -3,7 +3,8 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "kasper-types && vite",
+    "type-check": "kasper-types && tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview"
   },

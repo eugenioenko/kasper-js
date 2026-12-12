@@ -29,7 +29,6 @@ my-project/
   vite.config.ts
   src/
     main.ts
-    kasper.d.ts
     components/
       App.kasper
       Counter.kasper
@@ -68,15 +67,26 @@ export default defineConfig({
 });
 ```
 
-**`src/kasper.d.ts`** — required for TypeScript to recognise `.kasper` imports:
-```ts
-declare module '*.kasper' {
-  import type { Component } from 'kasper-js';
-  type AnyComponent = new (...args: any[]) => Component;
-  const exports: Record<string, AnyComponent>;
-  export = exports;
+Run `npm run type-check` in the starter. For a manual setup with a version of
+`vite-plugin-kasper` that includes `kasper-types`, add these settings to
+`tsconfig.json` and run `npx kasper-types && npx tsc --noEmit` after edits.
+
+```json
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client"],
+    "rootDirs": ["src", "node_modules/.kasper"]
+  },
+  "include": ["src", "node_modules/.kasper/**/*.ts"]
 }
 ```
+
+The command mirrors the script blocks under `src` into an editor cache.
+TypeScript checks named imports, fields and methods at their original line
+numbers. Template expressions are outside this check. Remove any old
+`declare module '*.kasper'` shim so misspelled imports produce errors.
 
 **`src/main.ts`**
 ```ts
@@ -502,15 +512,26 @@ export default defineConfig({
 });
 ```
 
-```ts
-// src/kasper.d.ts — TypeScript declaration for .kasper imports
-declare module '*.kasper' {
-  import type { Component } from 'kasper-js';
-  type AnyComponent = new (...args: any[]) => Component;
-  const exports: Record<string, AnyComponent>;
-  export = exports;
+Run `npm run type-check` in the starter. For a manual setup with a version of
+`vite-plugin-kasper` that includes `kasper-types`, add these settings to
+`tsconfig.json` and run `npx kasper-types && npx tsc --noEmit` after edits.
+
+```json
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client"],
+    "rootDirs": ["src", "node_modules/.kasper"]
+  },
+  "include": ["src", "node_modules/.kasper/**/*.ts"]
 }
 ```
+
+The command mirrors the script blocks under `src` into an editor cache.
+TypeScript checks named imports, fields and methods at their original line
+numbers. Template expressions are outside this check. Remove any old
+`declare module '*.kasper'` shim so misspelled imports produce errors.
 
 ---
 

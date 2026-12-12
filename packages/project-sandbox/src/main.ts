@@ -12,5 +12,5 @@ App({
       component: () => import('./components/Lazy.kasper').then(m => m.Lazy), lazy: true
     },
   },
-  mode: import.meta.env.MODE as any,
+  mode: import.meta.env.PROD ? 'production' : 'development',
 });
