@@ -49,4 +49,4 @@ Each checked item has working code or content on the main branch and a correspon
 
 ## Workspace follow-up
 
-- [ ] Remove the obsolete shamefully-hoist setting and verify isolated installs
+- [x] Remove the obsolete shamefully-hoist setting and verify isolated installs
