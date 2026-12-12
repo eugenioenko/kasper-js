@@ -1237,3 +1237,18 @@ Only the intended empty-comment cases changed. No new default tests.
   deep tree 12 → 12.4 ms, 5k connected clicks 11.2 → 12.7 ms. These last
   two need further attention. Gzip grew from 16,684 B to 19,451 B across
   the correctness work, above the 17 KiB aspiration. Keep the 19 KiB gate.
+
+### Conditional grouping
+
+- #161 completed both required jobs in 77 s. The next review reproduced
+  silent conflicts on grouped alternates and unreachable siblings after
+  @else. Classify structural directives once with the binding plan. Check
+  conflicts for every sibling in development, including repeats of the
+  same directive. Stop grouping at @else. Reject a misplaced alternate
+  before its @let initializer can run. Malformed production templates with
+  several structural directives now use the first in source order.
+- Reused one error test for four cases. Independent Chromium and Firefox
+  probes checked mutable ASTs, 72 keyed variants, teardown and the simpler
+  render loop at the 100-pass boundary. Unit suite 756 tests in 1.81 s.
+  Chromium row medians against #161 were mixed (21.4 → 20.3 ms mount,
+  3.27 → 3.53 ms update, 3.77 → 3.63 ms reverse). Gzip 19,452 bytes.

@@ -1,9 +1,13 @@
+import type { Transpiler } from "./transpiler";
+import * as KErrorCode from "./types/codes";
 import { eventBinding } from "./events";
 import type { Attribute, Element, KNode } from "./types/nodes";
 
-const reserved = new Set(["@if", "@elseif", "@else", "@each", "@let", "@key", "@ref", "@bind", "@slot"]);
+const structural = ["@if", "@elseif", "@else", "@each"];
+const reserved = ["@let", "@key", "@ref", "@bind", "@slot"];
 
 class Bindings {
+  structures: Attribute[] = [];
   private source: Attribute[];
   private names: string[];
 
@@ -14,7 +18,8 @@ class Bindings {
       if (!name.startsWith("@")) this.plain.push(attr);
       else if (name.startsWith("@on:")) this.events.push(eventBinding(attr));
       else if (name.startsWith("@:")) this.args.push(attr);
-      else if (reserved.has(name) || (tag === "slot" && name === "@name")) {
+      else if (structural.includes(name)) this.structures.push(attr);
+      else if (reserved.includes(name) || (tag === "slot" && name === "@name")) {
         this.directives[name] ??= attr;
       } else this.shorthand.push(attr);
       return name;
@@ -43,12 +48,16 @@ const cache = new WeakMap<Element, Bindings>();
 
 // Template nodes are shared across rows and instances. Only classify syntax
 // here. Scopes, expression results and disposers belong to individual mounts.
-export function bindings(node: Element) {
+export function bindings(node: Element, renderer?: Transpiler) {
   if (!node.attributes.length) return empty;
   let result = cache.get(node);
-  if (result?.matches(node)) return result;
-  result = new Bindings(node.name, node.attributes as Attribute[]);
-  cache.set(node, result);
+  if (!result?.matches(node)) {
+    result = new Bindings(node.name, node.attributes as Attribute[]);
+    cache.set(node, result);
+  }
+  if (result.structures.length > 1 && renderer?.mode === "development") {
+    renderer.error(KErrorCode.MULTIPLE_STRUCTURAL_DIRECTIVES, {}, node.name);
+  }
   return result;
 }
 
