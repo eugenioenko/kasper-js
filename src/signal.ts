@@ -433,10 +433,11 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
     fn = undefined;
     trim(observer, 0);
     options?.signal?.removeEventListener("abort", stop);
+    options = undefined;
   };
   stop.run = observer.fn;
   if (observer.stopped) {
-    fn = undefined;
+    fn = options = undefined;
     return stop;
   }
   options?.signal?.addEventListener("abort", stop, { once: true });

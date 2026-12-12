@@ -208,7 +208,7 @@ describe("Error handling: reactive template errors", () => {
     const transpiler = makeTranspiler({ "broken-comp": { component: BrokenComp } });
     const container = document.createElement("div");
     transpiler.transpile(
-      (transpiler as any).templateParser.parse("<broken-comp></broken-comp>"),
+      new TemplateParser().parse("<broken-comp></broken-comp>"),
       {},
       container
     );
@@ -238,7 +238,7 @@ describe("Error handling: reactive template errors", () => {
     const transpiler = makeTranspiler({ "safe-comp": { component: SafeComp } });
     const container = document.createElement("div");
     transpiler.transpile(
-      (transpiler as any).templateParser.parse("<safe-comp></safe-comp>"),
+      new TemplateParser().parse("<safe-comp></safe-comp>"),
       {},
       container
     );

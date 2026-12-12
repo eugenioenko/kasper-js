@@ -71,7 +71,7 @@ interface ComponentArgs<TArgs extends Record<string, any> = Record<string, any>>
 
 export class Component<TArgs extends Record<string, any> = Record<string, any>> {
   static template?: string;
-  args: TArgs = {} as TArgs;
+  args: TArgs;
   ref?: Node;
   transpiler?: Transpiler;
   $abortController: AbortController;
@@ -79,19 +79,13 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
 
   constructor(props?: ComponentArgs<TArgs>) {
     this.$abortController = props?.$abortController ?? new AbortController();
-    if (!props) {
-      this.args = {} as TArgs;
-      return;
-    }
-    if (props.args) {
-      this.args = props.args;
-    }
-    if (props.ref) {
+    this.args = props?.args ?? {} as TArgs;
+    if (props?.ref) {
       this.ref = props.ref;
       const scope = (this.constructor as any).$scope;
       if (scope !== undefined && this.ref instanceof Element) this.ref.setAttribute("data-k-scope", scope);
     }
-    if (props.transpiler) {
+    if (props?.transpiler) {
       this.transpiler = props.transpiler;
     }
   }

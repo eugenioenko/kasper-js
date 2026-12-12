@@ -1,5 +1,4 @@
 import type { Attribute, Element, KNode } from "./types/nodes";
-import type { Scope } from "./scope";
 
 class Bindings {
   private source: Attribute[];
@@ -51,16 +50,13 @@ export function bindings(node: Element) {
   return result;
 }
 
-type Slot = KNode[] & { scope: Scope };
-
-export function captureSlots(children: KNode[], scope: Scope) {
-  const slots: Record<string, Slot> = Object.create(null);
-  const slot = () => Object.assign([] as KNode[], { scope: scope });
-  slots.default = slot();
+export function captureSlots(children: KNode[]) {
+  const slots: Record<string, KNode[]> = Object.create(null);
+  slots.default = [];
   for (const child of children) {
     const attr = child.type === "element" && bindings(child as Element).directives["@slot"];
     const name = attr ? attr.value : "default";
-    (slots[name] ??= slot()).push(child);
+    (slots[name] ??= []).push(child);
   }
   return slots;
 }

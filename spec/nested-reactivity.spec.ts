@@ -12,7 +12,7 @@ function makeTranspiler(registry: any) {
 function render(html: string, transpiler: Transpiler, entity: Record<string, any> = {}) {
   const container = document.createElement("div");
   transpiler.transpile(
-    (transpiler as any).templateParser.parse(html),
+    new TemplateParser().parse(html),
     entity,
     container
   );

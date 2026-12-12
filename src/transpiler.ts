@@ -1,5 +1,5 @@
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, trackEffect, trackBoundary, clearBoundary, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, abortOwner, trackEffect, trackBoundary, clearBoundary, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -8,11 +8,10 @@ import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl } from "./controls";
 import { effect, untracked } from "./signal";
-import { subscribe } from "./lazy";
+import { parseComponent, subscribe } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
 import { Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
-import { TemplateParser } from "./template-parser";
 import { queueUpdate, inMount, syncMount, isUpdating } from "./scheduler";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
@@ -22,6 +21,13 @@ import * as KNode from "./types/nodes";
 // Different apps can synchronously claim the same root during construction
 // or teardown. Only the latest mount may replace its children.
 const mounts = new WeakMap<RenderParent, object>();
+
+function instanceScope(entity: object, parent?: Scope) {
+  const scope = new Scope(parent, entity);
+  scope.caller = parent;
+  scope.set("$instance", entity);
+  return scope;
+}
 
 function claim(container: BoundNode) {
   if (container.$kasperEffects === null) delete container.$kasperEffects;
@@ -51,20 +57,15 @@ type Branch = ReuseOwner & { match: IfElseNode };
 
 export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private branch?: ReuseOwner;
-  private templateParser = new TemplateParser();
   private interpreter = new TemplateInterpreter();
-  public registry: ComponentRegistry = {};
+  public registry: ComponentRegistry;
   public mode: "development" | "production" = "development";
 
   readonly onError?: ErrorHandlerFn;
 
   constructor(options?: { registry: ComponentRegistry; onError?: ErrorHandlerFn }) {
     this.onError = options?.onError;
-    this.registry["router"] = { component: Router };
-    if (!options) return;
-    if (options.registry) {
-      this.registry = { ...this.registry, ...options.registry };
-    }
+    this.registry = { router: { component: Router }, ...options?.registry };
   }
 
   // All mount paths, including dev hot replacement, enter here. The lexical
@@ -102,8 +103,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           // Requests from onDestroy are satisfied by the render about to run.
           pending = false;
           if (slots) instance.$slots = slots;
-          const scope = this.interpreter.scope = new Scope(parent, instance);
-          scope.set("$instance", instance);
+          this.interpreter.scope = instanceScope(instance, parent);
           // A sibling can request render() during setup. Share its mount
           // only while that original render is still in progress.
           const mount = createdIn && createdIn === syncMount ? createdIn : undefined;
@@ -133,14 +133,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
   public resolveNodes(tag: string): KNode.KNode[] {
     const entry = this.registry[tag];
-    if (entry.nodes !== undefined) return entry.nodes;
-    const source = (entry.component as any).template;
-    if (!source) {
-      entry.nodes = [];
-      return entry.nodes;
-    }
-    entry.nodes = this.templateParser.parse(source);
-    return entry.nodes;
+    return entry.nodes ??= parseComponent(entry.component as ComponentClass);
   }
 
   private bindMethods(entity: any): void {
@@ -202,10 +195,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     if (mounts.get(container) !== mount) return container;
     container.replaceChildren();
     this.bindMethods(entity);
-    this.interpreter.scope = new Scope(null, entity);
-    this.interpreter.scope.set("$instance", entity);
+    const scope = instanceScope(entity);
     try {
-      inMount(() => this.createSiblings(nodes, container, mount), mount);
+      this.renderIn(scope, undefined, () => inMount(() => this.createSiblings(nodes, container, mount), mount));
       return container;
     } catch (error) {
       if (mounts.get(container) === mount) this.destroy(container);
@@ -489,7 +481,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       if ((host as BoundNode).$kasperEffects === null) destroyInstance(host);
       return instance;
     } catch (error) {
-      owner.abort();
+      abortOwner(owner);
       throw error;
     }
   }
@@ -506,7 +498,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         const name = attrs.directives["@name"]?.value ?? "default";
         const slot = restoreScope.get("$slots")?.[name];
         if (slot) {
-          if (slot.scope) this.interpreter.scope = slot.scope;
+          this.interpreter.scope = restoreScope.caller ?? restoreScope;
           this.createSiblings(slot, parent);
         }
         return undefined;
@@ -526,7 +518,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       if (this.registry[node.name]) {
         const argsAttr = attrs.args;
         const args = untracked(() => this.createComponentArgs(argsAttr));
-        const slots = captureSlots(node.children, restoreScope);
+        const slots = captureSlots(node.children);
 
         if (!insert(parent, element, mount)) return;
 
@@ -553,9 +545,8 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
             attached();
           };
           if (entry.fallback) {
-            const template = (entry.fallback as typeof Component).template;
             // A temporary fallback cannot invalidate the resolved row.
-            mount(entry.fallback, this.templateParser.parse(template ?? ""), {}, null);
+            mount(entry.fallback, parseComponent(entry.fallback), {}, null);
           }
 
           if (!disposed(element)) {
@@ -649,9 +640,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   }
 
   private createComponentArgs(args: KNode.Attribute[]): Record<string, any> {
-    if (!args.length) {
-      return {};
-    }
     const result: Record<string, any> = {};
     for (const arg of args) {
       const key = arg.name.split(":")[1];
@@ -703,8 +691,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   }
 
   public mountComponent(Class: ComponentClass, container: HTMLElement, params: Record<string, string> = {}, current?: () => boolean): void {
-    const template = (Class as typeof Component).template;
-    const nodes = this.templateParser.parse(template ?? "");
+    const nodes = parseComponent(Class);
     this.mountHost(container, "div", Class, { params: params }, nodes, current);
   }
 
