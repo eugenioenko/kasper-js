@@ -1,6 +1,6 @@
 import type { Component } from "./component";
 import { trackEffect } from "./dom-lifecycle";
-import { isBatching, queueCommit } from "./scheduler";
+import { syncMount, queueCommit } from "./scheduler";
 import { Signal } from "./signal";
 
 const updates = new WeakMap<Node, () => void>();
@@ -18,7 +18,7 @@ export function watchControl(element: Node, sync: () => void, fallback = false) 
 // Reapply the model once the option list, labels and values have settled.
 // Initial mounting already sets the value after rendering children.
 export function optionsChanged(parent: Node, instance: Component) {
-  if (!instance || !isBatching()) return;
+  if (!instance || syncMount) return;
   const select = parent instanceof HTMLSelectElement ? parent
     : parent instanceof HTMLOptGroupElement ? parent.parentElement : null;
   if (!(select instanceof HTMLSelectElement)) return;

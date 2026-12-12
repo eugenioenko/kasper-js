@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import { queueUpdate, nextTick, flushSync } from "../src/scheduler";
+import { queueUpdate, nextTick, inMount } from "../src/scheduler";
 import { Component } from "../src/component";
 
 describe("Scheduler", () => {
@@ -55,11 +55,11 @@ describe("Scheduler", () => {
     expect(cb).toHaveBeenCalled();
   });
 
-  it("flushSync runs tasks immediately", () => {
+  it("inMount runs tasks immediately", () => {
     const instance = new Component() as any;
     const task = vi.fn();
     
-    flushSync(() => {
+    inMount(() => {
       queueUpdate(instance, task);
       expect(task).toHaveBeenCalledTimes(1);
     });

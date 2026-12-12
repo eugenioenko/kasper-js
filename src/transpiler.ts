@@ -13,7 +13,7 @@ import { reconcile, type Row } from "./keyed";
 import { Boundary } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
 import { TemplateParser } from "./template-parser";
-import { queueUpdate, flushSync, isBatching, isUpdating } from "./scheduler";
+import { queueUpdate, inMount, syncMount, isUpdating } from "./scheduler";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 import { observeResult, handleError, type ErrorHandlerFn } from "./error-handler";
@@ -78,6 +78,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     branch = this.branch
   ): void {
     let rendering = false, pending = false;
+    const createdIn = parent && syncMount;
     const render = (initial: boolean) => untracked(() => {
       const signal = instance.$abortController?.signal;
       if (signal?.aborted) return;
@@ -103,7 +104,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           if (slots) instance.$slots = slots;
           const scope = this.interpreter.scope = new Scope(parent, instance);
           scope.set("$instance", instance);
-          flushSync(() => this.createSiblings(nodes, element));
+          // A sibling can request render() during setup. Share its mount
+          // only while that original render is still in progress.
+          const mount = createdIn && createdIn === syncMount ? createdIn : undefined;
+          inMount(() => this.createSiblings(nodes, element), mount);
           if (initial && !pass && !signal?.aborted) observeResult(instance.onMount?.(), instance);
           if (!pending && !signal?.aborted && !isUpdating(instance)) observeResult(instance.onRender?.(), instance);
           pass++;
@@ -166,7 +170,11 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   // A synchronous failure during effect setup must roll back the mount.
   private scopedRefresh(fn: () => void, node?: KNode.KNode): () => void {
     const scope = this.interpreter.scope;
-    return () => {
+    const mount = syncMount;
+    const refresh = (): void => {
+      // A hook in another mount may write one of our signals. Preserve
+      // this binding's queued update order and its own error handling.
+      if (syncMount && syncMount !== mount) return inMount(refresh, null);
       const previous = this.interpreter.scope;
       this.interpreter.scope = scope;
       try {
@@ -174,13 +182,14 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       } catch (cause) {
         const instance = scope.get("$instance");
         const error = node ? bindingError(cause, instance, node, this.mode) : cause;
-        if (node && !isBatching()) throw error;
+        if (node && syncMount) throw error;
         bindingFailed(cause);
         untracked(() => handleError(error, "render", instance));
       } finally {
         this.interpreter.scope = previous;
       }
     };
+    return refresh;
   }
 
   public transpile(
@@ -196,7 +205,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     this.interpreter.scope = new Scope(null, entity);
     this.interpreter.scope.set("$instance", entity);
     try {
-      flushSync(() => this.createSiblings(nodes, container, mount));
+      inMount(() => this.createSiblings(nodes, container, mount), mount);
       return container;
     } catch (error) {
       if (mounts.get(container) === mount) this.destroy(container);
@@ -489,16 +498,13 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     try {
       const attrs = bindings(node);
       if (node.name === "slot") {
-        const nameAttr = attrs.directives["@name"];
-        const name = nameAttr ? nameAttr.value : "default";
-        const slots = this.interpreter.scope.get("$slots");
-        if (slots && slots[name]) {
-          const prev = this.interpreter.scope;
-          // Restore the scope where the slot content was defined (Lexical Scoping).
-          // We store the scope reference directly on the Array instance to avoid changing signatures.
-          if (slots[name].scope) this.interpreter.scope = slots[name].scope;
-          this.createSiblings(slots[name], parent);
-          this.interpreter.scope = prev;
+        // Project in the caller's lexical scope. The same finally block
+        // restores our scope for slots, elements and components.
+        const name = attrs.directives["@name"]?.value ?? "default";
+        const slot = restoreScope.get("$slots")?.[name];
+        if (slot) {
+          if (slot.scope) this.interpreter.scope = slot.scope;
+          this.createSiblings(slot, parent);
         }
         return undefined;
       }

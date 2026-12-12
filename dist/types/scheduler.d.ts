@@ -1,10 +1,10 @@
-import { Component } from "./component";
+import type { Component } from "./component";
 type Task = () => void;
+export declare let syncMount: object | null;
 export declare function queueUpdate(instance: Component, task: Task, binding?: object): void;
 export declare function queueCommit(instance: Component, key: object, task: Task): void;
 export declare function isUpdating(instance: Component): boolean;
-export declare function isBatching(): boolean;
-export declare function flushSync(fn: () => void): void;
+export declare function inMount(fn: () => void, mount?: object | null): void;
 /**
  * Returns a promise that resolves after the next framework update cycle.
  */
