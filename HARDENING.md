@@ -261,3 +261,15 @@ Only the intended empty-comment cases changed. No new default tests.
   signal-only consumers. Marking the local table factory pure reduced
   the esbuild signal-only example from 3,592 to 3,522 bytes versus #97.
   The internal token type now describes the exact numeric ID union.
+
+### Feedback and long pipelines
+
+- #98 passed in 89 s including queue time. A valid 500-stage effect
+  pipeline failed at the old depth limit. Trace writes across queued
+  callbacks, following pure computed edges without adding new links.
+  Check repeated writes against the same chain, so independent callbacks
+  in a batch and long pipelines sharing a progress signal can finish.
+- Local probes covered 50,000 stages, 5,000 batched notifications,
+  alternating writes, 500 independent value corrections and a watcher
+  replacing itself. Two watchers feeding each other now stop with one
+  report per watcher. Keep the branching probe in the opt-in stress run.

@@ -1,5 +1,10 @@
 type Listener = () => void;
 export declare function untracked<T>(fn: () => T): T;
+type Write = {
+    target: Signal<any>;
+    parent: Write | null;
+    replays?: number;
+};
 type Watcher<T> = (newValue: T, oldValue: T) => void;
 export interface SignalOptions {
     signal?: AbortSignal;
@@ -11,7 +16,7 @@ export declare class Signal<T> {
     constructor(initialValue: T);
     protected track(): void;
     get value(): T;
-    protected notify(markOnly?: boolean): void;
+    protected notify(markOnly?: boolean, source?: Write): void;
     set value(newValue: T);
     onChange(fn: Watcher<T>, options?: SignalOptions): () => void;
     unsubscribe(fn: Listener): void;

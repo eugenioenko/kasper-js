@@ -360,6 +360,22 @@ it("bounds recursive writes but lets a single effect batch many writes", () => {
   n.value = 0;
 });
 
+it("propagates long acyclic chains of effects and watchers", () => {
+  const source = signal(0);
+  const progress = signal(0), seen = signal(0);
+  let tail = source;
+  progress.onChange(value => { seen.value = value; });
+  seen.onChange(() => {});
+  for (let i = 0; i < 250; i++) {
+    const from = tail, to = tail = signal(0);
+    const forward = (value: number) => { progress.value = to.value = value + 1; };
+    if (i % 2) from.onChange(forward);
+    else effect(() => forward(from.value));
+  }
+  source.value++;
+  expect([tail.value, seen.value]).toEqual([251, 251]);
+});
+
 it("bounds feedback through computed side effects", () => {
   const x = signal(0), y = signal(0);
   computed(() => { const n = x.value; if (n && n < 500) y.value = n + 1; });
