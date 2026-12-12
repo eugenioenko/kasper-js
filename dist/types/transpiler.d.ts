@@ -19,6 +19,7 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     resolveNodes(tag: string): KNode.KNode[];
     private evaluate;
     private bindMethods;
+    private bindingError;
     private scopedEffect;
     private scopedRefresh;
     private parseExpressions;

@@ -20,3 +20,5 @@ export type { RouteConfig } from "./router";
 export type { ErrorPhase } from "./error-handler";
 export { kasperElement } from "./elements";
 export type { ElementOptions } from "./elements";
+export { KasperError, KErrorCode } from "./types/error";
+export type { KErrorCodeType, KasperDiagnostic } from "./types/error";

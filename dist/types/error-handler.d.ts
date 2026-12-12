@@ -1,4 +1,4 @@
-export type ErrorPhase = 'render' | 'watcher';
+export type ErrorPhase = 'render' | 'watcher' | 'event';
 export type ErrorHandlerFn = (error: Error, context: {
     component?: any;
     phase: ErrorPhase;

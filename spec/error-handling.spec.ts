@@ -253,3 +253,65 @@ describe("Error message format", () => {
     expect(() => new Transpiler().transpile(nodes, {}, document.createElement("div"))).toThrow(/at <div>/);
   });
 });
+
+describe("Runtime binding diagnostics", () => {
+  it("suggests a method, reports the original SFC location and recovers", () => {
+    const handler = vi.fn();
+    const increment = vi.fn();
+    class Counter extends Component {
+      static $source = { file: "Counter.kasper", offset: 3 };
+      static template = '<div>\n<button @on:click="incremnt()">Bad</button>\n<button @on:click="increment()">Good</button></div>';
+      increment() { increment(); }
+    }
+    const root = document.createElement("div");
+    App({ root, registry: { "kasper-app": { component: Counter } }, onError: handler });
+    const [bad, good] = root.querySelectorAll("button");
+    bad.click();
+    good.click();
+    expect(increment).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
+    const [err, ctx] = handler.mock.calls[0];
+    expect(ctx.phase).toBe("event");
+    expect(JSON.parse(JSON.stringify(err))).toMatchObject({
+      code: "K005-5", component: "Counter", file: "Counter.kasper", line: 5,
+      directive: "@on:click", hint: 'Did you mean "increment"?'
+    });
+    expect(err.message).toContain("incremnt is not a function");
+  });
+
+  it("routes rejected event promises to the owning component with their cause", async () => {
+    const handler = vi.fn();
+    const failure = new Error("offline");
+    class Form extends Component {
+      static template = '<button @on:click="send()">Send</button>';
+      onError = handler;
+      async send() { throw failure; }
+    }
+    const root = document.createElement("div");
+    App({ root, registry: { "kasper-app": { component: Form } } });
+    root.querySelector("button")!.click();
+    await nextTick();
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({
+      code: "K007-1", cause: failure, directive: "@on:click"
+    }), "event");
+  });
+});
+
+it("excludes circular arguments and causes from JSON and omits production suggestions", () => {
+  const handler = vi.fn();
+  class Counter extends Component {
+    static template = '<button @on:click="incremnt()">Run</button>';
+    increment() {}
+  }
+  const root = document.createElement("div");
+  App({ root, registry: { "kasper-app": { component: Counter } }, mode: "production", onError: handler });
+  root.querySelector("button")!.click();
+  const [err] = handler.mock.calls[0];
+  err.args.loop = err;
+  err.cause = err;
+  const serialized = JSON.parse(JSON.stringify(err));
+  expect(serialized.code).toBe("K005-5");
+  expect(serialized).not.toHaveProperty("args");
+  expect(serialized).not.toHaveProperty("hint");
+  expect(serialized).not.toHaveProperty("cause");
+});

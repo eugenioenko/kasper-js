@@ -292,7 +292,8 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     const { callee, receiver } = this.resolveCall(expr.callee);
     if (callee == null && expr.optional) return undefined;
     if (typeof callee !== "function") {
-      this.error(KErrorCode.NOT_A_FUNCTION, { callee: callee }, expr.line);
+      const name = expr.callee instanceof Expr.Variable ? expr.callee.name.lexeme : undefined;
+      this.error(KErrorCode.NOT_A_FUNCTION, { callee: name ?? callee, name: name }, expr.line);
     }
     // evaluate function arguments
     const args = [];

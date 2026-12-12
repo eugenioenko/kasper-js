@@ -123,7 +123,9 @@ export function inspect(source, file, checkScript = false) {
         const err = error;
         parserError(error, location(err.line ?? 1, err.col), "Check the opening and closing tags near this location.");
     }
-    return { className, imports, diagnostics, template: template.text.trim(), style: style.text.trim(),
+    const first = template.offset + template.text.length - template.text.trimStart().length;
+    const origin = { file: file.split(/[\\/]/).pop(), offset: source.slice(0, first).split("\n").length - 1 };
+    return { className, imports, diagnostics, origin, template: template.text.trim(), style: style.text.trim(),
         script: source.slice(0, script.offset).replace(/[^\r\n]/g, " ") + script.text };
 }
 export function formatDiagnostic(d) {

@@ -11,6 +11,10 @@ export declare function inspect(source: string, file: string, checkScript?: bool
     className: string;
     imports: string[];
     diagnostics: Diagnostic[];
+    origin: {
+        file: string | undefined;
+        offset: number;
+    };
     template: string;
     style: string;
     script: string;
