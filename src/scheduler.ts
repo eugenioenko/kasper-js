@@ -1,5 +1,5 @@
 import type { Component } from "./component";
-import { observeResult, handleError } from "./error-handler";
+import { runTask, handleError } from "./error-handler";
 
 type Task = () => void;
 
@@ -11,14 +11,6 @@ let currentTasks: Tasks | undefined;
 let commits: Map<object, Task> | undefined;
 let isScheduled = false;
 export let syncMount: object | null = null;
-
-function run(instance: Component, task: Task | "onChanges" | "onRender") {
-  try {
-    observeResult(typeof task === "function" ? task() : instance[task]?.(), instance);
-  } catch (error) {
-    handleError(error, "render", instance);
-  }
-}
 
 function flush() {
   // Delete each bucket before running it. A hook may enqueue another update
@@ -36,13 +28,13 @@ function flush() {
       if (instance.$abortController?.signal.aborted) continue;
       updating = instance;
       currentTasks = tasks;
-      run(instance, "onChanges");
+      runTask(instance, "onChanges");
       for (const [binding, task] of tasks) {
         if (instance.$abortController?.signal.aborted) break;
         // A null entry marks a consumed binding. Replacing an existing
         // Map value does not change iteration order.
         tasks.set(binding, null);
-        run(instance, task);
+        runTask(instance, task);
       }
       // A property setter can schedule another render. The current task
       // iterator is exhausted, so send any new work to the next pass.
@@ -50,10 +42,10 @@ function flush() {
       if (commits) {
         for (const task of commits.values()) {
           if (instance.$abortController?.signal.aborted) break;
-          run(instance, task);
+          runTask(instance, task);
         }
       }
-      if (!instance.$abortController?.signal.aborted) run(instance, "onRender");
+      if (!instance.$abortController?.signal.aborted) runTask(instance, "onRender");
     } catch (error) {
       // Even a throwing lifecycle property must not strand the rest of the queue.
       handleError(error, "render", instance);
@@ -65,7 +57,7 @@ function flush() {
   }
   isScheduled = false;
 
-  for (const cb of nextTickCallbacks.splice(0)) run(undefined, cb);
+  for (const cb of nextTickCallbacks.splice(0)) runTask(undefined, cb);
 }
 
 function schedule() {

@@ -1,5 +1,7 @@
 /// <reference lib="es2021.weakref" />
 
+import type { Component } from "./component";
+
 export type ErrorPhase = 'render' | 'watcher' | 'event';
 
 export type ErrorHandlerFn = (
@@ -62,6 +64,14 @@ export function observeResult(result: unknown, owner?: object, report?: Report) 
     report = reject.bind(null, ref);
   }
   void settle(result, report);
+}
+
+export function runTask(instance: Component | undefined, task: (() => void) | "onChanges" | "onRender" | "onDestroy") {
+  try {
+    observeResult(typeof task === "function" ? task() : instance[task]?.(), instance);
+  } catch (error) {
+    handleError(error, "render", instance);
+  }
 }
 
 export function handleError(error: unknown, phase: ErrorPhase, component?: any): void {

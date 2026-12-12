@@ -621,11 +621,11 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private createEventListener(element: Node, attr: KNode.Attribute): void {
     const owner = this.interpreter.scope;
     const instance = owner.get("$instance");
+    const report = this.eventReporter(instance, attr);
     bindEvent(element, attr.name, instance?.$abortController?.signal, event => {
       const listenerScope = new CallbackScope(owner, { $event: event });
-      const report = this.eventReporter(instance, attr);
       try {
-        observeResult(this.interpreter.execute(attr.value, listenerScope), instance, report);
+        this.interpreter.execute(attr.value, listenerScope, false, result => observeResult(result, instance, report));
       } catch (error) {
         report(error);
       }

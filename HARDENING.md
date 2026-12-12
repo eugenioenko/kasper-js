@@ -770,3 +770,20 @@ Only the intended empty-comment cases changed. No new default tests.
   limit trips. A runaway loader stopped after 101 attempts in both
   engines. Added one shared retry case and shortened the duplicate-key
   warning while keeping the key and guidance.
+
+### Event sequences and shared errors
+
+- #133 passed in 80 s. Observe each top-level event expression before
+  evaluating the next. Rejections previously escaped if a later statement
+  ran or threw. Reuse the listener's reporter and share error handling for
+  scheduled work and teardown. Preserve the synchronous event order.
+- Add binding locations to fresh diagnostics. A shared KasperError no longer
+  acquires the first application's file and directive. The original remains
+  available via cause. Preserve existing inner locations, avoid reading
+  argument getters for suggestions and keep messages unchanged.
+- Extended one test. Both local browsers passed event sequences, eight
+  shared-error variations and 112 thenable checks apiece. A pending promise
+  retained zero of 30 removed owners and delivered all 60 late reports to
+  live owners. Keeping raw thrown errors externally can still retain V8
+  stacks. Chromium 5k events took 12.8 → 12.9 ms. Type checking, lint,
+  748 tests and 35 error-lab cases passed. Gzip 19,447 bytes.

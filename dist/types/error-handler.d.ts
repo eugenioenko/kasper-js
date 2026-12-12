@@ -1,3 +1,4 @@
+import type { Component } from "./component";
 export type ErrorPhase = 'render' | 'watcher' | 'event';
 export type ErrorHandlerFn = (error: Error, context: {
     component?: any;
@@ -6,5 +7,6 @@ export type ErrorHandlerFn = (error: Error, context: {
 export declare function setErrorHandler(handler: ErrorHandlerFn | undefined): void;
 type Report = (error: unknown) => void;
 export declare function observeResult(result: unknown, owner?: object, report?: Report): void;
+export declare function runTask(instance: Component | undefined, task: (() => void) | "onChanges" | "onRender" | "onDestroy"): void;
 export declare function handleError(error: unknown, phase: ErrorPhase, component?: any): void;
 export {};

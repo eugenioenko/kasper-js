@@ -1,7 +1,7 @@
 import { abortOwner } from "./abort";
 import { refreshComponent, type Component } from "./component";
 import type { Boundary } from "./boundary";
-import { observeResult, handleError } from "./error-handler";
+import { runTask } from "./error-handler";
 
 type Binding = (() => void) & { run?: () => void };
 export interface BoundNode extends Node {
@@ -59,9 +59,7 @@ export function destroyInstance(node: BoundNode) {
   delete node.$kasperInstance;
   instance.$render = undefined;
   try {
-    observeResult(instance.onDestroy?.(), instance);
-  } catch (error) {
-    handleError(error, "render", instance);
+    runTask(instance, "onDestroy");
   } finally {
     abortOwner(instance.$abortController);
   }

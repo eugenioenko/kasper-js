@@ -49,6 +49,6 @@ export declare class TemplateInterpreter extends Interpreter {
     private expressions;
     constructor();
     protected templateParse(source: string, each?: boolean): Expr.Expr[];
-    execute(source: string, scope?: Scope, each?: boolean): any;
+    execute(source: string, scope?: Scope, each?: boolean, observe?: (value: unknown) => void): any;
     render(text: string): string;
 }
