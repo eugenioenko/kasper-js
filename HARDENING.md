@@ -123,3 +123,18 @@ an attribute was removed. Keyed refresh re-collects structural dependencies.
   and real component hooks and never reuse a removed lazy row. The four
   replacement tests failed on #88, then passed locally. The full suite now
   takes about 1.55 s for 730 tests.
+
+### Resource disposal
+
+- Cancellation during replacement must not lose automatic dependencies.
+  Report observer errors to the owner without changing the settled result,
+  including updates during teardown.
+- Run `node --expose-gc packages/benchmarks/retention.mjs` with optional
+  module paths. The Node 24 probe holds a pending promise across disposal,
+  with an abort listener and a previous value that reference the owner.
+  #89 retained 1,000 of 1,000 owners until settlement. The detachable request
+  callback retained zero in both development and minified builds. After
+  settlement both versions retained zero. Keep GC probes out of CI.
+- Synchronous exceptions from a computed during a caller's signal write
+  (including retry) still propagate after the signal queue drains. Async
+  completion and teardown have no initiating caller to receive them.

@@ -1,5 +1,5 @@
 import { handleError } from "./error-handler";
-import { resource } from "./resource";
+import { createResource } from "./resource";
 import { Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
 import { Transpiler } from "./transpiler";
 import { KNode } from "./types/nodes";
@@ -79,7 +79,7 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
   }
 
   resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T) {
-    return resource(load, { signal: this.$abortController.signal });
+    return createResource(load, { signal: this.$abortController.signal }, this);
   }
 
   onMount() { }
