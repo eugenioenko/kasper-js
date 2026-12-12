@@ -28,7 +28,7 @@ export declare const KErrorCode: {
     readonly MISSING_REQUIRED_ATTR: "K007-2";
 };
 export type KErrorCodeType = (typeof KErrorCode)[keyof typeof KErrorCode];
-export declare const ErrorTemplates: Record<string, (args: any) => string>;
+export declare const ErrorTemplates: Record<KErrorCodeType, (args: any) => string>;
 export interface KasperErrorOptions {
     line?: number;
     col?: number;

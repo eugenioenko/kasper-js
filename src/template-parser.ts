@@ -1,4 +1,5 @@
-import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError, KErrorCodeType } from "./types/error";
 import * as Node from "./types/nodes";
 import { SelfClosingTags, WhiteSpaces } from "./types/token";
 

@@ -1,7 +1,8 @@
 import { ComponentClass, ComponentRegistry } from "./component";
 import { TemplateParser } from "./template-parser";
 import { Transpiler } from "./transpiler";
-import { KasperError, KErrorCode } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError } from "./types/error";
 import type { ErrorHandlerFn } from "./error-handler";
 
 export function lazy(

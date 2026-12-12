@@ -3,7 +3,8 @@ import { Scanner } from "./scanner";
 import { ExpressionParser as Parser } from "./expression-parser";
 import { Scope, CallbackScope } from "./scope";
 import { TokenType } from "./types/token";
-import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError, KErrorCodeType } from "./types/error";
 
 // Only an unbroken member/call chain propagates a short circuit. A normal
 // undefined result (including one from a method) still requires a new ?.

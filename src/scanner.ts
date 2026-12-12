@@ -1,6 +1,7 @@
 import * as Utils from "./utils";
 import { Token, TokenType } from "./types/token";
-import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
+import * as KErrorCode from "./types/codes";
+import { KasperError, KErrorCodeType } from "./types/error";
 
 function keywordTable() {
   const words: Record<string, TokenType> = Object.create(null);

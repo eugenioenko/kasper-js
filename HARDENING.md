@@ -497,3 +497,15 @@ Only the intended empty-comment cases changed. No new default tests.
   Chromium released 80 removed rows and their buttons while routing all
   80 late errors to the live app. Chromium and Firefox had five unhandled
   rejections before and none after for the lifecycle and watcher fixture.
+
+### Tree-shakable diagnostic codes
+
+- #115 passed in 82 s. Use named internal error code constants and a
+  type-checked public table. Keep explicit keys to preserve order and
+  plain-object behavior. Mutating the readonly table from JavaScript no
+  longer rewrites diagnostics inside the framework.
+- Production gzip 19,389 → 19,291 bytes. Local esbuild gzip, signal only
+  4,103 → 3,643, TemplateParser only 2,956 → 2,515, standalone code
+  table 664 → 754. Namespace and spread alternatives changed order or
+  pulled the full table back in. Preserved all 27 entries and compared
+  formatted messages at 108 line/column combinations per code.
