@@ -33,16 +33,10 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           test ! -d node_modules/.pnpm/node_modules
-          echo "PLAYWRIGHT_VERSION=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-ubuntu24-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
-
-      - name: Build, check types and test while browsers install
+      - name: Check workspace, packed starters and Chromium integrations
         shell: bash
         run: |
-          pnpm exec playwright install --with-deps --only-shell chromium firefox webkit &
+          pnpm exec playwright install --only-shell chromium &
           browsers=$!
           pnpm build
           pnpm --filter vite-plugin-kasper build
@@ -66,12 +60,9 @@ jobs:
           pnpm test
 
           wait "$docs"
-          wait "$starters"
           wait "$browsers"
-
-      - name: Test production, UI, HMR, playground and documentation
-        run: |
-          node --test --test-concurrency=2 spec/browser.cjs spec/{playground,learn,error-lab,hot,ui,discovery,starters}.mjs
+          node --test --test-concurrency=2 spec/{playground,learn,error-lab,hot,discovery,starters}.mjs
+          wait "$starters"
           node packages/benchmarks/run.js --smoke
 
       - name: Check for a docs deployment
@@ -88,8 +79,34 @@ jobs:
         with:
           path: docs-web/dist
 
+  browsers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: |
+          pnpm install --frozen-lockfile
+          echo "PLAYWRIGHT_VERSION=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu24-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
+
+      - name: Test the runtime and UI in Chromium, Firefox and WebKit
+        shell: bash
+        run: |
+          pnpm exec playwright install --with-deps --only-shell chromium firefox webkit &
+          browsers=$!
+          pnpm build
+          wait "$browsers"
+          node --test spec/browser.cjs spec/ui.mjs
+
   deploy:
-    needs: verify
+    needs: [verify, browsers]
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
