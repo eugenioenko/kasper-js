@@ -99,7 +99,7 @@ function tokenTable() {
   });
   return table as TokenIds & Record<number, TokenName>;
 }
-export const TokenType = tokenTable();
+export const TokenType = /* @__PURE__ */ tokenTable();
 
 export class Token {
   public name: string;
