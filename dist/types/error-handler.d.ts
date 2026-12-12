@@ -4,4 +4,4 @@ export type ErrorHandlerFn = (error: Error, context: {
     phase: ErrorPhase;
 }) => void;
 export declare function setErrorHandler(handler: ErrorHandlerFn | undefined): void;
-export declare function handleError(error: unknown, phase: ErrorPhase, component?: any): void;
+export declare function handleError(error: unknown, phase: ErrorPhase, component?: any): Promise<void>;

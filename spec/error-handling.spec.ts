@@ -66,6 +66,22 @@ describe("Error handling: global handler", () => {
     expect(err.message).toBe("string error");
   });
 
+  it("keeps other renders and ticks running when reporting a failure fails", async () => {
+    const bad = new Component(), good = vi.fn(), tick = vi.fn(), fallback = vi.fn();
+    setErrorHandler(fallback);
+    bad.onChanges = () => { throw Object.create(null); };
+    bad.onError = async () => { throw Error("handler failed"); };
+    queueUpdate(bad, vi.fn());
+    queueUpdate(new Component(), good);
+    nextTick(() => { throw Object.create(null); });
+    nextTick(tick);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(good).toHaveBeenCalledOnce();
+    expect(tick).toHaveBeenCalledOnce();
+    expect(fallback).toHaveBeenCalledTimes(2);
+  });
+
   it("falls back to console.error when no handler is registered", async () => {
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 

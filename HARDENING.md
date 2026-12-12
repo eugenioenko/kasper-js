@@ -452,3 +452,17 @@ Only the intended empty-comment cases changed. No new default tests.
   out of a helper after review found stack pressure at extreme nesting.
   Warmed V8 handled at least 1,600 levels in both builds. Browser stack
   limits still apply. Production gzip 19,375 → 19,104 bytes.
+
+### Scheduler failure containment
+
+- #112 passed in 84 s. Simplify tick scheduling and isolate each component
+  update, including lifecycle property reads. Handle rejected queued
+  hooks, callbacks and error handlers without delaying other renders.
+- In Chromium and Firefox a null-prototype throw, hostile proxy, throwing
+  handler lookup, logger or abort accessor could permanently strand a
+  second app at 0. All eight probes (also covering tick failures and
+  rejections) now let it render 1 then 2 and complete both ticks.
+  No uncaught page errors. Added one microtask-only regression.
+  Keyed update 2.19 → 2.11 ms, reverse 2.53 → 2.57 ms locally.
+- Follow up on decoration of thrown values in shared reactive bindings
+  and rejected promises outside the queued lifecycle.
