@@ -32,7 +32,7 @@ try {
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+a");
   await page.keyboard.insertText(
-    '<template><h2>{{cups.value}} teas</h2></template><script>import {Component,signal} from "kasper-js"; export class Demo extends Component { cups = signal(0); }</script>',
+    '<template><h2>{{cups}} teas</h2></template><script>import {Component,signal} from "kasper-js"; export class Demo extends Component { cups = signal(0); }</script>',
   );
   await frame.getByText("3 teas").waitFor();
   await page.keyboard.press("Control+a");

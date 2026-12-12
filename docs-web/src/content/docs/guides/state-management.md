@@ -53,7 +53,7 @@ export class CartBadge extends Component {
 
 ```html
 <!-- CartBadge template -->
-<span class="badge">{{count.value}}</span>
+<span class="badge">{{count}}</span>
 ```
 
 `CartBadge` will update reactively whenever `cartItems` changes — even though it never received a prop from a parent.

@@ -4,10 +4,10 @@
       <div>
         <h1>Product Catalog</h1>
         <p class="subtitle">
-          Showing {{ filteredProducts.value.length }} products
+          Showing {{ filteredProducts.length }} products
         </p>
       </div>
-      <ui-button @:onClick="() => isAddOpen.value = true" @:variant="'success'"
+      <ui-button @:onClick="() => isAddOpen = true" @:variant="'success'"
         >+ Add Product</ui-button
       >
     </div>
@@ -16,12 +16,12 @@
       <input
         type="text"
         placeholder="Search products..."
-        @value="searchQuery.value"
-        @on:input="searchQuery.value = $event.target.value"
+        @value="searchQuery"
+        @on:input="searchQuery = $event.target.value"
         class="search-input"
       />
       <select
-        @on:change="sortBy.value = $event.target.value"
+        @on:change="sortBy = $event.target.value"
         class="sort-select"
       >
         <option value="newest">Newest First</option>
@@ -31,18 +31,18 @@
       </select>
     </div>
 
-    <div @if="isLoading.value" class="loading-state">
+    <div @if="isLoading" class="loading-state">
       <div class="spinner"></div>
       <p>Fetching products from API...</p>
     </div>
 
-    <div @if="error.value" class="error-state">
-      <p>Error: {{ error.value }}</p>
+    <div @if="error" class="error-state">
+      <p>Error: {{ error }}</p>
       <ui-button @:onClick="fetchProducts">Retry</ui-button>
     </div>
 
-    <div @if="!isLoading.value && !error.value" class="product-grid">
-      <div @each="p of filteredProducts.value" @key="p.id">
+    <div @if="!isLoading && !error" class="product-grid">
+      <div @each="p of filteredProducts" @key="p.id">
         <ui-card>
           <div @slot="header" class="card-title">
             <span>{{ p.name }}</span>
@@ -67,12 +67,12 @@
 
     <product-form
       @:isOpen="isAddOpen"
-      @:onClose="() => isAddOpen.value = false"
+      @:onClose="() => isAddOpen = false"
       @:onSubmit="handleAdd"
     ></product-form>
 
     <product-form
-      @if="isEditOpen.value"
+      @if="isEditOpen"
       @:isOpen="isEditOpen"
       @:onClose="closeEdit"
       @:product="editingProduct"
@@ -81,7 +81,7 @@
 
     <ui-dialog
       @:isOpen="isConfirmOpen"
-      @:onClose="() => isConfirmOpen.value = false"
+      @:onClose="() => isConfirmOpen = false"
       @:title="'Confirm Delete'"
     >
       <p>Are you sure you want to delete this product?</p>
@@ -89,7 +89,7 @@
 
       <div @slot="footer">
         <ui-button
-          @:onClick="() => isConfirmOpen.value = false"
+          @:onClick="() => isConfirmOpen = false"
           @:variant="'secondary'"
           >Cancel</ui-button
         >

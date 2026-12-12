@@ -37,7 +37,7 @@ Kasper templates are valid HTML extended with `{{ }}` interpolation and `@`-pref
 
 ```html
 <p>Hello, {{name}}!</p>
-<p>{{count.value * 2}}</p>
+<p>{{count * 2}}</p>
 <p>{{user.firstName + ' ' + user.lastName}}</p>
 ```
 
@@ -100,7 +100,7 @@ The list re-renders reactively when the source signal changes. `onDestroy` is ca
 By default `@each` destroys and recreates all DOM nodes on every re-run. Adding `@key` enables keyed reconciliation — nodes whose key matches an existing node are reused and moved rather than recreated.
 
 ```html
-<li @each="item of items.value" @key="item.id">{{item.name}}</li>
+<li @each="item of items" @key="item.id">{{item.name}}</li>
 ```
 
 **Syntax:** `@key="<expr>"` — expression is evaluated in the item's scope.
@@ -113,7 +113,7 @@ Benefits:
 ```html
 <!-- Components keep their state when the list is reordered -->
 <todo-item
-  @each="todo of todos.value"
+  @each="todo of todos"
   @key="todo.id"
   @:todo="todo"
 ></todo-item>
@@ -123,7 +123,7 @@ Benefits:
 
 ```html
 <!-- Iterating a signal -->
-<div @each="user of users.value">
+<div @each="user of users">
   <span>{{user.name}}</span>
 </div>
 ```
@@ -147,7 +147,7 @@ Evaluates the expression, binds the result to `name` in the local scope, and mak
 
 ```html
 <button @on:click="increment()">+</button>
-<input @on:input="search.value = $event.target.value" />
+<input @on:input="search = $event.target.value" />
 <form @on:submit="handleSubmit($event)">...</form>
 ```
 
@@ -204,7 +204,7 @@ Evaluates the expression and sets it as the attribute value. The binding is reac
 
 ```html
 <!-- Attribute is removed when false -->
-<button @disabled="items.value.length === 0">Submit</button>
+<button @disabled="items.length === 0">Submit</button>
 ```
 
 ---
@@ -213,7 +213,7 @@ Evaluates the expression and sets it as the attribute value. The binding is reac
 
 ```html
 <div @class="isActive ? 'card active' : 'card'"></div>
-<li @class="index === selected.value ? 'selected' : ''">{{item}}</li>
+<li @class="index === selected ? 'selected' : ''">{{item}}</li>
 ```
 
 **Syntax:** `@class="<expr>"`
@@ -231,13 +231,13 @@ Give each dynamic attribute a single binding. Use `@on:` for events.
 ### @style
 
 ```html
-<div @style="'color: ' + color.value"></div>
-<div style="padding: 8px" @style="'background: ' + bg.value"></div>
+<div @style="'color: ' + color"></div>
+<div style="padding: 8px" @style="'background: ' + bg"></div>
 ```
 
 **Syntax:** `@style="<expr>"`
 
-Use a CSS string or an object such as `{ fontSize: size.value + 'px' }`. Each update replaces the previous dynamic styles and preserves the static style. A null value restores the static style.
+Use a CSS string or an object such as `{ fontSize: size + 'px' }`. Each update replaces the previous dynamic styles and preserves the static style. A null value restores the static style.
 
 ---
 
@@ -290,7 +290,7 @@ class MyForm extends Component {
 
 ```html
 <ul>
-  <void @each="section of sections.value">
+  <void @each="section of sections">
     <li class="section-header">{{section.title}}</li>
     <li @each="item of section.items">{{item}}</li>
   </void>
@@ -400,7 +400,7 @@ undefined   // undefined
 
 ```html
 <p>{{`Hello, ${name}!`}}</p>
-<div @style="`color: ${theme.value.color}; font-size: ${size}px`"></div>
+<div @style="`color: ${theme.color}; font-size: ${size}px`"></div>
 ```
 
 Backtick strings support both `${name}` and `{{name}}`. In `${{price}}` the dollar sign is a currency prefix. Put a space before an object literal, as in `${ {x: 1}.x }`. Ordinary HTML text only interpolates `{{ }}`.
@@ -623,7 +623,7 @@ App({
 </template>
 ```
 
-> **Note:** Browser `innerHTML` serialization escapes `<` to `&lt;` in attribute values. Kasper decodes these automatically, so `@if="count.value < 5"` works correctly when read from a `<template>` element. This limitation disappears entirely with a Vite build pipeline.
+> **Note:** Browser `innerHTML` serialization escapes `<` to `&lt;` in attribute values. Kasper decodes these automatically, so `@if="count < 5"` works correctly when read from a `<template>` element. This limitation disappears entirely with a Vite build pipeline.
 
 ### Kasper (single-component shorthand)
 

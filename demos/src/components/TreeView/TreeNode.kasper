@@ -1,13 +1,13 @@
 <template>
   <div class="tn-node">
-    <div @class="'tn-row' + (isSelected.value ? ' tn-row--selected' : '')" @on:click="handleClick()">
+    <div @class="'tn-row' + (isSelected ? ' tn-row--selected' : '')" @on:click="handleClick()">
       <span @class="'tn-toggle' + (args.item.type === 'file' ? ' tn-toggle--hidden' : '')">
-        {{ isOpen.value ? '▾' : '▸' }}
+        {{ isOpen ? '▾' : '▸' }}
       </span>
       <span class="tn-icon">{{ args.item.type === 'folder' ? '📁' : '📄' }}</span>
       <span class="tn-name">{{ args.item.name }}</span>
     </div>
-    <div @if="isOpen.value && args.item.children" class="tn-children">
+    <div @if="isOpen && args.item.children" class="tn-children">
       <tree-node
         @each="child of args.item.children"
         @key="child.id"

@@ -39,7 +39,7 @@ CI enforces a 25 KiB gzip budget for the standalone production module. One local
 <body>
   <counter></counter>
   <script type="module">
-    import { App, Component, signal } from 'https://cdn.jsdelivr.net/npm/kasper-js/dist/kasper.min.js';
+    import { App, Component, signal } from 'https://cdn.jsdelivr.net/gh/eugenioenko/kasper-js@90926a74795b/dist/kasper.min.js';
 
     class Counter extends Component {
       count = signal(0);
@@ -47,8 +47,8 @@ CI enforces a 25 KiB gzip budget for the standalone production module. One local
 
     Counter.template = `
       <div>
-        <p>Count: {{count.value}}</p>
-        <button @on:click="count.value++">+</button>
+        <p>Count: {{count}}</p>
+        <button @on:click="count++">+</button>
       </div>
     `;
 
@@ -59,6 +59,8 @@ CI enforces a 25 KiB gzip budget for the standalone production module. One local
 ```
 
 **Option 2: Vite project with single-file components.**
+
+The examples use template unwrapping. On earlier npm builds, use `{{count.value}}` and `count.value++` in templates or download a project from the [playground](https://kasperjs.top/playground/) to try the current runtime.
 
 ```bash
 npm create kasper-app@latest my-project
@@ -79,8 +81,8 @@ With the Vite plugin, using single-file components:
 <!-- Counter.kasper -->
 <template>
   <div class="counter">
-    <p>Count: <strong>{{count.value}}</strong></p>
-    <p>Double: {{double.value}}</p>
+    <p>Count: <strong>{{count}}</strong></p>
+    <p>Double: {{double}}</p>
     <button @on:click="increment()">+</button>
     <button @on:click="reset()">Reset</button>
   </div>
@@ -205,14 +207,14 @@ Signals declared as component fields are garbage-collected when the component is
 ```html
 <!-- Only the text node updates when its signal dependencies change -->
 <p>Hello, {{user.name ?? 'Anonymous'}}!</p>
-<p>Total: {{price.value * qty.value}}</p>
+<p>Total: {{price * qty}}</p>
 ```
 
 ### Conditionals
 
 ```html
-<div @if="session.isAdmin.value">Admin panel</div>
-<div @elseif="session.isLoggedIn.value">Dashboard</div>
+<div @if="session.isAdmin">Admin panel</div>
+<div @elseif="session.isLoggedIn">Dashboard</div>
 <div @else>Please log in</div>
 ```
 
@@ -223,12 +225,12 @@ Boundaries — not wrapper elements — delimit conditional DOM. When the signal
 ```html
 <!-- Basic iteration -->
 <ul>
-  <li @each="item of items.value">{{item.name}}</li>
+  <li @each="item of items">{{item.name}}</li>
 </ul>
 
 <!-- With index -->
 <ul>
-  <li @each="item with i of items.value">{{i + 1}}. {{item.name}}</li>
+  <li @each="item with i of items">{{i + 1}}. {{item.name}}</li>
 </ul>
 ```
 
@@ -263,9 +265,9 @@ Available modifiers:
 
 ```html
 <!-- @let scopes the variable to the element and its children -->
-<div @let="discount = price.value * 0.1">
+<div @let="discount = price * 0.1">
   <p>You save: {{discount}}</p>
-  <p>Total: {{price.value - discount}}</p>
+  <p>Total: {{price - discount}}</p>
 </div>
 
 <!-- @ref captures the element into a component property -->
@@ -276,7 +278,7 @@ Available modifiers:
 
 ```html
 <!-- Custom functional pipelines without intermediate variables -->
-<p>{{items.value |> filter(x => x.active) |> length}}</p>
+<p>{{items |> filter(x => x.active) |> length}}</p>
 ```
 
 ---
@@ -312,9 +314,9 @@ export class UserCard extends Component {
 ```html
 <!-- @: passes any expression — signal, object, function, or literal -->
 <user-card
-  @:name="currentUser.value.name"
-  @:avatar="currentUser.value.avatarUrl"
-  @:bio="currentUser.value.bio"
+  @:name="currentUser.name"
+  @:avatar="currentUser.avatarUrl"
+  @:bio="currentUser.bio"
 ></user-card>
 ```
 
@@ -503,8 +505,8 @@ export class UserPage extends Component {
 
 ```html
 <template>
-  <div @if="user.value">
-    <h1>{{user.value.name}}</h1>
+  <div @if="user">
+    <h1>{{user.name}}</h1>
   </div>
 </template>
 ```
@@ -568,7 +570,7 @@ import { Component } from 'kasper-js';
 import { cartCount } from '../store/cart';
 
 export class CartBadge extends Component {
-  count = cartCount;  // template reads count.value directly
+  count = cartCount;  // template reads {{count}}
 }
 ```
 
@@ -689,7 +691,7 @@ numbers. Template expressions are outside this check. Remove any old
 
 ```html
 <template>
-  <p>{{formatDate(createdAt.value)}}</p>
+  <p>{{formatDate(createdAt)}}</p>
   <user-card @:user="currentUser.value" />
 </template>
 

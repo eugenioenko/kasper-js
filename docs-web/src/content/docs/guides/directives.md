@@ -39,7 +39,7 @@ Add `@key` to `@each` to enable keyed reconciliation. When the list changes, Kas
 
 ```html
 <ul>
-  <li @each="item of items.value" @key="item.id">{{item.name}}</li>
+  <li @each="item of items" @key="item.id">{{item.name}}</li>
 </ul>
 ```
 
@@ -84,11 +84,11 @@ Use `@attribute-name="expression"` to bind a single attribute. When signals in t
 
 ```html
 <!-- Binds to standard attributes -->
-<input @value="name.value" @placeholder="getHint()" />
+<input @value="name" @placeholder="getHint()" />
 <a @href="url" @title="linkTitle">Link</a>
 
 <!-- Binds to boolean attributes -->
-<button @disabled="isLoading.value">Submit</button>
+<button @disabled="isLoading">Submit</button>
 
 <!-- Binds to ARIA and data attributes -->
 <div @aria-label="label" @data-id="userId"></div>
@@ -113,7 +113,7 @@ The `class` and `style` values in the object are automatically merged with any s
 You can also use `{{ }}` interpolation inside any standard attribute value for simple reactive strings:
 
 ```html
-<div title="Current count is {{count.value}}"></div>
+<div title="Current count is {{count}}"></div>
 ```
 
 ## @class

@@ -10,42 +10,42 @@
       <!-- Progress -->
       <div class="wz-progress">
         <div class="wz-progress-bar">
-          <div class="wz-progress-fill" @style="'width: ' + ((step.value + 1) / steps.length * 100) + '%'"></div>
+          <div class="wz-progress-fill" @style="'width: ' + ((step + 1) / steps.length * 100) + '%'"></div>
         </div>
         <div class="wz-steps">
-          <div @each="s with i of steps" @class="'wz-step' + (i < step.value ? ' wz-step--done' : '') + (i === step.value ? ' wz-step--active' : '')">
-            <div class="wz-step-dot">{{ i < step.value ? '✓' : i + 1 }}</div>
+          <div @each="s with i of steps" @class="'wz-step' + (i < step ? ' wz-step--done' : '') + (i === step ? ' wz-step--active' : '')">
+            <div class="wz-step-dot">{{ i < step ? '✓' : i + 1 }}</div>
             <span class="wz-step-label">{{ s }}</span>
           </div>
         </div>
       </div>
 
-      <div @if="step.value === 0" class="wz-pane">
+      <div @if="step === 0" class="wz-pane">
         <h3>Your details</h3>
         <p class="wz-pane-desc">Let's start with the basics.</p>
         <div class="wz-fields">
           <div class="wz-field">
             <label>Full name</label>
-            <input type="text" @value="form.value.name" @on:input="set('name', $event.target.value)" placeholder="Jane Smith" />
+            <input type="text" @value="form.name" @on:input="set('name', $event.target.value)" placeholder="Jane Smith" />
           </div>
           <div class="wz-field">
             <label>Email</label>
-            <input type="email" @value="form.value.email" @on:input="set('email', $event.target.value)" placeholder="jane@example.com" />
+            <input type="email" @value="form.email" @on:input="set('email', $event.target.value)" placeholder="jane@example.com" />
           </div>
         </div>
       </div>
-      <div @elseif="step.value === 1" class="wz-pane">
+      <div @elseif="step === 1" class="wz-pane">
         <h3>Choose a plan</h3>
         <p class="wz-pane-desc">You can change this later.</p>
         <div class="wz-plans">
-          <div @each="plan of plans" @on:click="set('plan', plan.id)" @class="'wz-plan' + (form.value.plan === plan.id ? ' wz-plan--selected' : '')">
+          <div @each="plan of plans" @on:click="set('plan', plan.id)" @class="'wz-plan' + (form.plan === plan.id ? ' wz-plan--selected' : '')">
             <div class="wz-plan-icon">{{ plan.icon }}</div>
             <div class="wz-plan-name">{{ plan.name }}</div>
             <div class="wz-plan-price">{{ plan.price }}</div>
           </div>
         </div>
       </div>
-      <div @elseif="step.value === 2" class="wz-pane">
+      <div @elseif="step === 2" class="wz-pane">
         <h3>Features</h3>
         <p class="wz-pane-desc">Select the features you need.</p>
         <div class="wz-features">
@@ -58,17 +58,17 @@
           </label>
         </div>
       </div>
-      <div @elseif="step.value === 3" class="wz-pane">
+      <div @elseif="step === 3" class="wz-pane">
         <h3>Review & confirm</h3>
         <p class="wz-pane-desc">Everything look right?</p>
         <div class="wz-summary">
           <div class="wz-summary-row">
             <span>Name</span>
-            <strong>{{ form.value.name }}</strong>
+            <strong>{{ form.name }}</strong>
           </div>
           <div class="wz-summary-row">
             <span>Email</span>
-            <strong>{{ form.value.email }}</strong>
+            <strong>{{ form.email }}</strong>
           </div>
           <div class="wz-summary-row">
             <span>Plan</span>
@@ -76,27 +76,27 @@
           </div>
           <div class="wz-summary-row">
             <span>Features</span>
-            <strong>{{ form.value.selectedFeatures.length || 'None' }}</strong>
+            <strong>{{ form.selectedFeatures.length || 'None' }}</strong>
           </div>
         </div>
       </div>
       <div @else class="wz-pane wz-done">
         <div class="wz-done-icon">🎉</div>
-        <h3>All set, {{ form.value.name }}!</h3>
+        <h3>All set, {{ form.name }}!</h3>
         <p>Your <strong>{{ planLabel() }}</strong> workspace is ready.</p>
         <button class="wz-btn wz-btn--primary" @on:click="restart()">Start over</button>
       </div>
 
-      <div @if="step.value <= 3" class="wz-footer">
-        <button @if="step.value > 0" class="wz-btn wz-btn--ghost" @on:click="step.value--">Back</button>
+      <div @if="step <= 3" class="wz-footer">
+        <button @if="step > 0" class="wz-btn wz-btn--ghost" @on:click="step--">Back</button>
         <div class="wz-spacer"></div>
         <button
-          @if="step.value < 3"
+          @if="step < 3"
           class="wz-btn wz-btn--primary"
-          @disabled="!canAdvance.value"
-          @on:click="step.value++"
+          @disabled="!canAdvance"
+          @on:click="step++"
         >Next</button>
-        <button @if="step.value === 3" class="wz-btn wz-btn--primary" @on:click="step.value++">Finish</button>
+        <button @if="step === 3" class="wz-btn wz-btn--primary" @on:click="step++">Finish</button>
       </div>
 
     </div>

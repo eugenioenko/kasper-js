@@ -7,7 +7,7 @@ sidebar:
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-This guide walks you through building a simple counter app from scratch.
+Build a counter with signals and two buttons. The [playground](/playground/) supports the template shorthand shown here. If your installed version predates [template unwrapping](/guides/templates/#signals-in-templates), write `{{count.value}}` instead of `{{count}}`.
 
 ## Project structure
 
@@ -27,7 +27,7 @@ Create `src/components/Counter.kasper`:
 ```html
 <template>
   <div class="counter">
-    <h1>{{count.value}}</h1>
+    <h1>{{count}}</h1>
     <button @on:click="decrement()">-</button>
     <button @on:click="increment()">+</button>
   </div>
@@ -114,6 +114,6 @@ Open `http://localhost:5173` — you should see a counter that increments and de
 ## What just happened
 
 - `signal(0)` creates a reactive value. When `.value` changes, any template binding that reads it updates automatically.
-- `{{count.value}}` in the template creates a surgical text binding — only that text node re-renders when the signal changes.
+- `{{count}}` reads the signal in the template. Kasper updates only that text node when the count changes.
 - `@on:click="increment()"` attaches a native event listener that is automatically cleaned up when the component is destroyed.
 - The `.kasper` file is transformed by `vite-plugin-kasper` into a regular TypeScript module with the template string attached to the class.

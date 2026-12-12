@@ -4,16 +4,16 @@
       <label>Title</label>
       <input 
         type="text" 
-        @value="title.value" 
-        @on:input="title.value = $event.target.value" 
+        @value="title"
+        @on:input="title = $event.target.value"
         placeholder="Enter task title"
       />
     </div>
     <div class="form-group">
       <label>Description</label>
       <textarea 
-        @value="description.value" 
-        @on:input="description.value = $event.target.value" 
+        @value="description"
+        @on:input="description = $event.target.value"
         placeholder="Enter details"
       ></textarea>
     </div>

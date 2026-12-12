@@ -4,8 +4,8 @@
       <div>
         <h1>Pipeline Lab</h1>
         <p class="subtitle">
-          {{ employees.value |> filterList(query.value) |> countOf }} of {{ employees.value.length }} employees
-          — sorted by <strong>{{ sortField.value }}</strong>
+          {{ employees |> filterList(query) |> countOf }} of {{ employees.length }} employees
+          — sorted by <strong>{{ sortField }}</strong>
         </p>
       </div>
     </div>
@@ -15,37 +15,37 @@
         class="search-input"
         type="text"
         placeholder="Search by name or department..."
-        @value="query.value"
-        @on:input="query.value = $event.target.value"
+        @value="query"
+        @on:input="query = $event.target.value"
       />
       <div class="sort-buttons">
         <button
           @each="field of sortOptions"
           @key="field.value"
-          @class="'sort-btn' + (sortField.value === field.value ? ' active' : '')"
-          @on:click="sortField.value = field.value"
+          @class="'sort-btn' + (sortField === field.value ? ' active' : '')"
+          @on:click="sortField = field.value"
         >{{ field.label }}</button>
       </div>
     </div>
 
     <div class="stats-row">
       <div class="stat-card">
-        <span class="stat-value">{{ employees.value |> filterList(query.value) |> activeOnly |> countOf }}</span>
+        <span class="stat-value">{{ employees |> filterList(query) |> activeOnly |> countOf }}</span>
         <span class="stat-label">Active</span>
       </div>
       <div class="stat-card">
-        <span class="stat-value">{{ employees.value |> filterList(query.value) |> avgSalary |> formatCurrency }}</span>
+        <span class="stat-value">{{ employees |> filterList(query) |> avgSalary |> formatCurrency }}</span>
         <span class="stat-label">Avg Salary</span>
       </div>
       <div class="stat-card">
-        <span class="stat-value">{{ employees.value |> filterList(query.value) |> seniorOnly |> countOf }}</span>
+        <span class="stat-value">{{ employees |> filterList(query) |> seniorOnly |> countOf }}</span>
         <span class="stat-label">Senior (5y+)</span>
       </div>
     </div>
 
     <div class="employee-grid">
       <div
-        @each="emp of employees.value |> filterList(query.value) |> sortList(sortField.value)"
+        @each="emp of employees |> filterList(query) |> sortList(sortField)"
         @key="emp.id"
         class="employee-card"
       >
@@ -85,8 +85,8 @@
       </div>
     </div>
 
-    <div @if="(employees.value |> filterList(query.value) |> countOf) === 0" class="empty-state">
-      No employees match "{{ query.value }}"
+    <div @if="(employees |> filterList(query) |> countOf) === 0" class="empty-state">
+      No employees match "{{ query }}"
     </div>
   </div>
 </template>

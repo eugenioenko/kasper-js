@@ -7,8 +7,8 @@
         <p class="db-subtitle">Live metrics · 5 independent APIs · updated every 2s</p>
       </div>
       <div class="db-header-right">
-        <span class="db-uptime">⬆ {{formatUptime(uptime.value)}}</span>
-        <span @class="'db-badge db-badge--' + status.value">{{status.value}}</span>
+        <span class="db-uptime">⬆ {{formatUptime(uptime)}}</span>
+        <span @class="'db-badge db-badge--' + status">{{status}}</span>
       </div>
     </div>
 
@@ -17,55 +17,55 @@
       <div class="db-card">
         <span class="db-card-label">CPU Usage</span>
         <div class="db-card-row">
-          <span class="db-big-num">{{cpu.value}}</span>
+          <span class="db-big-num">{{cpu}}</span>
           <span class="db-unit">%</span>
         </div>
         <div class="db-bar">
-          <div class="db-bar-fill" @style="{ width: cpu.value + '%', background: barColor(cpu.value, 60, 80) }"></div>
+          <div class="db-bar-fill" @style="{ width: cpu + '%', background: barColor(cpu, 60, 80) }"></div>
         </div>
       </div>
 
       <div class="db-card">
         <span class="db-card-label">Memory Usage</span>
         <div class="db-card-row">
-          <span class="db-big-num">{{memory.value}}</span>
+          <span class="db-big-num">{{memory}}</span>
           <span class="db-unit">%</span>
         </div>
         <div class="db-bar">
-          <div class="db-bar-fill" @style="{ width: memory.value + '%', background: barColor(memory.value, 70, 85) }"></div>
+          <div class="db-bar-fill" @style="{ width: memory + '%', background: barColor(memory, 70, 85) }"></div>
         </div>
       </div>
 
       <div class="db-card">
         <span class="db-card-label">Request Rate</span>
         <div class="db-card-row">
-          <span class="db-big-num db-big-num--primary">{{requests.value}}</span>
+          <span class="db-big-num db-big-num--primary">{{requests}}</span>
           <span class="db-unit">req/s</span>
         </div>
         <div class="db-bar">
-          <div class="db-bar-fill db-bar-fill--primary" @style="{ width: (requests.value / 4800 * 100) + '%' }"></div>
+          <div class="db-bar-fill db-bar-fill--primary" @style="{ width: (requests / 4800 * 100) + '%' }"></div>
         </div>
       </div>
 
       <div class="db-card">
         <span class="db-card-label">Error Rate</span>
         <div class="db-card-row">
-          <span class="db-big-num" @style="{ color: barColor(errorRate.value, 2, 5) }">{{errorRate.value}}</span>
+          <span class="db-big-num" @style="{ color: barColor(errorRate, 2, 5) }">{{errorRate}}</span>
           <span class="db-unit">%</span>
         </div>
         <div class="db-bar">
-          <div class="db-bar-fill" @style="{ width: (errorRate.value / 12 * 100) + '%', background: barColor(errorRate.value, 2, 5) }"></div>
+          <div class="db-bar-fill" @style="{ width: (errorRate / 12 * 100) + '%', background: barColor(errorRate, 2, 5) }"></div>
         </div>
       </div>
 
       <div class="db-card">
         <span class="db-card-label">Avg Latency</span>
         <div class="db-card-row">
-          <span class="db-big-num" @style="{ color: barColor(latency.value, 200, 400) }">{{latency.value}}</span>
+          <span class="db-big-num" @style="{ color: barColor(latency, 200, 400) }">{{latency}}</span>
           <span class="db-unit">ms</span>
         </div>
         <div class="db-bar">
-          <div class="db-bar-fill" @style="{ width: (latency.value / 600 * 100) + '%', background: barColor(latency.value, 200, 400) }"></div>
+          <div class="db-bar-fill" @style="{ width: (latency / 600 * 100) + '%', background: barColor(latency, 200, 400) }"></div>
         </div>
       </div>
 
@@ -74,12 +74,12 @@
     <div class="db-log">
       <div class="db-log-header">Event Log</div>
       <div class="db-log-body">
-        <div @each="event of events.value" @key="event.id" @class="'db-event db-event--' + event.level">
+        <div @each="event of events" @key="event.id" @class="'db-event db-event--' + event.level">
           <div class="db-event-dot"></div>
           <span class="db-event-time">{{event.time}}</span>
           <span class="db-event-msg">{{event.message}}</span>
         </div>
-        <div @if="!events.value.length" class="db-event-empty">Waiting for data...</div>
+        <div @if="!events.length" class="db-event-empty">Waiting for data...</div>
       </div>
     </div>
 

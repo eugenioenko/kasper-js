@@ -1,5 +1,5 @@
 <template>
-  <div class="modal-overlay" @if="args.isOpen.value" @on:click.self="args.onClose()">
+  <div class="modal-overlay" @if="args.isOpen" @on:click.self="args.onClose()">
     <div class="modal-content">
       <div class="modal-header">
         <h2>{{ args.title ?? 'Dialog' }}</h2>

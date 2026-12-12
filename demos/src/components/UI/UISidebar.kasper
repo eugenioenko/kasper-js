@@ -10,7 +10,7 @@
       <a @each="link of links"
          @on:click.prevent="args.onNavigate(link.path)"
          @href="link.path"
-         @class="args.currentPath.value === link.path ? 'active' : ''">
+         @class="args.currentPath === link.path ? 'active' : ''">
         <span class="nav-icon">{{link.icon}}</span>
         {{link.label}}
       </a>

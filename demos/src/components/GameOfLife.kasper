@@ -4,8 +4,8 @@
       <h1>Conway's Game of Life</h1>
 
       <div class="controls">
-        <ui-button @:onClick="togglePlay" @:variant="isPlaying.value ? 'danger' : 'success'">
-          {{ isPlaying.value ? 'Stop' : 'Start' }}
+        <ui-button @:onClick="togglePlay" @:variant="isPlaying ? 'danger' : 'success'">
+          {{ isPlaying ? 'Stop' : 'Start' }}
         </ui-button>
         <ui-button @:onClick="step" @:variant="'primary'">Step</ui-button>
         <ui-button @:onClick="randomize" @:variant="'secondary'">Randomize</ui-button>
@@ -14,53 +14,53 @@
 
       <div class="mode-row">
         <label class="mode-label">
-          <input type="checkbox" @checked="useRender.value" @on:change="toggleMode($event)" />
+          <input type="checkbox" @checked="useRender" @on:change="toggleMode($event)" />
           Use <code>render()</code> instead of signals
         </label>
-        <span @class="'mode-badge ' + (useRender.value ? 'render' : 'signal')">
-          {{ useRender.value ? 'manual render()' : 'fine-grained signals' }}
+        <span @class="'mode-badge ' + (useRender ? 'render' : 'signal')">
+          {{ useRender ? 'manual render()' : 'fine-grained signals' }}
         </span>
       </div>
 
       <div class="mode-row">
         <label class="mode-label">
-          <input type="checkbox" @checked="useKey.value" @on:change="useKey.value = $event.target.checked" />
+          <input type="checkbox" @checked="useKey" @on:change="useKey = $event.target.checked" />
           Use <code>@key</code> on cells
         </label>
-        <span @class="'mode-badge ' + (useKey.value ? 'signal' : 'render')">
-          {{ useKey.value ? 'keyed reconciliation' : 'full rebuild' }}
+        <span @class="'mode-badge ' + (useKey ? 'signal' : 'render')">
+          {{ useKey ? 'keyed reconciliation' : 'full rebuild' }}
         </span>
       </div>
 
-      <p @if="useRender.value" class="render-warning">
+      <p @if="useRender" class="render-warning">
         ⚠️ <strong>render() mode:</strong> every tick destroys and rebuilds all 2,500 cells from scratch.
         Expect low FPS — this is intentional and demonstrates why fine-grained signals exist.
       </p>
-      <p @if="!useKey.value && !useRender.value" class="render-warning">
+      <p @if="!useKey && !useRender" class="render-warning">
         ⚠️ <strong>No @key:</strong> every tick destroys and rebuilds all 2,500 cell DOM nodes.
         Expect lower FPS — this shows why keyed reconciliation matters.
       </p>
 
       <div class="stats">
-        <span>Gen <strong>{{ generation.value }}</strong></span>
+        <span>Gen <strong>{{ generation }}</strong></span>
         <span class="stat-sep">|</span>
-        <span>FPS <strong>{{ fps.value }}</strong></span>
+        <span>FPS <strong>{{ fps }}</strong></span>
         <span class="stat-sep">|</span>
         <span>50 × 50</span>
       </div>
     </div>
 
     <div class="grid">
-      <void @if="useKey.value">
+      <void @if="useKey">
         <div
-          @each="cell with i of grid.value" @key="i"
+          @each="cell with i of grid" @key="i"
           @class="'cell ' + (cell ? 'alive' : 'dead')"
           @on:click="toggleCell(i)"
         ></div>
       </void>
-      <void @if="!useKey.value">
+      <void @if="!useKey">
         <div
-          @each="cell with i of grid.value"
+          @each="cell with i of grid"
           @class="'cell ' + (cell ? 'alive' : 'dead')"
           @on:click="toggleCell(i)"
         ></div>

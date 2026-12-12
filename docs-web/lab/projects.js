@@ -46,8 +46,8 @@ export const gallery = {
     "Bind form fields to writable signals.",
     `<section><label>Name <input @bind="name" /></label>
     <label><input type="checkbox" @bind="subscribed" /> Subscribe</label>
-    <p>Hello {{name.value}}</p>
-    <p @if="subscribed.value">Newsletter enabled</p></section>`,
+    <p>Hello {{name}}</p>
+    <p @if="subscribed">Newsletter enabled</p></section>`,
     `name = signal("Sam");
   subscribed = signal(false);`,
   ),
@@ -74,10 +74,10 @@ export const gallery = {
     "Trace a signal and its computed value.",
     `<article>
     <small>COFFEE CLUB</small>
-    <h1>{{cups.value}} cups</h1>
-    <p>Total · ${"$"}{{total.value}}</p>
+    <h1>{{cups}} cups</h1>
+    <p>Total · ${"$"}{{total}}</p>
     <button @on:click="add()">Add a cup</button>
-    <button class="clear" @on:click="cups.value = 0">Reset</button>
+    <button class="clear" @on:click="cups = 0">Reset</button>
   </article>`,
     `cups = signal(2);
   total = this.computed(() => this.cups.value * 4);
@@ -99,12 +99,12 @@ p { color: #665d70; margin: 4px 0 24px }
     `<section>
     <h1>Reading list</h1>
     <form @on:submit.prevent="add()">
-      <input aria-label="Book" @value="book.value"
-        @on:input="book.value = $event.target.value" />
+      <input aria-label="Book" @value="book"
+        @on:input="book = $event.target.value" />
       <button>Add</button>
     </form>
-    <p @if="!books.value.length">All caught up</p>
-    <p @each="title of books.value" @key="title">
+    <p @if="!books.length">All caught up</p>
+    <p @each="title of books" @key="title">
       {{title}} <button @on:click="remove(title)">Done</button>
     </p>
   </section>`,
@@ -124,9 +124,9 @@ p { color: #665d70; margin: 4px 0 24px }
     "Theme switch",
     "Basics",
     "Bind styles and respond to a click.",
-    `<div @class="dark.value ? 'night' : 'day'">
-    <h1>{{dark.value ? 'Good night' : 'Good day'}}</h1>
-    <button @on:click="dark.value = !dark.value">Switch theme</button>
+    `<div @class="dark ? 'night' : 'day'">
+    <h1>{{dark ? 'Good night' : 'Good day'}}</h1>
+    <button @on:click="dark = !dark">Switch theme</button>
   </div>`,
     "dark = signal(false);",
     "div { padding: 2rem; border-radius: 18px }\n.night { background:#202334; color:white }\n.day { background:#fff1be }",
@@ -140,8 +140,8 @@ p { color: #665d70; margin: 4px 0 24px }
     "",
     {
       "Team.kasper": `<template>
-  <p>{{args.team}} · {{score.value}}
-    <button @on:click="score.value++">Score</button>
+  <p>{{args.team}} · {{score}}
+    <button @on:click="score++">Score</button>
   </p>
 </template>
 <script>
@@ -160,12 +160,12 @@ export class Team extends Component { score = signal(0); }
     "Shared store",
     "Intermediate",
     "Import signals from a TypeScript module.",
-    '<button @on:click="vote()">Votes · {{votes.value}}</button>',
+    '<button @on:click="vote()">Votes · {{votes}}</button>',
     "",
     "",
     {
       "App.kasper": `<template>
-  <button @on:click="vote()">Votes · {{votes.value}}</button>
+  <button @on:click="vote()">Votes · {{votes}}</button>
 </template>
 <script>
 import { Component } from 'kasper-js';
@@ -180,7 +180,7 @@ export class Demo extends Component {}
     "Lifecycle clock",
     "Advanced",
     "Manage a timer and clean up on removal.",
-    "<h1>{{time.value}}</h1>",
+    "<h1>{{time}}</h1>",
     `time = signal(new Date().toLocaleTimeString());
   timer?: number;
   onMount() {
@@ -284,35 +284,35 @@ export const lessons = [
   demo(
     "Read a signal",
     "1",
-    "Replace the dash with {{score.value}} so the output displays 7.",
+    "Replace the dash with {{score}} so the output displays 7.",
     "<output>–</output>",
     "score = signal(7);",
   ),
   demo(
     "Handle an event",
     "2",
-    'Add @on:click="score.value++" to the button. Click it twice in the preview.',
-    "<button>{{score.value}}</button>",
+    'Add @on:click="score++" to the button. Click it twice in the preview.',
+    "<button>{{score}}</button>",
     "score = signal(0);",
   ),
   demo(
     "Derive a total",
     "3",
     "Change the computed expression to multiply quantity by 4. Then click Add once.",
-    '<button @on:click="qty.value++">Add</button><output>{{total.value}}</output>',
+    '<button @on:click="qty++">Add</button><output>{{total}}</output>',
     "qty = signal(2);\n  total = this.computed(() => this.qty.value);",
   ),
   demo(
     "Bind an input",
     "4",
     'Add @bind="name" to the input, then type Ada.',
-    "<label>Name <input /></label><output>{{name.value}}</output>",
+    "<label>Name <input /></label><output>{{name}}</output>",
     "name = signal('');",
   ),
   demo(
     "Render a list",
     "5",
-    'Put @each="fruit of fruits.value" on the li and replace the dash with {{fruit}}.',
+    'Put @each="fruit of fruits" on the li and replace the dash with {{fruit}}.',
     "<ul><li>–</li></ul>",
     "fruits = signal(['Pear', 'Fig', 'Plum']);",
   ),

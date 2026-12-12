@@ -11,18 +11,18 @@
         <input
           type="text"
           class="tp-input"
-          @value="message.value"
-          @on:input="message.value = $event.target.value"
+          @value="message"
+          @on:input="message = $event.target.value"
           placeholder="Type your message..."
           @ref="inputEl"
         />
-        <select class="tp-select" @on:change="type.value = $event.target.value">
+        <select class="tp-select" @on:change="type = $event.target.value">
           <option value="info">Info</option>
           <option value="success">Success</option>
           <option value="warning">Warning</option>
           <option value="error">Error</option>
         </select>
-        <button type="submit" class="tp-btn tp-btn--primary" @disabled="!message.value.trim()">
+        <button type="submit" class="tp-btn tp-btn--primary" @disabled="!message.trim()">
           Send
         </button>
       </form>

@@ -16,7 +16,7 @@
         </div>
         <div class="hx-stat">
           <span class="hx-stat-label">Offset</span>
-          <span class="hx-stat-value">{{ offsetY.value }}px</span>
+          <span class="hx-stat-value">{{ offsetY }}px</span>
         </div>
       </div>
     </div>
@@ -29,8 +29,8 @@
 
       <div class="hx-scroll" @ref="scrollEl" @on:scroll="onScroll($event)">
         <div class="hx-phantom" @style="'height: ' + totalHeight + 'px'">
-          <div class="hx-viewport" @style="'transform: translateY(' + offsetY.value + 'px)'">
-            <div @each="row of visibleRows.value" @key="row.index" class="hx-row">
+          <div class="hx-viewport" @style="'transform: translateY(' + offsetY + 'px)'">
+            <div @each="row of visibleRows" @key="row.index" class="hx-row">
               <div class="hx-index">{{ row.index }}</div>
               <div @each="cell of row.cells" @class="'hx-cell' + (cell.highlight ? ' hx-cell--hi' : '')">
                 {{ cell.value }}

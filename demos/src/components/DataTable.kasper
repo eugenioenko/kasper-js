@@ -12,7 +12,7 @@
       <select class="dt-select" @on:change="onDeptFilter($event)">
         <option @each="dept of departments" @value="dept">{{ dept }}</option>
       </select>
-      <span class="dt-count">{{ filteredSorted.value.length }} employees</span>
+      <span class="dt-count">{{ filteredSorted.length }} employees</span>
     </div>
 
     <div class="dt-wrapper">
@@ -22,14 +22,14 @@
             <th
               @each="col of columns"
               @on:click="sort(col.key)"
-              @class="'dt-th' + (sortColumn.value === col.key ? ' dt-th--sorted' : '')"
+              @class="'dt-th' + (sortColumn === col.key ? ' dt-th--sorted' : '')"
             >
-              {{ col.label }}{{ sortColumn.value === col.key ? (sortDir.value === 'asc' ? ' ↑' : ' ↓') : '' }}
+              {{ col.label }}{{ sortColumn === col.key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : '' }}
             </th>
           </tr>
         </thead>
         <tbody>
-          <tr @each="row of rows.value" class="dt-row">
+          <tr @each="row of rows" class="dt-row">
             <td class="td-name">{{ row.name }}</td>
             <td>{{ row.department }}</td>
             <td>{{ row.role }}</td>
@@ -39,7 +39,7 @@
             </td>
             <td>{{ row.joined }}</td>
           </tr>
-          <tr @if="rows.value.length === 0">
+          <tr @if="rows.length === 0">
             <td colspan="6" class="dt-empty">No employees match your search.</td>
           </tr>
         </tbody>
@@ -47,15 +47,15 @@
     </div>
 
     <div class="dt-footer">
-      <span class="dt-page-info">Page {{ page.value }} of {{ totalPages.value }}</span>
+      <span class="dt-page-info">Page {{ page }} of {{ totalPages }}</span>
       <div class="dt-pagination">
-        <ui-button @:onClick="prevPage" @:variant="'outline'" @:disabled="page.value === 1">← Prev</ui-button>
+        <ui-button @:onClick="prevPage" @:variant="'outline'" @:disabled="page === 1">← Prev</ui-button>
         <button
-          @each="p of pageNumbers.value"
+          @each="p of pageNumbers"
           @on:click="goToPage(p)"
-          @class="'pg-btn' + (page.value === p ? ' pg-btn--active' : '')"
+          @class="'pg-btn' + (page === p ? ' pg-btn--active' : '')"
         >{{ p }}</button>
-        <ui-button @:onClick="nextPage" @:variant="'outline'" @:disabled="page.value === totalPages.value">Next →</ui-button>
+        <ui-button @:onClick="nextPage" @:variant="'outline'" @:disabled="page === totalPages">Next →</ui-button>
       </div>
     </div>
   </div>

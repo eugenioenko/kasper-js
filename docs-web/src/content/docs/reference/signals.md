@@ -156,7 +156,7 @@ class Counter extends Component {
 Template bindings track signals automatically — no subscriptions needed in the template:
 
 ```html
-<p>{{count.value}} × 2 = {{double.value}}</p>
+<p>{{count}} × 2 = {{double}}</p>
 <button @on:click="increment()">+</button>
 ```
 

@@ -13,7 +13,7 @@
     "vite-plugin-kasper": "latest"
   },
   "dependencies": {
-    "kasper-js": "^0.3.24",
+    "kasper-js": "https://codeload.github.com/eugenioenko/kasper-js/tar.gz/90926a74795b49f4ed13d78b2d793d23b59067bc",
     "marked": "^17.0.4",
     "zod": "^4.3.6"
   }
