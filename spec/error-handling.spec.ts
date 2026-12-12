@@ -316,18 +316,22 @@ describe("Runtime binding diagnostics", () => {
     expect(err.message).toContain("incremnt is not a function");
   });
 
-  it("routes rejected event promises to the owning component with their cause", async () => {
+  it("routes rejected event and lifecycle promises to the owning component", async () => {
     const handler = vi.fn();
     const failure = new Error("offline");
     class Form extends Component {
       static template = '<button @on:click="send()">Send</button>';
       onError = handler;
+      async onMount() { throw failure; }
       async send() { throw failure; }
+      async onDestroy() { throw failure; }
     }
     const root = document.createElement("div");
-    App({ root, registry: { "kasper-app": { component: Form } } });
+    const form = App({ root, registry: { "kasper-app": { component: Form } } });
     root.querySelector("button")!.click();
+    form.transpiler!.destroy(root);
     await nextTick();
+    expect(handler.mock.calls.map(([, phase]) => phase)).toEqual(["render", "event", "render"]);
     expect(handler).toHaveBeenCalledWith(expect.objectContaining({
       code: "K007-1", cause: failure, directive: "@on:click"
     }), "event");

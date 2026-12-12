@@ -15,7 +15,7 @@ import { bindings, captureSlots } from "./template-bindings";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, flushSync, isBatching, isUpdating } from "./scheduler";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
-import { handleError, type ErrorHandlerFn } from "./error-handler";
+import { observeResult, handleError, type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
 
 // Different apps can synchronously claim the same root during construction
@@ -103,8 +103,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           const scope = this.interpreter.scope = new Scope(parent, instance);
           scope.set("$instance", instance);
           flushSync(() => this.createSiblings(nodes, element));
-          if (initial && !pass && !signal?.aborted) instance.onMount?.();
-          if (!pending && !signal?.aborted && !isUpdating(instance)) instance.onRender?.();
+          if (initial && !pass && !signal?.aborted) observeResult(instance.onMount?.(), instance);
+          if (!pending && !signal?.aborted && !isUpdating(instance)) observeResult(instance.onRender?.(), instance);
           pass++;
         } while (pending && !signal?.aborted);
       } catch (error) {
@@ -670,17 +670,19 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     return result;
   }
 
+  // A pending result must not hold the event's row scope after removal.
+  private eventReporter(instance: Component, attr: KNode.Attribute) {
+    return (error: unknown) => handleError(bindingError(error, instance, attr, this.mode), "event", instance);
+  }
+
   private createEventListener(element: Node, attr: KNode.Attribute): void {
     const owner = this.interpreter.scope;
     const instance = owner.get("$instance");
     bindEvent(element, attr.name, instance?.$abortController?.signal, event => {
       const listenerScope = new CallbackScope(owner, { $event: event });
-      const report = (error: unknown) => {
-        handleError(bindingError(error, instance, attr, this.mode), "event", instance);
-      };
+      const report = this.eventReporter(instance, attr);
       try {
-        const result = this.interpreter.execute(attr.value, listenerScope);
-        if (typeof result?.then === "function") Promise.resolve(result).catch(report);
+        observeResult(this.interpreter.execute(attr.value, listenerScope), instance, report);
       } catch (error) {
         report(error);
       }

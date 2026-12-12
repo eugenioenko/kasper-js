@@ -1,4 +1,4 @@
-import { handleError } from "./error-handler";
+import { observeResult, handleError } from "./error-handler";
 import { createResource } from "./resource";
 import { batch, signal, Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
 import { Transpiler } from "./transpiler";
@@ -6,14 +6,18 @@ import { KNode } from "./types/nodes";
 
 type Watcher<T> = (newValue: T, oldValue: T) => void;
 
+function reportWatcher(owner: Component, error: unknown) {
+  untracked(() => handleError(error, "watcher", owner));
+}
+
 // Shared signals can be written by another application. Report failures to
 // the observer's owner, including rejections after the initiating event ends.
 function ownedCallback<Args extends unknown[]>(owner: Component, fn: (...args: Args) => unknown) {
-  const report = (error: unknown) => untracked(() => handleError(error, "watcher", owner));
+  const report = reportWatcher.bind(null, owner);
   return (...args: Args) => {
     try {
       const result = fn(...args);
-      if (typeof (result as PromiseLike<unknown>)?.then === "function") Promise.resolve(result).catch(report);
+      if (result) untracked(() => observeResult(result, owner, report));
     } catch (error) {
       bindingFailed(error);
       report(error);

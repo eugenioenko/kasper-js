@@ -1,6 +1,6 @@
 import { refreshComponent, type Component } from "./component";
 import type { Boundary } from "./boundary";
-import { handleError } from "./error-handler";
+import { observeResult, handleError } from "./error-handler";
 
 type Binding = (() => void) & { run?: () => void };
 export interface BoundNode extends Node {
@@ -58,7 +58,7 @@ export function destroyInstance(node: BoundNode) {
   delete node.$kasperInstance;
   instance.$render = undefined;
   try {
-    instance.onDestroy?.();
+    observeResult(instance.onDestroy?.(), instance);
   } catch (error) {
     handleError(error, "render", instance);
   } finally {

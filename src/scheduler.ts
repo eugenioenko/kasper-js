@@ -1,5 +1,5 @@
 import { Component } from "./component";
-import { handleError } from "./error-handler";
+import { observeResult, handleError } from "./error-handler";
 
 type Task = () => void;
 
@@ -14,10 +14,7 @@ let batchingEnabled = true;
 
 function run(instance: Component, task: Task | "onChanges" | "onRender") {
   try {
-    const result: unknown = typeof task === "function" ? task() : instance[task]?.();
-    if (typeof (result as PromiseLike<unknown>)?.then === "function") {
-      Promise.resolve(result).catch(error => handleError(error, "render", instance));
-    }
+    observeResult(typeof task === "function" ? task() : instance[task]?.(), instance);
   } catch (error) {
     handleError(error, "render", instance);
   }
