@@ -9,6 +9,10 @@ Vite plugin: vite-plugin-kasper
 
 ---
 
+## Template signals on main
+
+Templates unwrap signals in expressions, including function arguments, conditions and loops. Use `{{count}}`, `@if="visible"`, `@each="item of items"` and `@on:click="count++"`. Direct `@bind="count"` and `@:qty="count"` retain the signal. Use `@:qty="count.value"` for a snapshot. JavaScript still uses `.value`. Older packages require explicit `.value` in template expressions.
+
 ## Scaffold a new project 
 
 ```bash
@@ -332,7 +336,7 @@ user.value.name = 'Alice';                       // does NOT trigger ✗
 
 <!-- Component args — evaluated ONCE at mount time, not reactive -->
 <!-- Passing signal.value gives the child a snapshot; parent re-renders do NOT update child args -->
-<!-- To pass reactive data, pass the signal itself and read .value inside the child -->
+<!-- Pass a signal directly. The child template reads args.items and JS reads this.args.items.value. -->
 <user-card @:name="user.name" @:items="todos"></user-card>
 <!-- child reads: this.args.name (string snapshot), this.args.items.value (reactive signal) -->
 <!-- Missing args return undefined — always use ?? for defaults: this.args.title ?? 'Default' -->

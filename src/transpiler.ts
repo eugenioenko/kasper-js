@@ -4,10 +4,10 @@ import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
 import { type BoundNode, mounts, destroyChildren, bindingsFor, replaceChildren, firstChild, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed } from "./owned-updates";
-import { keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
+import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
-import { Scope, LocalScope } from "./scope";
+import { Scope, LocalScope, keyedArgs } from "./scope";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl, valueChanged } from "./controls";
 import { effect, retainDependencies, untracked } from "./signal";
@@ -309,7 +309,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
     boundary.track(this.binding(each, () => {
       try {
-        const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
+        const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, "each");
         // Both iterators and keys may read signals. Resolve them under
         // the loop effect before scheduling any DOM changes.
         const pending = keyAttr && new Map<unknown, Scope>();
@@ -474,7 +474,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         if (!insert(parent, element, mount)) return;
 
         if (argsAttr.length && restoreScope.keyed) {
-          keyedArgs.add(args);
+          keyedArgs.set(args, false);
           bindingsFor(element).$kasperRefresh = this.binding(undefined, () => {
             try { Object.assign(args, this.createComponentArgs(argsAttr)); }
             catch (error) {
@@ -549,7 +549,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       if (!node.self) this.createSiblings(node.children, element);
       const binding = attrs.directives["@bind"];
       if (binding) {
-        bindControl(element, () => this.interpreter.execute(binding.value), fn => this.binding(binding, fn));
+        bindControl(element, () => this.interpreter.execute(binding.value, undefined, "reference"), fn => this.binding(binding, fn));
       } else syncControl(element);
       return element;
     } catch (e) {
@@ -569,7 +569,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           /^\s*[\w$.]+\s*\(.*\)\s*$/.test(arg.value) && !arg.value.includes("=>")) {
         console.warn(`[Kasper] @:${key}="${arg.value}" runs during render. Pass a handler.`);
       }
-      result[key] = this.interpreter.execute(arg.value);
+      result[key] = this.interpreter.execute(arg.value, undefined, "reference");
     }
     return result;
   }

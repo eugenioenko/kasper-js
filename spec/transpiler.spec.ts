@@ -2,7 +2,7 @@ import type { Element, Attribute } from "../src/types/nodes";
 import { Component } from "../src/component";
 import { TemplateParser } from "../src/template-parser";
 import { Transpiler } from "../src/transpiler";
-import { signal } from "../src/signal";
+import { computed, signal } from "../src/signal";
 import { nextTick } from "../src/scheduler";
 
 function makeContainer(): HTMLElement {
@@ -548,6 +548,51 @@ describe("Transpiler", () => {
       const list = [{ id: 1 }];
       const container = transpile('<li @each="item of list" @key="item.id">x</li>', { list });
       expect(container.querySelector("li")!.hasAttribute("@key")).toBe(false);
+    });
+  });
+
+  describe("template signal values", () => {
+    it("tracks values in operators, calls, attributes and structural directives", async () => {
+      const n = signal(0), rows = signal(["a"]), index = vi.fn(() => 0);
+      const user = signal<string[] | null>(null), double = computed(() => 2 * n.value);
+      const el = transpile(
+        '<p @title="n + 1">{{n === 0}}/{{double + 1}}/{{user?.[index()] ?? "-"}}</p>' +
+        '<b @if="n">{{rows.join(",")}}</b><i @each="row of rows" @key="row">{{row}}</i>',
+        { n, double, rows, user, index });
+      expect([el.querySelector("p")!.title, el.textContent, index.mock.calls.length]).toEqual(["1", "true/1/-a", 0]);
+      n.value = 2;
+      rows.value = ["x", "y"];
+      user.value = ["A"];
+      await nextTick();
+      expect([el.querySelector("p")!.title, el.textContent]).toEqual(["3", "false/5/Ax,yxy"]);
+    });
+
+    it("writes through signal references once and preserves explicit access", () => {
+      const n = signal(2), cell = signal(4), seen = vi.fn();
+      const data = { n, seen, cells: [cell], i: 0, enabled: signal(false) };
+      const button = transpile(
+        '<button @on:click="seen(n++, ++n, n.value, n.peek()); cells[i++] += n; enabled = !enabled"/>', data
+      ).querySelector("button")!;
+      button.click();
+      expect(seen).toHaveBeenCalledWith(2, 4, 4, 4);
+      expect([data.n === n, data.i, cell.value, data.enabled.value]).toEqual([true, 1, 8, true]);
+    });
+
+    it("keeps bind and forwarded props live when keyed rows are reused", async () => {
+      class Editor extends Component {
+        static template = '<button @on:click="args.n++">{{args.n + 1}}</button><input @bind="args.n"/>';
+        doubled = this.computed(() => this.args.n.value * 2);
+      }
+      const first = signal(1), second = signal(8), rows = signal([first]);
+      const root = makeContainer();
+      new Transpiler({ registry: { "x-editor": { component: Editor } } }).transpile(
+        new TemplateParser().parse('<x-editor @each="n of rows" @key="1" @:n="n"/>'), { rows }, root);
+      const button = root.querySelector("button")!;
+      rows.value = [second];
+      await nextTick();
+      button.click();
+      await nextTick();
+      expect([first.value, second.value, button.textContent, root.querySelector("input")!.value]).toEqual([1, 9, "10", "9"]);
     });
   });
 

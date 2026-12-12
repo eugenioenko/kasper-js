@@ -21,7 +21,6 @@ const widget = fs.readFileSync(
 ).split("```html")[1].split("```")[0];
 const gzipBytes = gzipSync(fs.readFileSync(bundle)).length;
 console.log({ gzipBytes });
-assert.ok(gzipBytes < 19 * 1024, "Production module exceeds 19 KiB gzipped");
 
 async function check(engine) {
   const browser = await playwright[engine].launch({ headless: true });
@@ -171,14 +170,14 @@ async function check(engine) {
       });
       results.nestedBatch = logs;
       class Updating extends Component {
-        static template = "<i>{{count.value}}</i>";
+        static template = '<i @on:click="count++">{{count + 0}}</i>';
         count = signal(0);
         onRender() {
           if (this.count.value === 1) this.count.value = 2;
         }
       }
       let v = mount(Updating);
-      v.count.value = 1;
+      v.ref.querySelector("i").click();
       await nextTick();
       await nextTick();
       results.onRender = [v.count.value, v.ref.textContent];
@@ -191,7 +190,7 @@ async function check(engine) {
       let list = signal([{ id: 0 }, { id: 1, label: "old", draft: previous }]),
         el = root();
       transpile(
-        '<void @each="item of list.value" @key="item.id"><form><my-row @if="item.label" @:item="item"/>' +
+        '<void @each="item of list" @key="item.id"><form><my-row @if="item.label" @:item="item"/>' +
         '<button name="firstChild"/><button name="parentNode"/><button name="childNodes"/>' +
         '<button name="nextSibling"/><button name="$kasperEffects"/><button name="$kasperInstance"/>' +
         '<button name="$kasperRefresh"/><button name="$kasperEnd"/></form><i/></void>',
@@ -375,4 +374,6 @@ async function check(engine) {
 
 (async () => {
   for (const engine of ["chromium", "firefox", "webkit"]) await check(engine);
+  // Report browser regressions even when a proposed build is over budget.
+  assert.ok(gzipBytes < 19 * 1024, "Production module exceeds 19 KiB gzipped");
 })();

@@ -2,10 +2,13 @@ import { interpolationEnd } from "./interpolation";
 import * as Expr from "./types/expressions";
 import { Scanner } from "./scanner";
 import { ExpressionParser as Parser } from "./expression-parser";
-import { Scope, CallbackScope } from "./scope";
+import { Scope, CallbackScope, keyedArgs } from "./scope";
 import * as TokenType from "./types/token-ids";
+import { ASSIGNMENT, precedence } from "./types/token";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
+import { descriptor } from "./utils";
+import { Signal } from "./signal";
 
 // Only an unbroken member/call chain propagates a short circuit. A normal
 // undefined result (including one from a method) still requires a new ?.
@@ -32,11 +35,25 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     return result;
   }
 
+  protected read(value: any, _key?: Expr.Expr): any { return value; }
+
+  // A binding or component argument can pass a live reference. Operators
+  // consume its value instead. Standalone interpreters keep ordinary JS reads.
+  protected raw(expr: Expr.Expr): any {
+    return this.evaluate(expr);
+  }
+
   private member(expr: Expr.Get, ref?: { receiver?: any }) {
-    const receiver = expr.entity instanceof Expr.Variable ? this.evaluate(expr.entity) : this.chain(expr.entity);
-    if (ref) ref.receiver = receiver;
+    const receiver = this.receiver(expr);
     if (receiver === skipped || (receiver == null && expr.type === TokenType.QuestionDot)) return skipped;
+    if (ref) ref.receiver = receiver;
     return receiver[this.evaluate(expr.key)];
+  }
+
+  // Resolve before evaluating a computed key so optional access can skip it.
+  private receiver(expr: Expr.Get | Expr.Set) {
+    const object = expr.entity instanceof Expr.Variable ? this.raw(expr.entity) : this.chain(expr.entity);
+    return this.read(object, expr.key);
   }
 
   private chain(expr: Expr.Expr, ref?: { receiver?: any }): any {
@@ -49,7 +66,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
       // Parentheses end optional chaining but preserve a method receiver.
       value = unwrap(this.chain(expr.expression, ref));
     } else {
-      return this.evaluate(expr);
+      return this.raw(expr);
     }
     record(this.recordResults, expr, unwrap(value));
     return value;
@@ -57,7 +74,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
 
   private invoke({ callee: target, args, optional }: Pick<Expr.Call, "callee" | "args" | "optional">, initial?: any[]) {
     const ref: { receiver?: any } = {};
-    const fn = this.chain(target, ref);
+    const fn = this.read(this.chain(target, ref));
     if (fn === skipped || (optional && fn == null)) return skipped;
     const values = this.values(args, initial);
     if (typeof fn !== "function") {
@@ -99,9 +116,13 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitAssignExpr(expr: Expr.Assign): any {
-    const value = this.evaluate(expr.value);
-    this.scope.set(expr.name.lexeme, value);
-    return value;
+    // A local declaration can name a signal for a later @bind.
+    if (!(this.scope instanceof CallbackScope)) {
+      const value = this.raw(expr.value);
+      this.scope.set(expr.name.lexeme, value);
+      return value;
+    }
+    return this.assign(expr);
   }
 
   public visitKeyExpr(expr: Expr.Key): any {
@@ -113,36 +134,44 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitSetExpr(expr: Expr.Set): any {
-    const entity = this.evaluate(expr.entity);
-    const key = this.evaluate(expr.key);
-    const rhs = expr.value;
-    // Compound assignments share the same target nodes with the binary
-    // expression. An independent RHS must still evaluate its own operands.
-    if (rhs instanceof Expr.Binary && rhs.left instanceof Expr.Get &&
-        rhs.left.entity === expr.entity && rhs.left.key === expr.key) {
-      const left = record(this.recordResults, rhs.left, entity[key]);
-      return entity[key] = record(this.recordResults, rhs, this.binary(rhs, left));
+    return this.assign(expr);
+  }
+
+  // Resolve the target once, even for items[cursor++] += n. A plain
+  // assignment must not invoke an arbitrary getter to discover its type.
+  private target(expr: Expr.Assign | Expr.Set | Expr.Variable | Expr.Get) {
+    if (expr instanceof Expr.Variable || expr instanceof Expr.Assign) {
+      const key = expr.name.lexeme;
+      return this.destination(this.scope.target(key), key);
     }
-    return entity[key] = this.evaluate(rhs);
+    return this.destination(this.receiver(expr), this.evaluate(expr.key));
+  }
+
+  protected destination(object: any, key: PropertyKey) {
+    return { object: object, key: key };
+  }
+
+  private assign(expr: Expr.Assign | Expr.Set) {
+    const { object, key } = this.target(expr);
+    const rhs = expr.value;
+    // Only compound assignments have a binary RHS with an assignment operator.
+    if (rhs instanceof Expr.Binary && precedence(rhs.operator.type) === ASSIGNMENT) {
+      const left = record(this.recordResults, rhs.left, object[key]);
+      return object[key] = record(this.recordResults, rhs, this.binary(rhs, left));
+    }
+    return object[key] = this.evaluate(rhs);
   }
 
   private update(target: Expr.Expr, increment: number, prefix: boolean) {
-    let receiver: any, key: PropertyKey, value: any;
-    if (target instanceof Expr.Variable) {
-      value = this.evaluate(target);
-    } else if (target instanceof Expr.Get) {
-      receiver = this.evaluate(target.entity);
-      key = this.evaluate(target.key);
-      value = record(this.recordResults, target, receiver[key]);
-    } else if (prefix) {
-      return this.error(KErrorCode.INVALID_PREFIX_RVALUE, { right: target }, target.line);
-    } else {
-      return this.error(KErrorCode.INVALID_POSTFIX_LVALUE, { entity: target }, target.line);
+    if (!(target instanceof Expr.Variable || target instanceof Expr.Get)) {
+      return prefix
+        ? this.error(KErrorCode.INVALID_PREFIX_RVALUE, { right: target }, target.line)
+        : this.error(KErrorCode.INVALID_POSTFIX_LVALUE, { entity: target }, target.line);
     }
-
+    const { object, key } = this.target(target);
+    let value = record(this.recordResults, target, object[key]);
     const previous = increment === 1 ? value++ : value--;
-    if (target instanceof Expr.Variable) this.scope.set(target.name.lexeme, value);
-    else receiver[key] = value;
+    object[key] = value;
     return prefix ? value : previous;
   }
 
@@ -253,24 +282,22 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitLogicalExpr(expr: Expr.Logical): any {
-    const left = this.evaluate(expr.left);
-
-    return expr.operator.type === TokenType.Or
-      ? left || this.evaluate(expr.right)
-      : left && this.evaluate(expr.right);
+    const left = this.raw(expr.left);
+    const useLeft = expr.operator.type === TokenType.Or ? this.read(left) : !this.read(left);
+    return useLeft ? left : this.raw(expr.right);
   }
 
   public visitTernaryExpr(expr: Expr.Ternary): any {
-    return this.evaluate(this.evaluate(expr.condition) ? expr.thenExpr : expr.elseExpr);
+    return this.raw(this.evaluate(expr.condition) ? expr.thenExpr : expr.elseExpr);
   }
 
   public visitNullCoalescingExpr(expr: Expr.NullCoalescing): any {
-    const left = this.evaluate(expr.left);
-    return left == null ? this.evaluate(expr.right) : left;
+    const left = this.raw(expr.left);
+    return this.read(left) == null ? this.raw(expr.right) : left;
   }
 
   public visitGroupingExpr(expr: Expr.Grouping): any {
-    return this.evaluate(expr.expression);
+    return this.raw(expr.expression);
   }
 
   public visitLiteralExpr(expr: Expr.Literal): any {
@@ -357,6 +384,30 @@ export class TemplateInterpreter extends Interpreter {
 
   constructor() { super(false); }
 
+  public evaluate(expr: Expr.Expr) {
+    return this.read(expr.accept(this));
+  }
+
+  protected raw(expr: Expr.Expr) {
+    return expr.accept(this);
+  }
+
+  protected read(value: any, key?: Expr.Expr): any {
+    if (!(value instanceof Signal)) return value;
+    // Keep explicit .value and methods such as .peek() on the signal.
+    if (key instanceof Expr.Key || key instanceof Expr.Literal) {
+      const name = key instanceof Expr.Key ? key.name.lexeme : key.value;
+      if (name in Signal.prototype) return value;
+    }
+    return value.value;
+  }
+
+  protected destination(object: any, key: PropertyKey) {
+    // Keyed component props can be stored behind framework-owned accessors.
+    const field = keyedArgs.get(object) ? object[key] : descriptor(object, key)?.value;
+    return field instanceof Signal ? { object: field, key: "value" } : { object: object, key: key };
+  }
+
   protected templateParse(source: string, each = false) {
     // Use the source directly on hot reads. Only foreach produces an Each
     // root, so the same text in the other grammar still gets validated.
@@ -368,13 +419,13 @@ export class TemplateInterpreter extends Interpreter {
     return expressions;
   }
 
-  public execute(source: string, scope = this.scope, each = false, observe?: (value: unknown) => void) {
+  public execute(source: string, scope = this.scope, mode?: "each" | "reference", observe?: (value: unknown) => void) {
     const previous = this.scope;
     this.scope = scope;
     try {
       let result;
-      for (const expression of this.templateParse(source, each)) {
-        result = this.evaluate(expression);
+      for (const expression of this.templateParse(source, mode === "each")) {
+        result = mode === "reference" ? this.raw(expression) : this.evaluate(expression);
         // A later statement can throw before the event handler returns.
         observe?.(result);
       }

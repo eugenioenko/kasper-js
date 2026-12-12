@@ -2,6 +2,7 @@ import { observeResult, handleError } from "./error-handler";
 import { createResource } from "./resource";
 import { bindingFailed, ownedComputation } from "./owned-updates";
 import { signal, Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
+import { keyedArgs } from "./scope";
 import { Transpiler } from "./transpiler";
 import { KNode } from "./types/nodes";
 
@@ -28,10 +29,10 @@ function ownedCallback<Args extends unknown[]>(owner: Component, fn: (...args: A
 
 // Most props are snapshots. Only reused hosts with component-owned
 // observers need to track replacement of individual argument values.
-export const keyedArgs = /* @__PURE__ */ new WeakSet<object>();
 function lifetime(owner: Component) {
   const args = owner.args;
-  if (keyedArgs.delete(args)) {
+  if (keyedArgs.get(args) === false) {
+    keyedArgs.set(args, true);
     for (const key of Object.keys(args)) {
       const slot = signal(args[key]);
       Object.defineProperty(args, key, {

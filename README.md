@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 - **Run a widget from one ES module.** The core includes routing, slots and lazy components. Add the Vite plugin for `.kasper` components, scoped CSS and hot updates.
-- **Follow the data.** Read `count.value` in a template, pass a writable signal to `@bind` or inspect subscriptions in the playground. Component effects, watchers and resources clean up on teardown.
+- **Follow the data.** Read `{{ count }}` in a [template](https://kasperjs.top/guides/templates/#signals-in-templates) and `count.value` in JavaScript, pass a writable signal to `@bind` or inspect subscriptions in the playground. Component effects, watchers and resources clean up on teardown.
 - **Debug a binding.** [Search the error lab](https://kasperjs.top/reference/error-lab/) for a failing example, a correction and a runnable project. Use `kasper-check --json --warnings src` for tooling.
 - **Check availability.** The playground and exported ZIP use the repository builds. Features on main may precede npm releases.
 

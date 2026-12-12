@@ -49,7 +49,7 @@ export function eventBinding(attr: Attribute) {
       listenerScope.values.$event = event;
       const report = reportEvent.bind(null, renderer, instance, attr);
       try {
-        interpreter.execute(attr.value, listenerScope, false, result => observeResult(result, instance, report));
+        interpreter.execute(attr.value, listenerScope, undefined, result => observeResult(result, instance, report));
       } catch (error) {
         report(error);
       }

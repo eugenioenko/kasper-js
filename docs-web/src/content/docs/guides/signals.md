@@ -13,7 +13,7 @@ A `signal` is a writable piece of state. In a component, you declare signals as 
 <!-- Counter.kasper -->
 <template>
   <div class="counter">
-    <p>Count: {{count.value}}</p>
+    <p>Count: {{count}}</p>
     <button @on:click="increment()">+</button>
   </div>
 </template>
@@ -32,6 +32,8 @@ export class Counter extends Component {
 ```
 
 [Run this component in the playground →](/playground/?guide=signals)
+
+In templates, `{{ count }}` displays the current number and `count++` updates it. JavaScript methods still use `this.count.value`. See [signals in templates](/guides/templates/#signals-in-templates) for passing references, binding inputs and updating existing code.
 
 ### peek()
 

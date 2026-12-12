@@ -2,7 +2,6 @@ import { Signal } from "./signal";
 import { Transpiler } from "./transpiler";
 import { KNode } from "./types/nodes";
 type Watcher<T> = (newValue: T, oldValue: T) => void;
-export declare const keyedArgs: WeakSet<object>;
 interface ComponentArgs<TArgs extends Record<string, any> = Record<string, any>> {
     args: TArgs;
     $abortController?: AbortController;
