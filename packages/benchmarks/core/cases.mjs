@@ -65,6 +65,13 @@ for (const [name, value, expected] of [
   if (name === "multiple") add("text/fresh", () => visitor.render({ value }), result => result === expected);
 }
 
+// Cycle through more strings than the syntax cache can hold. Expressions
+// stay the same while the surrounding text changes on every visit.
+const labels = Array.from({ length: 1024 }, (_, i) => ({ value: i + ": {{row.name}} ({{row.id}})" }));
+let label = 0;
+add("text/rotating", () => visitor.render(labels[label++ % labels.length]),
+  value => value === (label - 1) % labels.length + ": Ada (7)");
+
 add("expression/key", () => visitor.execute("row.id", local), value => value === 7);
 add("expression/reference", () => visitor.execute("row.name", local, "reference"), value => value === row.name);
 add("expression/statements", () => visitor.execute("row.id; row.name", local), value => value === "Ada");
