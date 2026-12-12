@@ -23,7 +23,9 @@ export class ExpressionParser {
     this.current = 0;
     this.tokens = tokens;
     this.source = source;
-    const expressions: Expr.Expr[] = [];
+    if (this.peek().type === TokenType.Eof) return [];
+    // Most bindings hold one expression. Grow the array only for additional statements.
+    const expressions = [this.expression()];
     while (this.peek().type !== TokenType.Eof) {
       expressions.push(this.expression());
     }

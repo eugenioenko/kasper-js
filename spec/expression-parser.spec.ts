@@ -461,6 +461,10 @@ describe("ExpressionParser", () => {
   });
 
   describe("multiple expressions", () => {
+    it("returns no expressions for comment-only input", () => {
+      expect(parseAll("  /* nothing to run */  ")).toEqual([]);
+    });
+
     it("semicolon separates multiple expressions", () => {
       const exprs = parseAll("1; 2");
       expect(exprs).toHaveLength(2);
