@@ -53,3 +53,16 @@ Chromium 151.0.7922.34 on Linux, AMD Ryzen 7 6800H. Before is `d434594`, after i
 The scanner compares ASCII character codes. The template visitor reads fixed property names directly, reducing calls to `evaluate` from 4,002 to 2,002 on the 1,000-row list. The template parser advances the column once per name. Single-callback signal flushes pop the queued function so the array can reuse its storage.
 
 Parser, scope and DOM insertion trials did not give consistent improvements and were discarded. Identical-build comparisons varied by up to about 8% in some cases. In particular, the member parser timing rose 7.3% with no changes to its implementation. The detached cell mount showed no clear speedup. This pass did not rerun comparisons against other frameworks.
+
+## Expression parser follow-up
+
+After the first pass, the parser started allocating a single-entry result for the common one-expression case. It now dispatches unary operators by token type and reuses the next token when parsing calls, property reads and indexes. The existing precedence rules are unchanged.
+
+Compared `40dbd72` with `db90eda` using three runs of `pnpm bench:core --before 40dbd72 --full --allocations parser expression/fresh`. Medians and units follow the first pass. The fresh-expression case also includes interpreter setup, scanning and evaluation.
+
+| Case | Before ns | After ns | Time change | Before B | After B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| expression/fresh | 655.5 | 609.4 | -7.0% | 1192 | 1125 |
+| parser/conditional | 124.7 | 88.7 | -28.9% | 277 | 212 |
+| parser/member | 59.1 | 40.9 | -30.7% | 159 | 96 |
+| parser/mixed | 408.3 | 295.0 | -27.8% | 669 | 628 |
