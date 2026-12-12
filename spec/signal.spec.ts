@@ -253,3 +253,29 @@ describe("Signals", () => {
     });
   });
 });
+
+it("defers nested batches until the outermost batch finishes", () => {
+  const n = signal(0);
+  const seen: number[] = [];
+  effect(() => seen.push(n.value));
+  batch(() => {
+    n.value = 1;
+    batch(() => { n.value = 2; });
+    n.value = 3;
+  });
+  expect(seen).toEqual([0, 3]);
+});
+
+it("does not resurrect subscriptions stopped inside a batch", () => {
+  const n = signal(0);
+  const seen = vi.fn();
+  const stop = effect(() => seen(n.value));
+  const unwatch = n.onChange(seen);
+  batch(() => {
+    n.value++;
+    stop();
+    unwatch();
+  });
+  n.value++;
+  expect(seen).toHaveBeenCalledOnce();
+});

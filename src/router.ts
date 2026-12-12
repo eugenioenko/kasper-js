@@ -1,4 +1,5 @@
 import { Component, ComponentClass } from "./component";
+import { handleError } from "./error-handler";
 
 export interface RouteConfig {
   path: string;
@@ -28,6 +29,7 @@ export function matchPath(pattern: string, pathname: string): Record<string, str
 }
 
 export class Router extends Component {
+  private navigation = 0;
   private routes: RouteConfig[] = [];
 
   setRoutes(routes: RouteConfig[]): void {
@@ -42,13 +44,21 @@ export class Router extends Component {
   }
 
   private async _navigate(): Promise<void> {
+    const current = ++this.navigation;
     const pathname = window.location.pathname;
     for (const route of this.routes) {
       const params = matchPath(route.path, pathname);
       if (params === null) continue;
       if (route.guard) {
-        const allowed = await route.guard();
-        if (!allowed) return;
+        try {
+          if (!await route.guard()) return;
+        } catch (error) {
+          if (current === this.navigation && !this.$abortController.signal.aborted) {
+            handleError(error, "render", this);
+          }
+          return;
+        }
+        if (current !== this.navigation || this.$abortController.signal.aborted) return;
       }
       this._mount(route.component, params);
       return;

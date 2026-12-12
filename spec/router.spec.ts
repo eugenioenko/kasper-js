@@ -196,3 +196,24 @@ describe("Router template integration", () => {
     expect(container.textContent).toContain("Home");
   });
 });
+
+describe("Pending route guards", () => {
+  it.each(["new navigation", "abort"])("discards a stale match after %s", async (reason) => {
+    const container = document.createElement("div");
+    const router = new Router({ args: {}, ref: container, transpiler: new Transpiler() });
+    let finish!: (allowed: boolean) => void;
+    class Old extends Component { static template = "old"; }
+    class Current extends Component { static template = "current"; }
+    router.setRoutes([{ path: "*", component: Old, guard: () => new Promise(r => { finish = r; }) }]);
+    router.onMount();
+    if (reason === "abort") router.$abortController.abort();
+    else {
+      router.setRoutes([{ path: "*", component: Current }]);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
+    finish(true);
+    await Promise.resolve();
+    expect(container.textContent).toBe(reason === "abort" ? "" : "current");
+    router.$abortController.abort();
+  });
+});

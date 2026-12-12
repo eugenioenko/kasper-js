@@ -3,36 +3,49 @@ import { handleError } from "./error-handler";
 
 type Task = () => void;
 
-const queue = new Map<Component, Task[]>();
+const queue = new Map<Component, Map<object, Task>>();
 const nextTickCallbacks: Task[] = [];
+let updating: Component | undefined;
+let currentTasks: Map<object, Task> | undefined;
+let processed: Set<object> | undefined;
 let isScheduled = false;
 let batchingEnabled = true;
 
 function flush() {
-  isScheduled = false;
-
-  // 1. Process component updates
-  for (const [instance, tasks] of queue.entries()) {
+  // Delete each bucket before running it. A hook may enqueue another update
+  // for this component, which must finish before nextTick resolves.
+  const passes = new Map<Component, number>();
+  for (const [instance, tasks] of queue) {
+    queue.delete(instance);
+    if (instance.$abortController?.signal.aborted) continue;
+    const count = (passes.get(instance) ?? 0) + 1;
+    passes.set(instance, count);
+    if (count > 100) {
+      if (count === 101) handleError(new Error("Recursive component update limit exceeded"), "render", instance);
+      continue;
+    }
     try {
-      // Call pre-update hook (only for reactive updates, not first mount)
-      if (typeof instance.onChanges === "function") {
-        instance.onChanges();
+      updating = instance;
+      currentTasks = tasks;
+      processed = new Set();
+      try {
+        instance.onChanges?.();
+        for (const [binding, task] of tasks) {
+          if (instance.$abortController?.signal.aborted) break;
+          processed.add(binding);
+          task();
+        }
+      } finally {
+        updating = undefined;
+        currentTasks = undefined;
+        processed = undefined;
       }
-
-      // Run all surgical DOM updates for this component
-      for (const task of tasks) {
-        task();
-      }
-
-      // Call post-update hook
-      if (typeof instance.onRender === "function") {
-        instance.onRender();
-      }
+      if (!instance.$abortController?.signal.aborted) instance.onRender?.();
     } catch (e) {
-      handleError(e, 'render', instance);
+      handleError(e, "render", instance);
     }
   }
-  queue.clear();
+  isScheduled = false;
 
   // 2. Process nextTick callbacks
   const callbacks = nextTickCallbacks.splice(0);
@@ -45,7 +58,7 @@ function flush() {
   }
 }
 
-export function queueUpdate(instance: Component, task: Task) {
+export function queueUpdate(instance: Component, task: Task, binding?: object) {
   if (!batchingEnabled) {
     task();
     // During sync mount, we don't call onChanges or onRender here.
@@ -53,10 +66,15 @@ export function queueUpdate(instance: Component, task: Task) {
     return;
   }
 
-  if (!queue.has(instance)) {
-    queue.set(instance, []);
+  // New bindings created by a structural directive belong to its render.
+  if (binding && updating === instance && currentTasks && !processed?.has(binding)) {
+    currentTasks.set(binding, task);
+    return;
   }
-  queue.get(instance)!.push(task);
+  if (!queue.has(instance)) {
+    queue.set(instance, new Map());
+  }
+  queue.get(instance)!.set(binding ?? {}, task);
 
   if (!isScheduled) {
     isScheduled = true;
