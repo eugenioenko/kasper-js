@@ -641,3 +641,17 @@ Only the intended empty-comment cases changed. No new default tests.
   remains synchronous with a fresh AbortError named by the framework.
   Forwarded/aliased slots, lazy replacements, HMR and 746 tests passed.
   Production gzip 19,454 bytes.
+
+### Development hot replacement
+
+- #125 passed in 80 s. If the second host failed during a hot edit, the
+  first and newly mounted hosts used the failed module. Restore the live
+  class, script and styles before rebuilding affected hosts from their
+  original snapshots. Preserve child identity across CSS-only edits.
+- Keep contexts only for tracked live instances. Cancel subscriptions on
+  failed construction and when hooks supersede a host. Independent
+  Chromium probes recovered all four roots after eight failed edits,
+  aborted 28/28 owners and reduced retained parents and rows from 25 to
+  zero. A rollback constructor can itself fail, which is reported separately.
+- Extended the existing Vite check without more saves. Hot replacement,
+  playground integration and production isolation passed. No runtime change.

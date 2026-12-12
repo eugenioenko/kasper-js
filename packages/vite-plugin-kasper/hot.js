@@ -10,7 +10,7 @@ function observe(transpiler) {
   instrumented.add(transpiler);
   const render = transpiler.renderComponentInstance;
   transpiler.renderComponentInstance = function (instance, nodes, host, scope, slots, branch = this.branch) {
-    contexts.set(instance, { scope, slots, branch });
+    if (contexts.has(instance)) contexts.set(instance, { scope, slots, branch });
     return render.call(this, instance, nodes, host, scope, slots, branch);
   };
   // A component can be absent during an edit (e.g. hidden by @if).
@@ -74,40 +74,48 @@ function remember(host) {
 function track(record, instance) {
   observe(instance.transpiler);
   record.instances.add(instance);
-  instance.$abortController.signal.addEventListener("abort", () => record.instances.delete(instance), { once: true });
+  contexts.set(instance, null);
+  instance.$abortController.signal.addEventListener("abort", () => {
+    record.instances.delete(instance);
+    contexts.delete(instance);
+  }, { once: true });
 }
 
-function replace(record, old, K) {
+// Both the edit and its rollback read from the original host snapshot.
+// The attempted template may have removed fields, inputs or entire children.
+function replace(record, snapshot, K) {
+  const { old, restore, context } = snapshot;
   const { ref: host, args, transpiler } = old;
-  if (!host || host.$kasperInstance !== old) return;
-  const context = contexts.get(old);
-  const restore = remember(host);
   const nodes = new K.TemplateParser().parse(record.current.template ?? "");
-  const next = new record.live({ ref: host, args, transpiler });
-  copySignals(old, next, K);
-  transpiler.destroyInstance(host);
-  transpiler.destroy(host);
-  host.replaceChildren();
-  host.$kasperInstance = next;
-  if (context) {
-    try {
-      transpiler.bindMethods(next);
-      transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots, context.branch);
-    } catch (error) {
-      // A failed mount was disposed. Restore the last working class so the
-      // next edit still has a live target and the user's state survives.
-      if (next.$abortController.signal.aborted && host.parentNode && !host.$kasperInstance) {
-        const previous = new old.constructor({ ref: host, args, transpiler });
-        track(record, previous);
-        copySignals(old, previous, K);
-        host.$kasperInstance = previous;
-        transpiler.bindMethods(previous);
-        const priorNodes = new K.TemplateParser().parse(old.constructor.template ?? "");
-        transpiler.renderComponentInstance(previous, priorNodes, host, context.scope, context.slots, context.branch);
-        restore(K);
-      }
-      throw error;
+  const scope = host.getAttribute("data-k-scope");
+  const occupant = host.$kasperInstance;
+  const stale = expected => host.$kasperEffects === null || !host.parentNode || host.$kasperInstance !== expected;
+  // Field initializers can subscribe even when construction fails.
+  const owner = new AbortController();
+  let next;
+  try {
+    next = new record.live({ ref: host, args, transpiler, $abortController: owner });
+    copySignals(old, next, K);
+    if (context) transpiler.bindMethods(next);
+  } catch (error) {
+    owner.abort();
+    if (!stale(occupant)) {
+      if (scope === null) host.removeAttribute("data-k-scope");
+      else host.setAttribute("data-k-scope", scope);
     }
+    throw error;
+  }
+  // Constructors and destruction hooks can synchronously replace the app.
+  if (stale(occupant)) return owner.abort();
+  transpiler.destroyInstance(host);
+  if (stale()) return owner.abort();
+  transpiler.destroy(host);
+  if (stale()) return owner.abort();
+  host.replaceChildren();
+  if (stale()) return owner.abort();
+  snapshot.next = host.$kasperInstance = next;
+  if (context) {
+    transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots, context.branch);
   } else {
     // Isolate routed components from the scope of the application root.
     const renderer = transpiler.interpreter.scope.get("$instance") === old
@@ -118,7 +126,7 @@ function replace(record, old, K) {
     next.onMount?.();
     next.onRender?.();
   }
-  restore(K);
+  if (!stale(next)) restore(K);
 }
 
 export function register(K, id, component, script, css) {
@@ -144,12 +152,42 @@ export function register(K, id, component, script, css) {
     modules.set(id, record);
   }
   const changed = record.current?.$scope !== component.$scope || record.script !== script || record.current?.template !== component.template;
-  if (changed && record.current) edited.add(record.live);
+  const previous = record.current;
+  const previousScript = record.script;
+  const previousStyle = record.style.textContent;
+  if (previousStyle !== css) record.style.textContent = css;
+  // Keep class identity across style-only edits so descendant signals can
+  // still be matched when an enclosing component remounts.
+  if (previous && !changed) return record.live;
   record.current = component;
   record.script = script;
-  if (record.style.textContent !== css) record.style.textContent = css;
-  if (changed) {
-    for (const instance of [...record.instances]) replace(record, instance, K);
+  if (previous) {
+    edited.add(record.live);
+    const snapshots = [];
+    try {
+      for (const old of [...record.instances]) {
+        if (old.ref?.$kasperInstance !== old) continue;
+        const snapshot = { old, context: contexts.get(old), restore: remember(old.ref) };
+        snapshots.push(snapshot);
+        replace(record, snapshot, K);
+      }
+    } catch (error) {
+      // Restore the live export first. Remounts and earlier successful
+      // replacements must see the last working module too.
+      record.current = previous;
+      record.script = previousScript;
+      record.style.textContent = previousStyle;
+      for (const snapshot of snapshots) {
+        const host = snapshot.old.ref;
+        // A failed mount can leave a vacant host. Do not replace a newer
+        // occupant or revive a child removed by a parent's rollback.
+        if (!snapshot.next || !host.parentNode || host.$kasperEffects === null) continue;
+        if (host.$kasperInstance && host.$kasperInstance !== snapshot.next) continue;
+        try { replace(record, snapshot, K); }
+        catch (failure) { console.error("Kasper hot rollback failed", failure); }
+      }
+      throw error;
+    }
   }
   return record.live;
 }
