@@ -66,6 +66,8 @@ npm run dev
 
 ---
 
+Embed Kasper in an existing app with [native custom elements](docs-web/src/content/docs/guides/custom-elements.md).
+
 ## What it looks like
 
 With the Vite plugin, using single-file components:

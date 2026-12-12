@@ -16,6 +16,9 @@ const todo = docs
     /https:\/\/cdn\.jsdelivr\.net[^']+kasper\.min\.js/,
     "/kasper.min.js",
   );
+const widget = fs.readFileSync(
+  "docs-web/src/content/docs/guides/custom-elements.md", "utf8"
+).split("```html")[1].split("```")[0];
 const gzipBytes = gzipSync(fs.readFileSync(bundle)).length;
 console.log({ gzipBytes });
 assert.ok(gzipBytes < 19 * 1024, "Production module exceeds 19 KiB gzipped");
@@ -36,6 +39,9 @@ async function check(engine) {
               : "<!doctype html><html><body></body></html>",
             contentType: "text/html",
           }),
+    );
+    await p.route("https://kasper.test/widget", route =>
+      route.fulfill({ body: widget, contentType: "text/html; charset=utf-8" })
     );
     await p.goto("https://kasper.test/");
     console.log(engine, browser.version());
@@ -269,6 +275,23 @@ async function check(engine) {
       ).trim(),
       input: await input.inputValue(),
     };
+    await p.goto("https://kasper.test/widget");
+    await p.getByRole("button", { name: "Add Tea" }).click({ timeout: 4000 });
+    const element = p.locator("order-quantity");
+    await element.evaluate(el => {
+      document.body.append(el);
+      el.setAttribute("product", "Coffee");
+    });
+    await p.getByRole("button", { name: "Add Coffee" }).click({ timeout: 4000 });
+    assert.equal(await p.locator("output").textContent(), "Coffee × 2");
+    await element.evaluate(async el => {
+      el.remove();
+      await Promise.resolve();
+      if (el.childNodes.length) throw new Error("Widget did not release its children");
+      document.body.append(el);
+    });
+    await p.getByRole("button", { name: "Add Coffee" }).click({ timeout: 4000 });
+    assert.equal(await p.locator("output").textContent(), "Coffee × 1");
     console.log(report);
     const targets = {
       "Root ref ready": report.parentReady,

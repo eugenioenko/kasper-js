@@ -17,3 +17,5 @@ export type { KasperConfig } from "./kasper";
 export type { ComponentClass, ComponentRegistry } from "./component";
 export type { RouteConfig } from "./router";
 export type { ErrorPhase } from "./error-handler";
+export { kasperElement } from "./elements";
+export type { ElementOptions } from "./elements";

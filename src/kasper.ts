@@ -39,17 +39,18 @@ export function transpile(
 export interface KasperConfig {
   root?: string | HTMLElement;
   entry?: string;
+  args?: Record<string, unknown>;
   registry: ComponentRegistry;
   mode?: "development" | "production";
   onError?: ErrorHandlerFn;
 }
 
-function createComponent(transpiler: Transpiler, tag: string) {
+function createComponent(transpiler: Transpiler, tag: string, args: Record<string, unknown> = {}) {
   const element = document.createElement(tag);
   const component = new (transpiler.registry[tag].component as ComponentClass)({
     ref: element,
     transpiler: transpiler,
-    args: {},
+    args: args,
   });
 
   return {
@@ -90,7 +91,7 @@ export function bootstrap(config: KasperConfig) {
     transpiler.mode = config.mode;
   }
 
-  const { node, instance, nodes } = createComponent(transpiler, entryTag);
+  const { node, instance, nodes } = createComponent(transpiler, entryTag, config.args);
 
   transpiler.destroy(root);
   (node as any).$kasperInstance = instance;

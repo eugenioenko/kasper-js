@@ -50,6 +50,7 @@ gtag('config', 'G-04FFNYJXWM');`,
             { label: 'Routing', link: '/guides/routing/' },
             { label: 'Lazy Loading', link: '/guides/lazy-loading/' },
             { label: 'Without a Build Pipeline', link: '/guides/without-a-build/' },
+            { label: 'Custom Elements', link: '/guides/custom-elements/' },
             { label: 'AI-Driven Development', link: '/guides/agents/' },
             { label: 'Vite Integration', link: '/guides/vite/' },
             { label: 'Examples', link: '/guides/examples/' }
