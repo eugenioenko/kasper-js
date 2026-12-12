@@ -92,14 +92,16 @@ export function bootstrap(config: KasperConfig) {
 
   const { node, instance, nodes } = createComponent(transpiler, entryTag);
 
+  transpiler.destroy(root);
+  (node as any).$kasperInstance = instance;
   root.innerHTML = "";
   root.appendChild(node);
+
+  transpiler.transpile(nodes, instance, node);
 
   if (typeof instance.onMount === "function") {
     instance.onMount();
   }
-
-  transpiler.transpile(nodes, instance, node as HTMLElement);
 
   if (typeof instance.onRender === "function") {
     instance.onRender();

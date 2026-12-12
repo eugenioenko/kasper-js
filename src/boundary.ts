@@ -1,6 +1,7 @@
 export class Boundary {
-  private start: Comment;
-  private end: Comment;
+  readonly start: Comment;
+  disposed = false;
+  readonly end: Comment;
 
   constructor(parent: Node, label: string = "boundary") {
     this.start = document.createComment(`${label}-start`);

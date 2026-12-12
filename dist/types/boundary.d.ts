@@ -1,6 +1,7 @@
 export declare class Boundary {
-    private start;
-    private end;
+    readonly start: Comment;
+    disposed: boolean;
+    readonly end: Comment;
     constructor(parent: Node, label?: string);
     clear(): void;
     insert(node: Node): void;

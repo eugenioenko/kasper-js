@@ -1,0 +1,95 @@
+import { expect, it, vi } from "vitest";
+import { App, Component, lazy, nextTick, signal, transpile } from "../src";
+
+it("makes refs available on mount and releases previous apps on replacement", () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  const mounted: boolean[] = [];
+  const destroyed = vi.fn();
+  class Child extends Component {
+    static template = '<input @ref="field" />';
+    field!: HTMLInputElement;
+    onMount() { mounted.push(this.field?.isConnected); }
+    onDestroy() { destroyed(); }
+  }
+  class Parent extends Child {
+    static template = '<input @ref="field" /><x-child />';
+  }
+  const config = { root, registry: { "kasper-app": { component: Parent }, "x-child": { component: Child } } };
+  const first = App(config);
+  expect(mounted).toEqual([true, true]);
+  App(config);
+  expect(first.$abortController.signal.aborted).toBe(true);
+  expect(destroyed).toHaveBeenCalledTimes(2);
+  root.remove();
+});
+
+it("detaches nested structural subscriptions and cancels queued renders", async () => {
+  const visible = signal(true);
+  const inner = signal(true);
+  const rows = signal([1]);
+  const check = vi.fn((v: unknown) => v);
+  const root = document.createElement("div");
+  transpile('<div @if="visible.value"><span @if="check(inner.value)">x</span><p @each="row of check(rows.value)">{{row}}</p></div>',
+    { visible, inner, rows, check }, root);
+  visible.value = false;
+  rows.value = [2];
+  await nextTick();
+  check.mockClear();
+  inner.value = false;
+  rows.value = [];
+  await nextTick();
+  expect(check).not.toHaveBeenCalled();
+  expect(root.textContent).toBe("");
+});
+
+it("updates reused component args and interpolated attributes", async () => {
+  const root = document.createElement("div");
+  const rows = signal([{ id: 1, value: "old" }]);
+  class Row extends Component {
+    static template = '<span title="{{args.item.value}}">{{args.item.value}}</span>';
+  }
+  transpile('<x-row @each="r of rows.value" @key="r.id" @:item="r" />',
+    { rows }, root, { "x-row": { component: Row } });
+  const span = root.querySelector("span")!;
+  rows.value = [{ id: 1, value: "new" }];
+  await nextTick();
+  expect(root.querySelector("span")).toBe(span);
+  expect(span.title).toBe("new");
+  expect(span.textContent).toBe("new");
+});
+
+it("updates dirty form properties and selects an initial option", async () => {
+  const root = document.createElement("div");
+  const text = signal("b");
+  const checked = signal(true);
+  transpile('<input @value="text.value" /><textarea @value="text.value"></textarea><input type="checkbox" @checked="checked.value" /><select @value="text.value"><option value="a">A</option><option value="b">B</option></select>',
+    { text, checked }, root);
+  const [input, box] = root.querySelectorAll("input");
+  const area = root.querySelector("textarea")!;
+  expect(root.querySelector("select")!.value).toBe("b");
+  input.value = area.value = "edited";
+  box.checked = true;
+  text.value = "";
+  checked.value = false;
+  await nextTick();
+  expect([input.value, area.value, box.checked]).toEqual(["", "", false]);
+});
+
+it.each([true, false])("disposes lazy fallbacks once, removed early = %s", async removed => {
+  const root = document.createElement("div");
+  const visible = signal(true);
+  const mount = vi.fn();
+  const destroy = vi.fn();
+  class Fallback extends Component { onDestroy() { destroy(); } }
+  class Loaded extends Component { onMount() { mount(); } }
+  let finish!: (module: { Loaded: typeof Loaded }) => void;
+  const pending = new Promise<{ Loaded: typeof Loaded }>(resolve => { finish = resolve; });
+  transpile('<x-lazy @if="visible.value" />', { visible }, root,
+    { "x-lazy": { ...lazy(() => pending), fallback: Fallback } });
+  if (removed) visible.value = false;
+  await nextTick();
+  finish({ Loaded });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(mount).toHaveBeenCalledTimes(removed ? 0 : 1);
+});

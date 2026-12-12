@@ -39,6 +39,7 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private createEventListener;
     private evaluateTemplateString;
     private evaluateExpression;
+    private destroyInstance;
     private destroyNode;
     destroy(container: Element): void;
     mountComponent(ComponentClass: ComponentClass, container: HTMLElement, params?: Record<string, string>): void;
