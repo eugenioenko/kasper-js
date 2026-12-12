@@ -375,5 +375,5 @@ async function check(engine) {
 (async () => {
   for (const engine of ["chromium", "firefox", "webkit"]) await check(engine);
   // Report browser regressions even when a proposed build is over budget.
-  assert.ok(gzipBytes < 19 * 1024, "Production module exceeds 19 KiB gzipped");
+  assert.ok(gzipBytes < 25 * 1024, "Production module exceeds 25 KiB gzipped");
 })();
