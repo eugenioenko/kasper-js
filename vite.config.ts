@@ -6,6 +6,8 @@ export default defineConfig(({ mode }) => {
   const isProd = mode === "production";
 
   return {
+    // Keep native ES2020 optional chaining in both browser builds.
+    esbuild: { supported: { "optional-chain": true } },
     // Vite skips Terser for ES libraries. Minify the final production chunk.
     plugins: isProd ? [{
       name: "kasper-production",

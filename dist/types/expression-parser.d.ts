@@ -13,7 +13,6 @@ export declare class ExpressionParser {
     private eof;
     private consume;
     private error;
-    private synchronize;
     foreach(tokens: Token[]): Expr.Expr;
     private expression;
     private assignment;

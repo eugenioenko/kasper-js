@@ -1,5 +1,5 @@
 import * as Utils from "./utils";
-import { Token, TokenType } from "./types/token";
+import { Token, TokenType, type TokenName } from "./types/token";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
 
 export class Scanner {
@@ -154,7 +154,7 @@ export class Scanner {
     }
 
     const value = this.source.substring(this.start, this.current);
-    const capitalized = Utils.capitalize(value) as keyof typeof TokenType;
+    const capitalized = Utils.capitalize(value) as TokenName;
     if (Utils.isKeyword(capitalized)) {
       this.addToken(TokenType[capitalized], value);
     } else {

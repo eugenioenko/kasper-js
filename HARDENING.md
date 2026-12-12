@@ -246,3 +246,18 @@ Only the intended empty-comment cases changed. No new default tests.
   10,000 switched dependencies recovered, including unchanged leaves and
   callbacks catching errors. The existing 100-step bound for effect writes
   also limits long acyclic effect pipelines. Review that separately.
+
+### Browser build size
+
+- #97 passed both CI jobs. The resulting 19,366-byte gzip build left 90
+  bytes under the size gate. Native ES2020 optional chaining, a shared
+  scanner token name/ID table and removal of an unused parser method
+  reduced that to 18,482 bytes. No property mangling or budget changes.
+- Compared 9,030 scanner inputs against #97 including every printable
+  ASCII pair. Tokens and errors matched. Alternating Chromium render
+  runs measured 43.3 → 42.8 ms for churn, 25.3 → 26.6 ms for parsing
+  and zero retained nodes or listeners in either build.
+- Review found that the lookup initializer survived tree shaking in
+  signal-only consumers. Marking the local table factory pure reduced
+  the esbuild signal-only example from 3,592 to 3,522 bytes versus #97.
+  The internal token type now describes the exact numeric ID union.
