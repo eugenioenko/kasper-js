@@ -56,11 +56,11 @@ export class Interpreter implements Expr.ExprVisitor<any> {
 
   // Resolve before evaluating a computed key so optional access can skip it.
   private receiver(expr: Expr.Get | Expr.Set) {
-    const object = expr.entity instanceof Expr.Variable ? this.raw(expr.entity) : this.chain(expr.entity);
-    return this.read(object, expr.key);
+    return this.read(this.chain(expr.entity), expr.key);
   }
 
   private chain(expr: Expr.Expr, ref?: { receiver?: any }): any {
+    if (expr instanceof Expr.Variable) return this.raw(expr);
     let value;
     if (expr instanceof Expr.Get) {
       value = this.member(expr, ref);
