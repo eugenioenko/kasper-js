@@ -176,7 +176,12 @@ it("aborts stale requests and ignores late completion after teardown", async () 
   await Promise.resolve();
   expect(request.value).toBe(2);
   request.refetch();
+  const seen: boolean[] = [];
+  jobs[2].abort.addEventListener("abort", () => id.value++);
+  id.onChange(() => seen.push(false), owner.$abortController);
+  owner.effect(() => { seen.push(request.loading); });
   owner.$abortController.abort();
+  expect(seen).toEqual([true]);
   expect(jobs[2].abort.aborted).toBe(true);
   jobs[2].resolve(3);
   id.value++;

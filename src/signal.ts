@@ -219,7 +219,6 @@ export class Signal<T> {
       this.notify(false, source);
       if (this.watchers) for (const fn of this.watchers) {
         notifications.push(() => {
-          if (!this.watchers?.has(fn)) return;
           const loop = blocked?.get(fn);
           if (loop && firstWrite(loop.target, source) === loop) return;
           watcher = fn;
@@ -237,7 +236,10 @@ export class Signal<T> {
     // Retaining a stopped handle must not pin the signal or callback.
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- clear the reference on stop
     let source: this | undefined = this;
-    const watch: Watcher<T> = (value, old) => observeResult(fn(value, old), undefined, watcherError);
+    const watch: Watcher<T> = (value, old) => {
+      // A queued watcher can outlive stop() or run before its abort listener.
+      if (source && !abort?.aborted) observeResult(fn(value, old), undefined, watcherError);
+    };
     (this.watchers ??= new Set()).add(watch);
     const stop = () => {
       if (!source) return;
@@ -285,14 +287,10 @@ class ComputedSignal<T> extends Signal<T> {
       this.failure = undefined;
       super.value = next;
     } catch (error) {
-      if (limit) {
-        this.failure = { error: limit, pass: -1 };
-        throw limit;
-      }
       // Refresh error consumers once per pass, even on consecutive failures.
-      if (this.failure?.pass !== settlement) this.notify();
-      this.failure = { error: error, pass: settlement };
-      throw error;
+      if (!limit && this.failure?.pass !== settlement) this.notify();
+      this.failure = { error: limit ?? error, pass: limit ? -1 : settlement };
+      throw this.failure.error;
     }
   }
 
@@ -418,14 +416,15 @@ export function effect(fn: Listener, options?: SignalOptions): () => void {
 export function observe(fn: Listener, abort?: AbortSignal, derived?: ComputedSignal<any>) {
   const observer: Subscriber = () => {
     // A keyed refresh may request a binding already queued by a new prop.
-    if (observer.stopped || isQueued(observer)) return;
+    // An earlier abort listener may synchronously write to a dependency.
+    if (observer.stopped || abort?.aborted || isQueued(observer)) return;
     if (observer.running) throw Error("Recursive effect");
     observer.cursor = 0;
     observer.running = true;
     const parent = activeEffect;
     activeEffect = observer;
     try {
-      if (observer.derived) return observer.derived.compute(fn);
+      if (derived) return derived.compute(fn);
       const result: unknown = fn();
       if (result) {
         // A returned thenable's getters are not part of the effect.

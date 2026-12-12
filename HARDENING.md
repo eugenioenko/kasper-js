@@ -1337,3 +1337,19 @@ Only the intended empty-comment cases changed. No new default tests.
 - 758 tests in 1.99 s. Gzip 19,455 B. Churn timings varied upward on
   the last run (43.5 → 46.1 ms). Retained heap stayed near 3 KiB with
   no retained owners, nodes or listeners. Recheck under lighter load.
+
+### Abort dispatch and shared dependencies
+
+- #167 passed. A request can publish its final loading state during
+  abort dispatch while a later subscriber is still registered. Check
+  the owner's aborted flag at invocation. A queued watcher checks the
+  same cleared source as its disposer, avoiding a second Set lookup.
+  Manual cancellation while the component is alive remains observable.
+- Reproduced a derived callback, an effect and another loader running
+  during owner teardown in Chromium and Firefox. Extended one existing
+  test to include a write from the request's own abort listener.
+  758 tests in 1.95 s, 19,455 B gzip. Independent probes included
+  71,298 DAG checks, a 10k relay and collection after disposal.
+- Kept the stopped flag ahead of unsubscribe after review reproduced
+  a reentrant write in a Signal subclass. Unified the failure record
+  written when a computed or its recursion check throws.
