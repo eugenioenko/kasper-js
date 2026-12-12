@@ -1154,3 +1154,24 @@ Only the intended empty-comment cases changed. No new default tests.
   took a median 10.3 → 5.3 ms. 754 unit tests passed in 1.90 s and
   production gzip measured 19,453 bytes. Template nesting
   limits remain unchanged.
+
+### Component lookup and method binding
+
+- The method walker could invoke a getter hiding an inherited method.
+  Track shadowed names, skip own fields and preserve receiver-aware
+  reads through proxies. Check for a registration before treating a tag
+  such as `constructor` as a component. Resolve the entry again after
+  argument evaluation, which may have replaced it.
+- #157 passed in 87 s. Chromium and Firefox verified ordinary tags,
+  explicit registrations and missing entries for five inherited names,
+  accessor overrides, proxy receivers and registry swaps. Chromium
+  component churn took 34.0 → 35.5 ms. No retained owners in the GC
+  probes for stopped watchers, aborted computeds and pending effects.
+- Use two standard ES2020 compression passes and single quotes in the
+  standalone build. No property mangling. Gzip 19,453 → 19,451 bytes
+  including the lookup fixes. Types, lint, HMR, 755 tests in 1.63 s,
+  signal stress and both local browser suites passed.
+  Comparing with an empty registry preserves get-only proxy entries
+  without probing lazy loaders. A missing inherited name on a registry
+  from another window still has a different prototype identity and
+  can miss the friendly bootstrap diagnostic.

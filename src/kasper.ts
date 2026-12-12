@@ -64,7 +64,8 @@ export function bootstrap(config: KasperConfig) {
   }
 
   const entryTag = config.entry || "kasper-app";
-  if (!config.registry[entryTag]) {
+  const selected = config.registry[entryTag];
+  if (!selected || selected === ({} as ComponentRegistry)[entryTag]) {
     throw new KasperError(
       KErrorCode.ENTRY_COMPONENT_NOT_FOUND,
       { tag: entryTag }

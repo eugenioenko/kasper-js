@@ -1,3 +1,4 @@
+import { descriptor } from "./utils";
 import { abortOwner } from "./abort";
 import { refreshComponent, type Component } from "./component";
 import { runTask } from "./error-handler";
@@ -33,7 +34,7 @@ export function bindingsFor(node: BoundNode): Bindings {
 // A form control named after a DOM property shadows the native getter.
 function native<K extends keyof Node>(key: K) {
   let get: () => Node[K];
-  return (node: Node): Node[K] => (get ??= Object.getOwnPropertyDescriptor(Node.prototype, key).get).call(node);
+  return (node: Node): Node[K] => (get ??= descriptor(Node.prototype, key).get).call(node);
 }
 
 export const nextSibling = /* @__PURE__ */ native("nextSibling");

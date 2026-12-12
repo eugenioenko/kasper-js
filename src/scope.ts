@@ -1,3 +1,5 @@
+import { descriptor } from "./utils";
+
 // Inherit no names or setters. Sharing an empty prototype keeps row
 // objects compact in engines that store null-prototype objects as maps.
 const locals = /* @__PURE__ */ Object.freeze(Object.create(null));
@@ -52,7 +54,7 @@ function assignmentTarget(scope: Scope, name: string) {
   for (; scope; scope = scope.parent) {
     const values = scope.values;
     // Avoid invoking the inherited prototype setter on a component.
-    if (name === "__proto__" ? Object.getOwnPropertyDescriptor(values, name) : name in values) return values;
+    if (name === "__proto__" ? descriptor(values, name) : name in values) return values;
     if (!(scope instanceof LocalScope) && "$instance" in values) break;
   }
 }

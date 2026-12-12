@@ -24,6 +24,16 @@ function transpile(
 
 describe("Transpiler", () => {
   describe("transpile()", () => {
+    it("respects shadowed methods and renders ordinary tags named like inherited properties", () => {
+      class Base { read() { return "unused"; } }
+      class Child extends Base {}
+      const get = vi.fn(() => { throw Error("unexpected read"); });
+      Object.defineProperty(Child.prototype, "read", { get });
+      const el = transpile("<constructor>one</constructor><toString>two</toString>", new Child());
+      expect(el.textContent).toBe("onetwo");
+      expect(get).not.toHaveBeenCalled();
+    });
+
     it("revisits edited template nodes and replaces the old children", () => {
       const container = makeContainer(), parser = new TemplateParser();
       const renderer = new Transpiler();

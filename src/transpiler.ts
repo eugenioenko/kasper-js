@@ -1,3 +1,4 @@
+import { descriptor } from "./utils";
 import { mounts, claim, clear } from "./mount";
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
@@ -124,22 +125,16 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     return entry.nodes ??= parseComponent(entry.component as ComponentClass);
   }
 
+  // A nearer accessor or field masks an inherited method without reading it.
   private bindMethods(entity: any): void {
-    if (!entity || typeof entity !== "object") return;
-
-    let proto = Object.getPrototypeOf(entity);
-    while (proto && proto !== Object.prototype) {
+    const seen = new Set(["constructor"]);
+    for (let proto = Object.getPrototypeOf(entity); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
       for (const key of Object.getOwnPropertyNames(proto)) {
-        if (Object.getOwnPropertyDescriptor(proto, key)?.get) continue;
-        if (
-          typeof entity[key] === "function" &&
-          key !== "constructor" &&
-          !Object.prototype.hasOwnProperty.call(entity, key)
-        ) {
-          entity[key] = entity[key].bind(entity);
-        }
+        if (seen.has(key) || descriptor(entity, key)) continue;
+        seen.add(key);
+        const value = !descriptor(proto, key)?.get && entity[key];
+        if (typeof value === "function") entity[key] = value.bind(entity);
       }
-      proto = Object.getPrototypeOf(proto);
     }
   }
 
@@ -174,7 +169,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   ): Node {
     const mount = claim(container);
     if (!mount || !clear(this, container)) return container;
-    this.bindMethods(entity);
+    if (entity && typeof entity === "object") this.bindMethods(entity);
     const scope = instanceScope(entity);
     try {
       this.renderIn(scope, undefined, () => inMount(() => this.createSiblings(nodes, container, mount), mount));
@@ -486,7 +481,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       }
       restoreScope.set("$ref", element);
 
-      if (this.registry[node.name]) {
+      // Compare against an empty registry without reading a lazy component getter.
+      const candidate = this.registry[node.name];
+      if (candidate && candidate !== ({} as ComponentRegistry)[node.name]) {
         const argsAttr = attrs.args;
         const args = untracked(() => this.createComponentArgs(argsAttr));
         const slots = captureSlots(node.children);
@@ -551,7 +548,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       const refAttr = attrs.directives["@ref"];
       if (refAttr) {
         const propName = refAttr.value.trim();
-        const instance = this.interpreter.scope.get("$instance");
+        const instance = restoreScope.get("$instance");
         if (instance) {
           instance[propName] = element;
           trackEffect(element, () => {
@@ -562,7 +559,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
             }
           });
         } else {
-          this.interpreter.scope.set(propName, element);
+          restoreScope.set(propName, element);
         }
       }
 
@@ -570,9 +567,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       const binding = attrs.directives["@bind"];
       if (binding) {
         bindControl(element, () => this.interpreter.execute(binding.value), fn => this.binding(binding, fn));
-      }
-      // Selects cannot apply the initial value until their options exist.
-      if (!binding && element instanceof HTMLSelectElement) syncControl(element);
+      } else if (element instanceof HTMLSelectElement) syncControl(element);
       return element;
     } catch (e) {
       // Attribute bindings may already exist before the element is inserted.
