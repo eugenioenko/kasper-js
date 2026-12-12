@@ -1024,3 +1024,14 @@ Only the intended empty-comment cases changed. No new default tests.
   to classify attributes and keep the same cache invalidation checks.
   Chromium and Firefox passed reorders, nested assignment and mutable
   template probes. Row timings varied. Gzip 19,446 bytes.
+
+### Failed keyed arguments
+
+- When one argument failed, a reused component could still edit the
+  previous record while its slot displayed new data. Dispose its bindings,
+  leave an empty host to keep list order, and retry the branch on the next
+  structural update. Pass bootstrap options directly to the renderer.
+- Chromium and Firefox verified direct, nested and slotted controls,
+  partial setter failures, reorders, sibling refresh and lazy fallback.
+  Added one regression targeting a retained input. 750 tests in 1.65 s.
+  Gzip 19,454 bytes.

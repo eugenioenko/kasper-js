@@ -517,7 +517,15 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         if (argsAttr.length && restoreScope.keyed) {
           keyedArgs.add(args);
           bindingsFor(element).$kasperRefresh = this.binding(undefined, () => {
-            Object.assign(args, this.createComponentArgs(argsAttr));
+            try { Object.assign(args, this.createComponentArgs(argsAttr)); }
+            catch (error) {
+              // Keep the host in the list until retry, but retire controls
+              // and handlers before they can write to the previous record.
+              if (this.branch) this.branch.failed = true;
+              destroyNode(element);
+              replaceChildren(element);
+              throw error;
+            }
           });
         }
 
