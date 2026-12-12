@@ -338,7 +338,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
         let index = 0;
         const rowScope = (item: unknown) => {
-          const scope = new Scope(originalScope, { [name]: item }, !!keyAttr);
+          const scope = new LocalScope(originalScope, { [name]: item }, !!keyAttr);
           if (indexKey) scope.set(indexKey, index++);
           return scope;
         };

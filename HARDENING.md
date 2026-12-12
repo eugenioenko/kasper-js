@@ -883,3 +883,14 @@ Only the intended empty-comment cases changed. No new default tests.
   One alternating 1k-row run measured 18.9 → 20.5 ms mount, 2.83 → 2.61 ms
   update, 2.69 → 2.63 ms reverse. Results varied by run. Types, lint, 748
   unit tests, local Chromium, Firefox and HMR checks passed.
+
+### Loop variables with undefined values
+
+- #139 passed in 76 s. An undefined row inherited a same-named component
+  field, colliding with an actual row of that value. Both browsers rendered
+  one row and passed the outer value to its click handler.
+- Use the existing lexical scope for loop variables. Ordinary component
+  lookup, including import and global fallback, stays unchanged. A single
+  regression covers text, key identity, reorder and the click argument.
+  It failed before the change. Chromium, Firefox, types, lint and 749
+  unit tests passed after it. Gzip 19,453 bytes.
