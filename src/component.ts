@@ -1,6 +1,7 @@
 import { observeResult, handleError } from "./error-handler";
 import { createResource } from "./resource";
-import { batch, signal, Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
+import { bindingFailed, ownedComputation } from "./owned-updates";
+import { signal, Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
 import { Transpiler } from "./transpiler";
 import { KNode } from "./types/nodes";
 
@@ -40,26 +41,6 @@ function lifetime(owner: Component) {
     }
   }
   return owner.$abortController;
-}
-
-// A keyed subtree shares one signal batch so forwarded props and computed
-// parents settle together. Only unhandled errors need a final owner lookup.
-let failures: Map<unknown, Component | null> | undefined;
-
-export function bindingFailed(error: unknown) {
-  failures?.set(error, null);
-}
-
-export function refreshComponent(owner: Component, refresh: () => void) {
-  if (failures) return refresh();
-  failures = new Map();
-  try { batch(refresh); }
-  catch (error) {
-    const source = failures.get(error);
-    if (source !== null) handleError(error, "render", source ?? owner);
-  } finally {
-    failures = undefined;
-  }
 }
 
 interface ComponentArgs<TArgs extends Record<string, any> = Record<string, any>> {
@@ -103,7 +84,7 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
    * Does NOT run immediately.
    */
   watch<T>(sig: Signal<T>, fn: Watcher<T>): void {
-    sig.onChange(ownedCallback(this, fn), { signal: this.$abortController.signal });
+    sig.onChange(ownedCallback(this, fn), this.$abortController);
   }
 
   /**
@@ -111,13 +92,7 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
    * The internal effect is automatically cleaned up when the component is destroyed.
    */
   computed<T>(fn: () => T): Signal<T> {
-    return rawComputed(() => {
-      try { return fn(); }
-      catch (error) {
-        if (failures && !failures.has(error)) failures.set(error, this);
-        throw error;
-      }
-    }, lifetime(this));
+    return rawComputed(ownedComputation(this, fn), lifetime(this));
   }
 
   resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T) {

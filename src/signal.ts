@@ -37,7 +37,7 @@ export function untracked<T>(fn: () => T): T {
   try { return fn(); } finally { activeEffect = parent; }
 }
 
-let batching = false;
+let batchDepth = 0;
 let flushing = false;
 const computedQueue: ComputedSignal<any>[] = [];
 let generation = 1;
@@ -108,7 +108,7 @@ function dispatch(run: Subscriber) {
 }
 
 function flush() {
-  if (batching || flushing) return;
+  if (batchDepth || flushing) return;
   flushing = true;
   const parent = activeEffect;
   activeEffect = undefined;
@@ -473,15 +473,11 @@ export function watch<T>(sig: Signal<T>, fn: Watcher<T>, options?: SignalOptions
 }
 
 export function batch(fn: () => void): void {
-  if (batching) {
-    fn();
-    return;
-  }
-  batching = true;
+  batchDepth++;
   try {
     fn();
   } finally {
-    batching = false;
+    batchDepth--;
     flush();
   }
 }

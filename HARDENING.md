@@ -1252,3 +1252,19 @@ Only the intended empty-comment cases changed. No new default tests.
   render loop at the 100-pass boundary. Unit suite 756 tests in 1.81 s.
   Chromium row medians against #161 were mixed (21.4 → 20.3 ms mount,
   3.27 → 3.53 ms update, 3.77 → 3.63 ms reverse). Gzip 19,452 bytes.
+
+### Resource reader ownership
+
+- #162 passed in 73 s. The next independent review found resource
+  settlement reported a throwing computed to the data provider, even
+  after a reader in another app reported it. Use the same ownership map
+  for resource writes and keyed refreshes. Clear it before a handler can
+  cancel a second request. Keep ordinary signal writes throwing to their
+  synchronous caller. Investigate event-handler writes separately.
+- Simplify nested batch entry with a depth counter and reuse the component
+  AbortController as watcher options. An expanded regression exercises both
+  an unread computed and an effect observing it. Two real apps in Chromium
+  and Firefox, nested cancellation, stress and forced GC checks passed.
+  No retained owners. Timings varied across two runs under concurrent
+  browser load (batch ~21–26 ms, previous ~21–25). No speed claim.
+  756 tests in 1.84 s. Gzip 19,452 bytes.
