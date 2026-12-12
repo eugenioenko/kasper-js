@@ -509,3 +509,12 @@ Only the intended empty-comment cases changed. No new default tests.
   table 664 → 754. Namespace and spread alternatives changed order or
   pulled the full table back in. Preserved all 27 entries and compared
   formatted messages at 108 line/column combinations per code.
+
+### Expression parser cursor
+
+- #116 passed in 62 s. Return the consumed token from match and advance.
+  Share unary dispatch and avoid re-reading the previous token for
+  assignments, constructors and optional calls. Keep the EOF cursor fixed.
+- Independent comparison of 40,000 generated parse and foreach cases
+  found no changes in trees or diagnostics. Local 50k parses of the same
+  tokens took 116 ms both ways. Gzip 19,291 → 19,266 bytes.
