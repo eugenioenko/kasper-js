@@ -4,6 +4,16 @@ import * as Expr from "./types/expressions";
 import { ASSIGNMENT, precedence, Token, type TokenType as TokenId } from "./types/token";
 import * as TokenType from "./types/token-ids";
 
+const prefix = /* @__PURE__ */ new Set<TokenId>([
+  TokenType.Typeof,
+  TokenType.Minus,
+  TokenType.Bang,
+  TokenType.Tilde,
+  TokenType.Dollar,
+  TokenType.PlusPlus,
+  TokenType.MinusMinus
+]);
+
 export class ExpressionParser {
   private current: number;
   private tokens: Token[];
@@ -14,16 +24,14 @@ export class ExpressionParser {
     this.tokens = tokens;
     this.source = source;
     const expressions: Expr.Expr[] = [];
-    while (!this.eof()) {
+    while (this.peek().type !== TokenType.Eof) {
       expressions.push(this.expression());
     }
     return expressions;
   }
 
-  private match(...types: TokenId[]): Token | undefined {
-    for (const type of types) {
-      if (this.check(type)) return this.advance();
-    }
+  private match(type: TokenId): Token | undefined {
+    if (this.peek().type === type) return this.advance();
   }
 
   private advance(): Token {
@@ -38,14 +46,6 @@ export class ExpressionParser {
 
   private previous(): Token {
     return this.tokens[this.current - 1];
-  }
-
-  private check(type: TokenId): boolean {
-    return this.peek().type === type;
-  }
-
-  private eof(): boolean {
-    return this.check(TokenType.Eof);
   }
 
   private consume(type: TokenId, message: string): Token {
@@ -139,22 +139,14 @@ export class ExpressionParser {
   }
 
   private unary(): Expr.Expr {
-    const operator = this.match(
-      TokenType.Typeof,
-      TokenType.Minus,
-      TokenType.Bang,
-      TokenType.Tilde,
-      TokenType.Dollar,
-      TokenType.PlusPlus,
-      TokenType.MinusMinus
-    );
-    if (operator) {
+    if (prefix.has(this.peek().type)) {
+      const operator = this.advance();
       const right: Expr.Expr = this.unary();
       return operator.type === TokenType.Typeof
         ? new Expr.Typeof(right, operator.line) : new Expr.Unary(operator, right, operator.line);
     }
     const expr = this.call();
-    const postfix = this.match(TokenType.PlusPlus, TokenType.MinusMinus);
+    const postfix = this.match(TokenType.PlusPlus) ?? this.match(TokenType.MinusMinus);
     return postfix
       ? new Expr.Postfix(expr, postfix.type === TokenType.PlusPlus ? 1 : -1, expr.line) : expr;
   }
@@ -191,7 +183,7 @@ export class ExpressionParser {
   private arrowParams(): Token[] | undefined {
     const start = this.current;
     const params: Token[] = [];
-    if (!this.check(TokenType.RightParen)) {
+    if (this.peek().type !== TokenType.RightParen) {
       do {
         const param = this.match(TokenType.Identifier);
         if (!param) {
@@ -208,7 +200,7 @@ export class ExpressionParser {
   // Calls, lists and dictionaries share separator and spread syntax.
   private entries(close: TokenId, message: string): Expr.Expr[] {
     const values: Expr.Expr[] = [];
-    if (!this.check(close)) {
+    if (this.peek().type !== close) {
       do {
         if (this.match(TokenType.DotDotDot)) {
           values.push(new Expr.Spread(this.expression(), this.previous().line));

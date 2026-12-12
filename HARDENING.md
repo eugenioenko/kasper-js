@@ -1003,3 +1003,11 @@ Only the intended empty-comment cases changed. No new default tests.
   1,204,172 → 1,087,424 bytes. Mount 22.5 → 19.9 ms and 5k clicks 13.6 →
   13.3 ms in one run. Timings varied. No extra DOM nodes or listeners
   after churn. Gzip 19,444 bytes. Extended the existing once test.
+
+### Single-token expression matching
+
+- Avoid a rest array on every token match. Use a fixed prefix operator
+  set and check the two postfix operators in order. Local 45k mixed
+  parses of pre-scanned tokens took 13.8 → 9.9 ms in Chromium and 57 →
+  26 ms in Firefox. Node 24 took 39 → 27 ms for 50k longer expressions.
+  Keep these probes out of CI. Gzip 19,444 → 19,426 bytes.
