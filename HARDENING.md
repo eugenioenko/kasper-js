@@ -437,3 +437,18 @@ Only the intended empty-comment cases changed. No new default tests.
   to plain and unkeyed inputs. After an invalid selection both engines
   detached the stale input, retained the original signal and recovered.
   Throwing computed conditions report the actual directive once.
+
+### Expression parsing
+
+- #111 passed in 69 s. Share comma and spread handling across arguments,
+  arrays and objects. Consume primary tokens once and reuse the arrow
+  parameter probe. Tighten diagnostic wording while preserving codes.
+- Across 46,707 independently generated expressions, differences were
+  confined to invalid empty indices. Previously items[] made an AST with
+  a null key and failed reading accept at evaluation. Now it reports
+  K004-3 at the bracket. Extended one invalid-expression check.
+- Node 24 local 50k parser-only medians 123–134 → 111–112 ms. Chromium
+  render fixture parsing 28.4 → 25.9 ms. Moved recursive object values
+  out of a helper after review found stack pressure at extreme nesting.
+  Warmed V8 handled at least 1,600 levels in both builds. Browser stack
+  limits still apply. Production gzip 19,375 → 19,104 bytes.

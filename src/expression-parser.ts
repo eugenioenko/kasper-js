@@ -92,36 +92,19 @@ export class ExpressionParser {
     this.current = 0;
     this.tokens = tokens;
 
-    const name = this.consume(
-      TokenType.Identifier,
-      `Expected an identifier inside "each" statement`
-    );
-
-    let key: Token = null;
-    if (this.match(TokenType.With)) {
-      key = this.consume(
-        TokenType.Identifier,
-        `Expected a "key" identifier after "with" keyword in foreach statement`
-      );
-    }
-
-    this.consume(
-      TokenType.Of,
-      `Expected "of" keyword inside foreach statement`
-    );
+    const name = this.consume(TokenType.Identifier, "Expected an @each variable");
+    const key = this.match(TokenType.With)
+      ? this.consume(TokenType.Identifier, 'Expected a name after "with"') : null;
+    this.consume(TokenType.Of, 'Expected "of" in @each');
     const iterable = this.expression();
-    this.consume(TokenType.Eof, "Expected the end of the each expression");
+    this.consume(TokenType.Eof, "Expected end of @each");
 
     return new Expr.Each(name, key, iterable, name.line);
   }
 
   private expression(): Expr.Expr {
-    const expression: Expr.Expr = this.assignment();
-    if (this.match(TokenType.Semicolon)) {
-      // consume all semicolons
-      // tslint:disable-next-line
-      while (this.match(TokenType.Semicolon)) { /* consume semicolons */ }
-    }
+    const expression = this.assignment();
+    while (this.match(TokenType.Semicolon)) { /* skip separators */ }
     return expression;
   }
 
@@ -240,41 +223,46 @@ export class ExpressionParser {
     }
   }
 
-  private tokenAt(offset: number): TokenType {
-    return this.tokens[this.current + offset]?.type;
+  // Probe a parenthesized parameter list without consuming a grouping.
+  private arrowParams(): Token[] | undefined {
+    let i = this.current;
+    const params: Token[] = [];
+    if (this.tokens[i].type !== TokenType.RightParen) {
+      while (true) {
+        if (this.tokens[i].type !== TokenType.Identifier) return;
+        params.push(this.tokens[i++]);
+        if (this.tokens[i].type !== TokenType.Comma) break;
+        i++;
+      }
+    }
+    if (this.tokens[i].type !== TokenType.RightParen || this.tokens[i + 1].type !== TokenType.Arrow) return;
+    this.current = i + 2;
+    return params;
   }
 
-  private isArrowParams(): boolean {
-    let i = this.current + 1; // skip (
-    if (this.tokens[i]?.type === TokenType.RightParen) {
-      return this.tokens[i + 1]?.type === TokenType.Arrow;
+  // Calls, lists and dictionaries share separator and spread syntax.
+  private entries(close: TokenType, message: string): Expr.Expr[] {
+    const values: Expr.Expr[] = [];
+    if (!this.check(close)) {
+      do {
+        if (this.match(TokenType.DotDotDot)) {
+          values.push(new Expr.Spread(this.expression(), this.previous().line));
+        } else if (close === TokenType.RightBrace) {
+          const key = this.propertyKey();
+          const value = this.match(TokenType.Colon) ? this.expression() : new Expr.Variable(key, key.line);
+          values.push(new Expr.Set(null, new Expr.Key(key, key.line), value, key.line));
+        } else values.push(this.expression());
+      } while (this.match(TokenType.Comma));
     }
-    while (i < this.tokens.length) {
-      if (this.tokens[i]?.type !== TokenType.Identifier) return false;
-      i++;
-      if (this.tokens[i]?.type === TokenType.RightParen) {
-        return this.tokens[i + 1]?.type === TokenType.Arrow;
-      }
-      if (this.tokens[i]?.type !== TokenType.Comma) return false;
-      i++;
-    }
-    return false;
+    this.consume(close, message);
+    return values;
   }
 
   private finishCall(callee: Expr.Expr, optional: boolean, construct: Token | null): Expr.Expr {
-    const args: Expr.Expr[] = [];
-    if (!this.check(TokenType.RightParen)) {
-      do {
-        if (this.match(TokenType.DotDotDot)) {
-          args.push(new Expr.Spread(this.expression(), this.previous().line));
-        } else {
-          args.push(this.expression());
-        }
-      } while (this.match(TokenType.Comma));
-    }
-    const closeParen = this.consume(TokenType.RightParen, `Expected ")" after arguments`);
+    const args = this.entries(TokenType.RightParen, 'Expected ")" after arguments');
     if (construct) return new Expr.New(callee, args, construct.line);
-    return new Expr.Call(callee, closeParen, args, closeParen.line, optional);
+    const close = this.previous();
+    return new Expr.Call(callee, close, args, close.line, optional);
   }
 
   private propertyName() {
@@ -291,129 +279,56 @@ export class ExpressionParser {
   }
 
   private bracketGet(expr: Expr.Expr, operator: Token): Expr.Expr {
-    let key: Expr.Expr = null;
-
-    if (!this.check(TokenType.RightBracket)) {
-      key = this.expression();
-    }
-
-    this.consume(TokenType.RightBracket, `Expected "]" after an index`);
+    const key = this.expression();
+    this.consume(TokenType.RightBracket, 'Expected "]" after an index');
     return new Expr.Get(expr, key, operator.type, operator.line);
   }
 
   private primary(): Expr.Expr {
-    if (this.match(TokenType.False)) {
-      return new Expr.Literal(false, this.previous().line);
-    }
-    if (this.match(TokenType.True)) {
-      return new Expr.Literal(true, this.previous().line);
-    }
-    if (this.match(TokenType.Null)) {
-      return new Expr.Literal(null, this.previous().line);
-    }
-    if (this.match(TokenType.Undefined)) {
-      return new Expr.Literal(undefined, this.previous().line);
-    }
-    if (this.match(TokenType.Number) || this.match(TokenType.String)) {
-      return new Expr.Literal(this.previous().literal, this.previous().line);
-    }
-    if (this.match(TokenType.Template)) {
-      return new Expr.Template(this.previous().literal, this.previous().line);
-    }
-    if (this.check(TokenType.Identifier) && this.tokenAt(1) === TokenType.Arrow) {
-      const param = this.advance();
-      this.advance(); // consume =>
-      const body = this.expression();
-      return new Expr.ArrowFunction([param], body, param.line);
-    }
-    if (this.match(TokenType.Identifier)) {
-      const identifier = this.previous();
-      return new Expr.Variable(identifier, identifier.line);
-    }
-    if (this.check(TokenType.LeftParen) && this.isArrowParams()) {
-      this.advance(); // consume (
-      const params: Token[] = [];
-      if (!this.check(TokenType.RightParen)) {
-        do {
-          params.push(this.consume(TokenType.Identifier, "Expected parameter name"));
-        } while (this.match(TokenType.Comma));
+    const token = this.peek();
+    const line = token.line;
+    this.advance();
+    switch (token.type) {
+      case TokenType.False: return new Expr.Literal(false, line);
+      case TokenType.True: return new Expr.Literal(true, line);
+      case TokenType.Null: return new Expr.Literal(null, line);
+      case TokenType.Undefined: return new Expr.Literal(undefined, line);
+      case TokenType.Number:
+      case TokenType.String: return new Expr.Literal(token.literal, line);
+      case TokenType.Template: return new Expr.Template(token.literal, line);
+      case TokenType.Identifier:
+        if (this.match(TokenType.Arrow)) return new Expr.ArrowFunction([token], this.expression(), line);
+        return new Expr.Variable(token, line);
+      case TokenType.LeftParen: {
+        const params = this.arrowParams();
+        if (params) return new Expr.ArrowFunction(params, this.expression(), this.previous().line);
+        const expr = this.expression();
+        this.consume(TokenType.RightParen, 'Expected ")" after expression');
+        return new Expr.Grouping(expr, expr.line);
       }
-      this.consume(TokenType.RightParen, `Expected ")"`);
-      this.consume(TokenType.Arrow, `Expected "=>"`);
-      const body = this.expression();
-      return new Expr.ArrowFunction(params, body, this.previous().line);
+      case TokenType.LeftBrace: return this.dictionary();
+      case TokenType.LeftBracket: {
+        const values = this.entries(TokenType.RightBracket, 'Expected "]" after array');
+        return new Expr.List(values, values.length ? line : this.previous().line);
+      }
+      case TokenType.Void: return new Expr.Void(this.expression(), this.previous().line);
+      case TokenType.Debug: return new Expr.Debug(this.expression(), this.previous().line);
+      default: return this.error(KErrorCode.EXPECTED_EXPRESSION, token, { token: token.lexeme });
     }
-    if (this.match(TokenType.LeftParen)) {
-      const expr: Expr.Expr = this.expression();
-      this.consume(TokenType.RightParen, `Expected ")" after expression`);
-      return new Expr.Grouping(expr, expr.line);
-    }
-    if (this.match(TokenType.LeftBrace)) {
-      return this.dictionary();
-    }
-    if (this.match(TokenType.LeftBracket)) {
-      return this.list();
-    }
-    if (this.match(TokenType.Void)) {
-      const expr: Expr.Expr = this.expression();
-      return new Expr.Void(expr, this.previous().line);
-    }
-    if (this.match(TokenType.Debug)) {
-      const expr: Expr.Expr = this.expression();
-      return new Expr.Debug(expr, this.previous().line);
-    }
-
-    throw this.error(
-      KErrorCode.EXPECTED_EXPRESSION,
-      this.peek(),
-      { token: this.peek().lexeme }
-    );
   }
 
   public dictionary(): Expr.Expr {
-    const leftBrace = this.previous();
-    if (this.match(TokenType.RightBrace)) {
-      return new Expr.Dictionary([], this.previous().line);
-    }
-    const properties: Expr.Expr[] = [];
-    do {
-      if (this.match(TokenType.DotDotDot)) {
-        properties.push(new Expr.Spread(this.expression(), this.previous().line));
-      } else {
-        const key = this.peek();
-        const named = this.propertyName() && this.tokenAt(1) === TokenType.Colon;
-        if (!named && !this.check(TokenType.Identifier) && !this.check(TokenType.String) && !this.check(TokenType.Number)) {
-          this.error(KErrorCode.INVALID_DICTIONARY_KEY, key, { token: key.lexeme });
-        }
-        this.advance();
-        const value = this.match(TokenType.Colon) ? this.expression() : new Expr.Variable(key, key.line);
-        properties.push(new Expr.Set(null, new Expr.Key(key, key.line), value, key.line));
-      }
-    } while (this.match(TokenType.Comma));
-    this.consume(TokenType.RightBrace, `Expected "}" after object literal`);
-
-    return new Expr.Dictionary(properties, leftBrace.line);
+    const line = this.previous().line;
+    const properties = this.entries(TokenType.RightBrace, 'Expected "}" after object');
+    return new Expr.Dictionary(properties, properties.length ? line : this.previous().line);
   }
 
-  private list(): Expr.Expr {
-    const values: Expr.Expr[] = [];
-    const leftBracket = this.previous();
-
-    if (this.match(TokenType.RightBracket)) {
-      return new Expr.List([], this.previous().line);
+  private propertyKey(): Token {
+    const key = this.peek();
+    const named = this.propertyName() && this.tokens[this.current + 1].type === TokenType.Colon;
+    if (!named && key.type !== TokenType.Identifier && key.type !== TokenType.String && key.type !== TokenType.Number) {
+      this.error(KErrorCode.INVALID_DICTIONARY_KEY, key, { token: key.lexeme });
     }
-    do {
-      if (this.match(TokenType.DotDotDot)) {
-        values.push(new Expr.Spread(this.expression(), this.previous().line));
-      } else {
-        values.push(this.expression());
-      }
-    } while (this.match(TokenType.Comma));
-
-    this.consume(
-      TokenType.RightBracket,
-      `Expected "]" after array declaration`
-    );
-    return new Expr.List(values, leftBracket.line);
+    return this.advance();
   }
 }

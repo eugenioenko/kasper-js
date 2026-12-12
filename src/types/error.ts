@@ -47,8 +47,8 @@ export const ErrorTemplates: Record<string, (args: any) => string> = {
   "K001-1": (a) => `Root element not found: ${a.root}`,
   "K001-2": (a) => `Entry component <${a.tag}> not found in registry.`,
   
-  "K002-1": () => 'Unterminated comment, expecting closing "*/"',
-  "K002-2": (a) => `Unterminated string, expecting closing ${a.quote}`,
+  "K002-1": () => 'Unterminated comment. Expected "*/"',
+  "K002-2": (a) => `Unterminated string. Expected ${a.quote}`,
   "K002-3": (a) => `Unexpected character '${a.char}'`,
 
   "K003-1": (a) => `Unexpected end of file. ${a.eofError}`,
@@ -58,20 +58,20 @@ export const ErrorTemplates: Record<string, (args: any) => string> = {
   "K003-5": (a) => `Expected </${a.name}>`,
   "K003-6": () => "Blank attribute name",
   "K003-7": (a) => `@${a.name} must be preceded by an @if or @elseif block.`,
-  "K003-8": () => "Multiple conditional directives (@if, @elseif, @else) on the same element are not allowed.",
-  "K003-9": () => "Multiple structural directives (@if, @each) on the same element are not allowed. Nest them or use <void> instead.",
+  "K003-8": () => "Use only one of @if, @elseif or @else per element.",
+  "K003-9": () => "Multiple structural directives. Nest @if and @each using <void>.",
 
   "K004-1": (a) => `${a.message}, unexpected token "${a.token}"`,
-  "K004-2": () => "Invalid l-value, is not an assigning target.",
+  "K004-2": () => "Invalid assignment target.",
   "K004-3": (a) => `Expected expression, unexpected token "${a.token}"`,
-  "K004-4": (a) => `String, Number or Identifier expected as a Key of Dictionary {, unexpected token ${a.token}`,
+  "K004-4": (a) => `Expected a string, number or identifier as key, unexpected token ${a.token}`,
 
-  "K005-1": (a) => `Invalid left-hand side in postfix operation: ${a.entity}`,
+  "K005-1": (a) => `Invalid postfix target: ${a.entity}`,
   "K005-2": (a) => `Unknown binary operator ${a.operator}`,
-  "K005-3": (a) => `Invalid right-hand side expression in prefix operation: ${a.right}`,
+  "K005-3": (a) => `Invalid prefix target: ${a.right}`,
   "K005-4": (a) => `Unknown unary operator ${a.operator}`,
   "K005-5": (a) => `${a.callee} is not a function`,
-  "K005-6": (a) => `'${a.clazz}' is not a class. 'new' statement must be used with classes.`,
+  "K005-6": (a) => `'${a.clazz}' is not a constructor.`,
 
   "K006-1": () => "Circular dependency detected in computed signal",
 

@@ -22,13 +22,13 @@ export declare class ExpressionParser {
     private binary;
     private unary;
     private call;
-    private tokenAt;
-    private isArrowParams;
+    private arrowParams;
+    private entries;
     private finishCall;
     private propertyName;
     private dotGet;
     private bracketGet;
     private primary;
     dictionary(): Expr.Expr;
-    private list;
+    private propertyKey;
 }
