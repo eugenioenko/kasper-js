@@ -94,7 +94,8 @@ jobs:
       - run: pnpm --filter kasper-js install --frozen-lockfile
       - run: pnpm build
       - name: Test the runtime and UI in Chromium, Firefox and WebKit
-        run: node --test spec/browser.cjs spec/ui.mjs
+        # Firefox requires HOME to belong to the user running the browser.
+        run: HOME="$(mktemp -d)" node --test spec/browser.cjs spec/ui.mjs
 
   deploy:
     needs: [verify, browsers]
