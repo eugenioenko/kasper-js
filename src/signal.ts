@@ -19,6 +19,9 @@ export function isQueued(run?: Subscriber) {
   return run?.cause !== undefined;
 }
 
+// The first tracked read always installs a private list. Bindings that
+// read only plain values never need to allocate a dependency array.
+const emptyDependencies: Signal<any>[] = [];
 let activeEffect: Subscriber | undefined;
 
 // A structural render may be canceled. Leave the current binding's
@@ -437,7 +440,7 @@ export function observe(fn: Listener, abort?: AbortSignal, derived?: ComputedSig
       trim(observer, observer.cursor);
     }
   };
-  observer.deps = [];
+  observer.deps = emptyDependencies;
   observer.derived = derived;
   if (derived) derived.run = observer;
   const stop = () => {
