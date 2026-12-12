@@ -313,3 +313,14 @@ Only the intended empty-comment cases changed. No new default tests.
   evaluations from 7.9 to 10.4 ms. Keeping a direct variable lookup for
   ordinary properties restored the 7.9 ms median in alternating Chromium
   probes. Replaced duplicate tests to keep suite size unchanged.
+
+### Expression grammar
+
+- #102 passed in 71 s. Replaced eight overlapping operator parsers with
+  a precedence table. Fixed remainder, comparison and bitwise precedence,
+  keyword properties, constructor chaining and incomplete loop validation.
+  Loop diagnostics now use the current expression's source.
+- Review compared 2,890 mixed operators with JavaScript. Preserved
+  existing optional constructor syntax and malformed key diagnostics.
+  In Node 24 a 50,000-iteration parse of a pre-scanned conditional took
+  171 → 133 ms. Verified the table drops out of signal-only builds.

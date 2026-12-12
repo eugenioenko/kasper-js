@@ -166,9 +166,6 @@ describe("Interpreter", () => {
     it("<=", () => expect(evaluate("3 <= 3")).toBe(true));
   });
 
-  // Note: | and ^ are handled by visitBinaryExpr but the expression parser has
-  // no precedence level for Pipe/Caret tokens, so they are unreachable via text parsing.
-
   describe("logical operators", () => {
     it("&& returns right when left is truthy", () => {
       expect(evaluate("3 && 1")).toBe(1);
@@ -290,6 +287,7 @@ describe("Interpreter", () => {
 
     it("chained: obj.a.b", () => {
       expect(evaluate("obj.a.b", { obj: { a: { b: 42 } } })).toBe(42);
+      expect(evaluate("Array.of({new: new Date(2021, 1, 1).getFullYear()})[0].new")).toBe(2021);
     });
 
     it("optional chaining obj?.prop returns value when obj exists", () => {
@@ -558,6 +556,12 @@ describe("Interpreter", () => {
   });
 
   describe("bitwise", () => {
+    it("uses JavaScript precedence for mixed operators", () => {
+      expect(evaluate("10 % 3 * 2")).toBe(2);
+      expect(evaluate("1 === 3 < 2")).toBe(false);
+      expect(evaluate("3 | 2 ^ 1")).toBe(3);
+    });
+
     it("~ bitwise NOT", () => {
       expect(evaluate("~5", {})).toBe(-6);
     });

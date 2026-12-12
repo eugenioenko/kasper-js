@@ -2,6 +2,26 @@ import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
 import * as Expr from "./types/expressions";
 import { Token, TokenType } from "./types/token";
 
+function operatorRanks() {
+  // Left-associative operators, from weakest to strongest binding.
+  const ranks: number[] = [];
+  [
+    [TokenType.Or],
+    [TokenType.And],
+    [TokenType.Pipe],
+    [TokenType.Caret],
+    [TokenType.EqualEqual, TokenType.EqualEqualEqual, TokenType.BangEqual, TokenType.BangEqualEqual],
+    [TokenType.Less, TokenType.LessEqual, TokenType.Greater, TokenType.GreaterEqual, TokenType.Instanceof, TokenType.In],
+    [TokenType.LeftShift, TokenType.RightShift],
+    [TokenType.Plus, TokenType.Minus],
+    [TokenType.Star, TokenType.Slash, TokenType.Percent],
+  ].forEach((group, index) => {
+    for (const type of group) ranks[type] = index + 1;
+  });
+  return ranks;
+}
+const precedence = /* @__PURE__ */ operatorRanks();
+
 export class ExpressionParser {
   private current: number;
   private tokens: Token[];
@@ -67,7 +87,8 @@ export class ExpressionParser {
     throw new KasperError(code, args, { line: token.line, col: token.col, source: this.source });
   }
 
-  public foreach(tokens: Token[]): Expr.Expr {
+  public foreach(tokens: Token[], source = ""): Expr.Expr {
+    this.source = source;
     this.current = 0;
     this.tokens = tokens;
 
@@ -89,6 +110,7 @@ export class ExpressionParser {
       `Expected "of" keyword inside foreach statement`
     );
     const iterable = this.expression();
+    this.consume(TokenType.Eof, "Expected the end of the each expression");
 
     return new Expr.Each(name, key, iterable, name.line);
   }
@@ -149,7 +171,7 @@ export class ExpressionParser {
   }
 
   private nullCoalescing(): Expr.Expr {
-    const expr = this.logicalOr();
+    const expr = this.binary();
     if (this.match(TokenType.QuestionQuestion)) {
       const rightExpr: Expr.Expr = this.nullCoalescing();
       return new Expr.NullCoalescing(expr, rightExpr, expr.line);
@@ -157,99 +179,24 @@ export class ExpressionParser {
     return expr;
   }
 
-  private logicalOr(): Expr.Expr {
-    let expr = this.logicalAnd();
-    while (this.match(TokenType.Or)) {
-      const operator: Token = this.previous();
-      const right: Expr.Expr = this.logicalAnd();
-      expr = new Expr.Logical(expr, operator, right, operator.line);
+  private binary(min = 1): Expr.Expr {
+    let left = this.unary();
+    while (true) {
+      const rank = precedence[this.peek().type];
+      if (!rank || rank < min) return left;
+      const operator = this.advance();
+      const right = this.binary(rank + 1);
+      const Node = operator.type === TokenType.And || operator.type === TokenType.Or
+        ? Expr.Logical : Expr.Binary;
+      left = new Node(left, operator, right, operator.line);
     }
-    return expr;
-  }
-
-  private logicalAnd(): Expr.Expr {
-    let expr = this.equality();
-    while (this.match(TokenType.And)) {
-      const operator: Token = this.previous();
-      const right: Expr.Expr = this.equality();
-      expr = new Expr.Logical(expr, operator, right, operator.line);
-    }
-    return expr;
-  }
-
-  private equality(): Expr.Expr {
-    let expr: Expr.Expr = this.shift();
-    while (
-      this.match(
-        TokenType.BangEqual,
-        TokenType.BangEqualEqual,
-        TokenType.EqualEqual,
-        TokenType.EqualEqualEqual,
-        TokenType.Greater,
-        TokenType.GreaterEqual,
-        TokenType.Less,
-        TokenType.LessEqual,
-        TokenType.Instanceof,
-        TokenType.In,
-      )
-    ) {
-      const operator: Token = this.previous();
-      const right: Expr.Expr = this.shift();
-      expr = new Expr.Binary(expr, operator, right, operator.line);
-    }
-    return expr;
-  }
-
-  private shift(): Expr.Expr {
-    let expr: Expr.Expr = this.addition();
-    while (this.match(TokenType.LeftShift, TokenType.RightShift)) {
-      const operator: Token = this.previous();
-      const right: Expr.Expr = this.addition();
-      expr = new Expr.Binary(expr, operator, right, operator.line);
-    }
-    return expr;
-  }
-
-  private addition(): Expr.Expr {
-    let expr: Expr.Expr = this.modulus();
-    while (this.match(TokenType.Minus, TokenType.Plus)) {
-      const operator: Token = this.previous();
-      const right: Expr.Expr = this.modulus();
-      expr = new Expr.Binary(expr, operator, right, operator.line);
-    }
-    return expr;
-  }
-
-  private modulus(): Expr.Expr {
-    let expr: Expr.Expr = this.multiplication();
-    while (this.match(TokenType.Percent)) {
-      const operator: Token = this.previous();
-      const right: Expr.Expr = this.multiplication();
-      expr = new Expr.Binary(expr, operator, right, operator.line);
-    }
-    return expr;
-  }
-
-  private multiplication(): Expr.Expr {
-    let expr: Expr.Expr = this.typeof();
-    while (this.match(TokenType.Slash, TokenType.Star)) {
-      const operator: Token = this.previous();
-      const right: Expr.Expr = this.typeof();
-      expr = new Expr.Binary(expr, operator, right, operator.line);
-    }
-    return expr;
-  }
-
-  private typeof(): Expr.Expr {
-    if (this.match(TokenType.Typeof)) {
-      const operator: Token = this.previous();
-      const value: Expr.Expr = this.typeof();
-      return new Expr.Typeof(value, operator.line);
-    }
-    return this.unary();
   }
 
   private unary(): Expr.Expr {
+    if (this.match(TokenType.Typeof)) {
+      const operator: Token = this.previous();
+      return new Expr.Typeof(this.unary(), operator.line);
+    }
     if (
       this.match(
         TokenType.Minus,
@@ -264,22 +211,6 @@ export class ExpressionParser {
       const right: Expr.Expr = this.unary();
       return new Expr.Unary(operator, right, operator.line);
     }
-    return this.newKeyword();
-  }
-
-  private newKeyword(): Expr.Expr {
-    if (this.match(TokenType.New)) {
-      const keyword = this.previous();
-      const construct: Expr.Expr = this.call();
-      if (construct instanceof Expr.Call) {
-        return new Expr.New(construct.callee, construct.args, keyword.line);
-      }
-      return new Expr.New(construct, [], keyword.line);
-    }
-    return this.postfix();
-  }
-
-  private postfix(): Expr.Expr {
     const expr = this.call();
     if (this.match(TokenType.PlusPlus)) {
       return new Expr.Postfix(expr, 1, expr.line);
@@ -291,33 +222,22 @@ export class ExpressionParser {
   }
 
   private call(): Expr.Expr {
-    let expr: Expr.Expr = this.primary();
-    let consumed: boolean;
-    do {
-      consumed = false;
+    let construct = this.match(TokenType.New) ? this.previous() : null;
+    let expr = this.primary();
+    while (true) {
+      const optional = this.match(TokenType.QuestionDot) ? this.previous() : null;
       if (this.match(TokenType.LeftParen)) {
-        consumed = true;
-        do {
-          expr = this.finishCall(expr, this.previous(), false);
-        } while (this.match(TokenType.LeftParen));
+        // Only the first argument list belongs to the constructor.
+        expr = this.finishCall(expr, !!optional, construct);
+        construct = null;
+      } else if (this.match(TokenType.LeftBracket)) {
+        expr = this.bracketGet(expr, optional ?? this.previous());
+      } else if (optional || this.match(TokenType.Dot)) {
+        expr = this.dotGet(expr, this.previous());
+      } else {
+        return construct ? new Expr.New(expr, [], construct.line) : expr;
       }
-      if (this.match(TokenType.Dot, TokenType.QuestionDot)) {
-        consumed = true;
-        const operator = this.previous();
-        if (operator.type === TokenType.QuestionDot && this.match(TokenType.LeftBracket)) {
-          expr = this.bracketGet(expr, operator);
-        } else if (operator.type === TokenType.QuestionDot && this.match(TokenType.LeftParen)) {
-          expr = this.finishCall(expr, this.previous(), true);
-        } else {
-          expr = this.dotGet(expr, operator);
-        }
-      }
-      if (this.match(TokenType.LeftBracket)) {
-        consumed = true;
-        expr = this.bracketGet(expr, this.previous());
-      }
-    } while (consumed);
-    return expr;
+    }
   }
 
   private tokenAt(offset: number): TokenType {
@@ -341,7 +261,7 @@ export class ExpressionParser {
     return false;
   }
 
-  private finishCall(callee: Expr.Expr, paren: Token, optional: boolean): Expr.Expr {
+  private finishCall(callee: Expr.Expr, optional: boolean, construct: Token | null): Expr.Expr {
     const args: Expr.Expr[] = [];
     if (!this.check(TokenType.RightParen)) {
       do {
@@ -353,14 +273,19 @@ export class ExpressionParser {
       } while (this.match(TokenType.Comma));
     }
     const closeParen = this.consume(TokenType.RightParen, `Expected ")" after arguments`);
+    if (construct) return new Expr.New(callee, args, construct.line);
     return new Expr.Call(callee, closeParen, args, closeParen.line, optional);
   }
 
+  private propertyName() {
+    const token = this.peek();
+    // The symbolic && and || tokens share IDs with keyword aliases.
+    return token.type === TokenType.Identifier || (token.type >= TokenType.And && token.literal != null);
+  }
+
   private dotGet(expr: Expr.Expr, operator: Token): Expr.Expr {
-    const name: Token = this.consume(
-      TokenType.Identifier,
-      `Expect property name after '.'`
-    );
+    const name = this.propertyName() ? this.advance()
+      : this.consume(TokenType.Identifier, "Expect property name after '.'");
     const key: Expr.Key = new Expr.Key(name, name.line);
     return new Expr.Get(expr, key, operator.type, name.line);
   }
@@ -443,8 +368,6 @@ export class ExpressionParser {
       this.peek(),
       { token: this.peek().lexeme }
     );
-    // unreacheable code
-    return new Expr.Literal(null, 0);
   }
 
   public dictionary(): Expr.Expr {
@@ -456,27 +379,15 @@ export class ExpressionParser {
     do {
       if (this.match(TokenType.DotDotDot)) {
         properties.push(new Expr.Spread(this.expression(), this.previous().line));
-      } else if (
-        this.match(TokenType.String, TokenType.Identifier, TokenType.Number)
-      ) {
-        const key: Token = this.previous();
-        if (this.match(TokenType.Colon)) {
-          const value = this.expression();
-          properties.push(
-            new Expr.Set(null, new Expr.Key(key, key.line), value, key.line)
-          );
-        } else {
-          const value = new Expr.Variable(key, key.line);
-          properties.push(
-            new Expr.Set(null, new Expr.Key(key, key.line), value, key.line)
-          );
-        }
       } else {
-        this.error(
-          KErrorCode.INVALID_DICTIONARY_KEY,
-          this.peek(),
-          { token: this.peek().lexeme }
-        );
+        const key = this.peek();
+        const named = this.propertyName() && this.tokenAt(1) === TokenType.Colon;
+        if (!named && !this.check(TokenType.Identifier) && !this.check(TokenType.String) && !this.check(TokenType.Number)) {
+          this.error(KErrorCode.INVALID_DICTIONARY_KEY, key, { token: key.lexeme });
+        }
+        this.advance();
+        const value = this.match(TokenType.Colon) ? this.expression() : new Expr.Variable(key, key.line);
+        properties.push(new Expr.Set(null, new Expr.Key(key, key.line), value, key.line));
       }
     } while (this.match(TokenType.Comma));
     this.consume(TokenType.RightBrace, `Expected "}" after object literal`);

@@ -498,6 +498,7 @@ describe("ExpressionParser", () => {
     it("iterable can be a complex expression", () => {
       const expr = foreachExpr("x of obj.items");
       expect(expr.iterable).toBeInstanceOf(Expr.Get);
+      expect(() => foreachExpr("x of obj.items)")).toThrow(/K004-1/);
     });
   });
 
