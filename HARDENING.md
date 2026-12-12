@@ -213,3 +213,19 @@ JIT and caches. Follow up on retained abort signals from disposed children.
 The empty comment case lost the next element before the fix. Independent
 differential review compared 12,935 inputs, including 8,741 malformed cases.
 Only the intended empty-comment cases changed. No new default tests.
+
+### Reentrant mounts and retained abort signals
+
+- #95 passed in 73 s. Its churn probe showed no net DOM growth for ordinary
+  teardown. Saving the first child's abort signal from each cycle exposed
+  a different result. In Chromium the abort reason's stack could retain the
+  entire array passed to `forEach`. Explicit loops avoid that reference.
+- The updated opt-in churn probe saves those signals. Comparing against #95
+  after GC, the measured 20 cycles went from 6,000 retained nodes and 705,380
+  bytes to zero nodes and 21,156 bytes. Listeners stayed at zero. Heap bytes
+  include the deliberately retained signals.
+- Coalesce renders requested by child hooks. A newer root mount supersedes
+  work from older constructors, teardown and bindings. Stop late effects,
+  avoid duplicate render hooks and keep error-handler reads untracked.
+  Two new lifecycle cases failed before the change. Independent checks also
+  covered replacing a root during argument, attribute and text evaluation.

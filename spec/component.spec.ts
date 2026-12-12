@@ -147,7 +147,7 @@ describe("Component", () => {
       let renderCalled = 0;
 
       class ReactiveComponent extends Component {
-        onChanges() { changesCalled++; }
+        onChanges() { changesCalled++; if (changesCalled === 2) this.render(); }
         onRender() { renderCalled++; }
       }
 
@@ -183,6 +183,10 @@ describe("Component", () => {
       expect(container.textContent).toBe("2");
       expect(changesCalled).toBe(1);
       expect(renderCalled).toBe(2);
+
+      count.value = 3;
+      await nextTick();
+      expect([container.textContent, changesCalled, renderCalled]).toEqual(["3", 2, 3]);
     });
 
     it("triggers lifecycle hooks for nested components on mount", () => {

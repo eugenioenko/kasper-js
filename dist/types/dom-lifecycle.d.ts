@@ -4,7 +4,7 @@ type Binding = (() => void) & {
     run?: () => void;
 };
 export interface BoundNode extends Node {
-    $kasperEffects?: Binding[];
+    $kasperEffects?: Binding[] | null;
     $kasperRefresh?: () => void;
     $kasperEnd?: Comment;
     $kasperInstance?: Component;

@@ -4,13 +4,15 @@ import { handleError } from "./error-handler";
 
 type Binding = (() => void) & { run?: () => void };
 export interface BoundNode extends Node {
-  $kasperEffects?: Binding[];
+  $kasperEffects?: Binding[] | null;
   $kasperRefresh?: () => void;
   $kasperEnd?: Comment;
   $kasperInstance?: Component;
 }
 
 export function trackEffect(node: BoundNode, stop: Binding) {
+  // Initial evaluation can synchronously replace the containing app.
+  if (node.$kasperEffects === null) return stop();
   (node.$kasperEffects ??= []).push(stop);
 }
 
@@ -59,15 +61,15 @@ export function destroyInstance(node: BoundNode) {
 }
 
 export function destroyNode(node: BoundNode) {
+  const effects = node.$kasperEffects;
+  if (effects === null) return;
+  node.$kasperEffects = null;
   // Hooks may remove their own host or siblings from a live NodeList.
   const children = node.firstChild && Array.from(node.childNodes);
   destroyInstance(node);
-  const effects = node.$kasperEffects;
-  if (effects) {
-    delete node.$kasperEffects;
-    for (const stop of effects) stop();
-  }
+  if (effects) for (const stop of effects) stop();
   if (node.$kasperRefresh) delete node.$kasperRefresh;
   if (node.$kasperEnd) delete node.$kasperEnd;
-  children?.forEach(destroyNode);
+  // V8 can retain a forEach receiver in the stack of an abort reason.
+  if (children) for (const child of children) destroyNode(child);
 }

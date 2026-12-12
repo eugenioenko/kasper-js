@@ -6,7 +6,7 @@ export type Row = { scope: Scope; content: Node | Boundary };
 
 function remove(content: Row["content"]) {
   if (content instanceof Boundary) {
-    content.nodes().forEach(destroyNode);
+    for (const child of content.nodes()) destroyNode(child);
     content.clear();
     content.start.remove();
     content.end.remove();
