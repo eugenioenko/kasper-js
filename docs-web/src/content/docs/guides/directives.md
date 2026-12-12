@@ -159,7 +159,7 @@ Pass data to child components:
 <user-card @:name="user.name" @:avatar="user.avatar"></user-card>
 ```
 
-Arguments are evaluated as full expressions — signals, arrays, objects, and functions are passed by reference.
+A direct signal argument such as `@:name="name"` passes the signal. The child can use `{{ args.name }}` in its template and `this.args.name.value` in JavaScript. Use `@:name="name.value"` to pass the current value. See [signals in templates](/guides/templates/#signals-in-templates).
 
 ## Two-way binding with @bind
 
@@ -168,7 +168,7 @@ Pass a writable signal directly. Kasper writes changes back and updates the cont
 ```html
 <label>Name <input @bind="name" /></label>
 <label><input type="checkbox" @bind="subscribed" /> Subscribe</label>
-<p>Hello {{name.value}}</p>
+<p>Hello {{name}}</p>
 ```
 
 Initialize the fields with `name = signal('')` and `subscribed = signal(false)`. Textareas and single selects use strings. Radios write the selected value, multiple selects use an array of strings, and number or range inputs use numbers (null for an empty number input). Use an explicit change handler for file inputs and conversions. Avoid mixing @bind with @checked or @value on the same control.

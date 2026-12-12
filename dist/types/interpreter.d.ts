@@ -9,7 +9,10 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     constructor(recordResults?: boolean);
     /** Evaluate one expression. A continuous member/call chain resolves as a unit. */
     evaluate(expr: Expr.Expr): any;
+    protected read(value: any, _key?: Expr.Expr): any;
+    protected raw(expr: Expr.Expr): any;
     private member;
+    private receiver;
     private chain;
     private invoke;
     visitPipelineExpr(expr: Expr.Pipeline): any;
@@ -20,6 +23,12 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     visitKeyExpr(expr: Expr.Key): any;
     visitGetExpr(expr: Expr.Get): any;
     visitSetExpr(expr: Expr.Set): any;
+    private target;
+    protected destination(object: any, key: PropertyKey): {
+        object: any;
+        key: PropertyKey;
+    };
+    private assign;
     private update;
     visitPostfixExpr(expr: Expr.Postfix): any;
     private values;
@@ -48,7 +57,14 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
 export declare class TemplateInterpreter extends Interpreter {
     private expressions;
     constructor();
+    evaluate(expr: Expr.Expr): any;
+    protected raw(expr: Expr.Expr): any;
+    protected read(value: any, key?: Expr.Expr): any;
+    protected destination(object: any, key: PropertyKey): {
+        object: any;
+        key: PropertyKey;
+    };
     protected templateParse(source: string, each?: boolean): Expr.Expr[];
-    execute(source: string, scope?: Scope, each?: boolean, observe?: (value: unknown) => void): any;
+    execute(source: string, scope?: Scope, mode?: "each" | "reference", observe?: (value: unknown) => void): any;
     render(text: string): string;
 }

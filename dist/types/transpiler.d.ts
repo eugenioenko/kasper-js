@@ -1,4 +1,4 @@
-import { type Component, type ComponentClass, type ComponentRegistry } from "./component";
+import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { RouteConfig } from "./router";
 import { Scope } from "./scope";
 import { type RenderParent } from "./boundary";
