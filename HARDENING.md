@@ -894,3 +894,18 @@ Only the intended empty-comment cases changed. No new default tests.
   regression covers text, key identity, reorder and the click argument.
   It failed before the change. Chromium, Firefox, types, lint and 749
   unit tests passed after it. Gzip 19,453 bytes.
+
+### Local scanner cursor
+
+- #140 took 89 s. Independently compared loop aliases under conditionals,
+  declarations, callbacks, slots and keys. 210 failures in 315 cases fell
+  to zero in Chromium and Firefox. Prototype names need separate coverage.
+- Keep the cursor and line start local to scan. Reuse lexemes for numbers
+  and identifiers, separate number scanning and keep prefix transitions
+  directly on the operator arrays. The public source and partial tokens
+  survive a throw. Private methods and cursor fields leave the declaration.
+- Matched tokens, partial results, diagnostics, line and column for 54,748
+  inputs, plus a separate 32,952-input review. Mixed 45k-scan trials in
+  opposite orders took 22.7 → 20 and 20 → 17.8 ms in Chromium, 42 → 33
+  and 36 → 34 ms in Firefox. Node 90k took 66 → 54 ms. Lint, types,
+  build and 749 tests passed. Gzip 19,453 → 19,366 bytes.

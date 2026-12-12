@@ -1,13 +1,13 @@
+import { isAlpha, isAlphaNumeric, isDigit } from "./utils";
 import { commentEnd } from "./interpolation";
-import * as Utils from "./utils";
 import { definitions, Token, type TokenType as TokenId } from "./types/token";
 import * as TokenType from "./types/token-ids";
 import * as KErrorCode from "./types/codes";
-import { KasperError, KErrorCodeType } from "./types/error";
+import { KasperError } from "./types/error";
 
-interface Operator {
+// Index children by character code. A leaf has length zero.
+interface Operator extends Array<Operator> {
   type?: TokenId;
-  next: Operator[] | undefined;
 }
 
 // Each prefix of a multi-character operator is itself a valid token.
@@ -15,137 +15,109 @@ interface Operator {
 // temporary substrings on each scan.
 function lookupTables() {
   const words: Record<string, TokenId> = Object.create(null);
-  const root: Operator = { next: undefined };
-  for (const [index, [name, , ...symbols]] of definitions.entries()) {
+  const root: Operator = [];
+  definitions.forEach(([name, , ...symbols], index) => {
     const type = index as TokenId;
     if (type >= TokenType.And) words[name.toLowerCase()] = type;
     for (const symbol of symbols) {
       let node = root;
       for (const char of symbol) {
-        const next = node.next ??= [];
-        node = next[char.charCodeAt(0)] ??= { next: undefined };
+        node = node[char.charCodeAt(0)] ??= [];
       }
       node.type = type;
     }
-  }
-  return { words: words, operators: root.next };
+  });
+  return { words: words, operators: root };
 }
 const tables = /* @__PURE__ */ lookupTables();
 
+function numberEnd(source: string, current: number) {
+  while (isDigit(source.charAt(current))) current++;
+  if (source[current] === "." && isDigit(source.charAt(current + 1))) {
+    current++;
+    while (isDigit(source.charAt(current))) current++;
+  }
+  if (source[current] === "e" || source[current] === "E") {
+    current++;
+    if (source[current] === "-" || source[current] === "+") current++;
+    while (isDigit(source.charAt(current))) current++;
+  }
+  return current;
+}
+
 export class Scanner {
-  /** scripts source code */
+  /** Source from the most recent scan. */
   public source: string;
-  /** contains the source code represented as list of tokens */
+  /** Tokens emitted so far, including a partial result if scanning fails. */
   public tokens: Token[];
-  /** points to the current character being tokenized */
-  private current: number;
-  /** points to the start of the token  */
-  private start: number;
-  /** current line of source code being tokenized */
-  private line: number;
-  /** current column of the character being tokenized */
-  private col: number;
 
   public scan(source: string): Token[] {
     this.source = source;
-    this.tokens = [];
-    this.current = 0;
-    this.start = 0;
-    this.line = 1;
-    this.col = 1;
+    const tokens: Token[] = [];
+    this.tokens = tokens;
+    // Columns count from the most recent newline to the end of each token.
+    let current = 0, line = 1, lineStart = 0;
 
-    while (!this.eof()) {
-      this.start = this.current;
-      this.getToken();
-    }
-    this.tokens.push(new Token(TokenType.Eof, "", null, this.line, 0));
-    return this.tokens;
-  }
-
-  private eof(): boolean {
-    return this.current >= this.source.length;
-  }
-
-  private advance(): string {
-    const char = this.source[this.current++];
-    if (char === "\n") {
-      this.line++;
-      this.col = 1;
-    } else this.col++;
-    return char;
-  }
-
-  private addToken(tokenType: TokenId, literal: any): void {
-    const text = this.source.slice(this.start, this.current);
-    this.tokens.push(new Token(tokenType, text, literal, this.line, this.col));
-  }
-
-  private peek(offset = 0): string {
-    return this.source.charAt(this.current + offset);
-  }
-
-  private string(quote: string): void {
-    while (this.peek() !== quote && !this.eof()) {
-      this.advance();
-    }
-
-    if (this.eof()) this.error(KErrorCode.UNTERMINATED_STRING, { quote: quote });
-    this.advance();
-    const value = this.source.slice(this.start + 1, this.current - 1);
-    this.addToken(quote !== "`" ? TokenType.String : TokenType.Template, value);
-  }
-
-  private number(): void {
-    while (Utils.isDigit(this.peek())) this.advance();
-    if (this.peek() === "." && Utils.isDigit(this.peek(1))) {
-      this.advance();
-      while (Utils.isDigit(this.peek())) this.advance();
-    }
-    if (this.peek() === "e" || this.peek() === "E") {
-      this.advance();
-      if (this.peek() === "-" || this.peek() === "+") this.advance();
-      while (Utils.isDigit(this.peek())) this.advance();
-    }
-
-    const value = this.source.slice(this.start, this.current);
-    this.addToken(TokenType.Number, Number(value));
-  }
-
-  private identifier(): void {
-    while (Utils.isAlphaNumeric(this.peek())) {
-      this.advance();
-    }
-
-    const value = this.source.slice(this.start, this.current);
-    this.addToken(tables.words[value.toLowerCase()] ?? TokenType.Identifier, value);
-  }
-
-  private getToken(): void {
-    const char = this.advance();
-    if (char === " " || char === "\n" || char === "\t" || char === "\r") return;
-    if (Utils.isAlpha(char)) return this.identifier();
-    if (Utils.isDigit(char)) return this.number();
-    if (char === "'" || char === '"' || char === "`") return this.string(char);
-    if (char === "/") {
-      const end = commentEnd(this.source, this.start);
-      if (end) {
-        while (this.current < end || (end < 0 && !this.eof())) this.advance();
-        if (end < 0) this.error(KErrorCode.UNTERMINATED_COMMENT);
-        return;
+    while (current < source.length) {
+      const start = current;
+      const char = source[current++];
+      if (char === "\n") {
+        line++;
+        lineStart = current;
+        continue;
       }
-    }
-    let op = tables.operators[char.charCodeAt(0)];
-    if (!op) this.error(KErrorCode.UNEXPECTED_CHARACTER, { char: char });
-    while (op.next) {
-      const longer = op.next[this.source.charCodeAt(this.current)];
-      if (!longer) break;
-      this.advance();
-      op = longer;
-    }
-    this.addToken(op.type, null);
-  }
+      if (char === " " || char === "\t" || char === "\r") continue;
 
-  private error(code: KErrorCodeType, args: any = {}): never {
-    throw new KasperError(code, args, { line: this.line, col: this.col, source: this.source });
+      const comment = char === "/" && commentEnd(source, start);
+      let type: TokenId, text: string, literal: string | number | null = null;
+      if (comment || char === "'" || char === '"' || char === "`") {
+        // Only strings and comments can span lines. A missing terminator
+        // still advances to EOF so the diagnostic has the right location.
+        const end = comment || source.indexOf(char, current);
+        while (current < (end < 0 ? source.length : end)) {
+          if (source[current++] === "\n") {
+            line++;
+            lineStart = current;
+          }
+        }
+        if (end < 0) {
+          const location = { source: source, line: line, col: current - lineStart + 1 };
+          if (comment) throw new KasperError(KErrorCode.UNTERMINATED_COMMENT, {}, location);
+          throw new KasperError(KErrorCode.UNTERMINATED_STRING, { quote: char }, location);
+        }
+        if (comment) continue;
+        type = char === "`" ? TokenType.Template : TokenType.String;
+        current++;
+        text = source.slice(start, current);
+        literal = text.slice(1, -1);
+      } else if (isAlpha(char)) {
+        while (isAlphaNumeric(source.charAt(current))) current++;
+        text = source.slice(start, current);
+        type = tables.words[text.toLowerCase()] ?? TokenType.Identifier;
+        literal = text;
+      } else if (isDigit(char)) {
+        current = numberEnd(source, current);
+        text = source.slice(start, current);
+        type = TokenType.Number;
+        literal = Number(text);
+      } else {
+        let op = tables.operators[char.charCodeAt(0)];
+        if (!op) {
+          throw new KasperError(KErrorCode.UNEXPECTED_CHARACTER, { char: char },
+            { source: source, line: line, col: current - lineStart + 1 });
+        }
+        while (op.length) {
+          const longer = op[source.charCodeAt(current)];
+          if (!longer) break;
+          current++;
+          op = longer;
+        }
+        type = op.type;
+        text = source.slice(start, current);
+      }
+      tokens.push(new Token(type, text, literal, line, current - lineStart + 1));
+    }
+    tokens.push(new Token(TokenType.Eof, "", null, line, 0));
+    return tokens;
   }
 }
