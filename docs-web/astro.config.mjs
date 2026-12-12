@@ -66,7 +66,6 @@ gtag('config', 'G-04FFNYJXWM');`,
             { label: 'Examples', link: '/guides/examples/' }
           ]
         },
-        { label: 'Compare', autogenerate: { directory: 'compare' } },
         { label: 'Migration', autogenerate: { directory: 'migration' } },
         { label: 'Reference', autogenerate: { directory: 'reference' } },
       ],
