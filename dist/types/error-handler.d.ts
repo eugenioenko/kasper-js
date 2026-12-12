@@ -6,6 +6,7 @@ export type ErrorHandlerFn = (error: Error, context: {
 }) => void;
 export declare function setErrorHandler(handler: ErrorHandlerFn | undefined): void;
 type Report = (error: unknown) => void;
+export declare function weak<T extends object>(owner: T): WeakRef<T>;
 export declare function observeResult(result: unknown, owner?: object, report?: Report): void;
 export declare function runTask(instance: Component | undefined, task: (() => void) | "onChanges" | "onRender" | "onDestroy"): void;
 export declare function handleError(error: unknown, phase: ErrorPhase, component?: any): void;

@@ -9,10 +9,9 @@ export type RenderParent = Node | Boundary;
 
 // Named controls can shadow appendChild and insertBefore on a form.
 export function append(parent: RenderParent, node: Node) {
-  if (parent instanceof Boundary) {
-    const target = parent.parent;
-    if (target) Node.prototype.insertBefore.call(target, node, parent.end);
-  } else if (parent) Node.prototype.appendChild.call(parent, node);
+  const boundary = parent instanceof Boundary;
+  const target = boundary ? parent.parent : parent;
+  if (target) Node.prototype.insertBefore.call(target, node, boundary ? parent.end : null);
 }
 
 export class Boundary {

@@ -1,5 +1,5 @@
 import { type BoundNode, parentNode, replaceChildren, destroyInstance, destroyNode, removeNode, trackEffect } from "./dom-lifecycle";
-import { handleError } from "./error-handler";
+import { weak, handleError } from "./error-handler";
 import type { ReuseOwner } from "./keyed";
 import type { Scope } from "./scope";
 import { nextTick } from "./scheduler";
@@ -38,7 +38,7 @@ class Attempt extends Map<Finish, Transpiler> {
   static async load(entry: Entry) {
     let cls: ComponentClass, failure: unknown;
     // The public registry can drop its last reference while the import is pending.
-    const ref = typeof WeakRef !== "undefined" && new WeakRef(entry);
+    const ref = weak(entry);
     try {
       const request = (entry.component as () => Promise<ComponentClass>)();
       if (ref) entry = undefined;

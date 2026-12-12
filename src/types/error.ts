@@ -39,15 +39,14 @@ export const ErrorTemplates: Record<KErrorCodeType, (args: any) => string> = {
   "K007-2": (a) => a.message,
 };
 
-function codeSnippet(source: string, line: number, col: number): string {
-  const lines = source.split("\n");
-  const errorLine = line - 1;
-  const start = Math.max(0, errorLine - 2);
+function codeSnippet(source: string, line: number, col?: number): string {
+  const lines = source.split("\n", Math.max(0, line + 2));
+  const start = Math.max(1, line - 2);
 
   let result = "";
-  for (let i = start; i < lines.length && i <= errorLine + 2; i++) {
-    result += `\n  ${i === errorLine ? ">" : " "} | ${lines[i]}`;
-    if (i === errorLine && col > 0) result += "\n" + " ".repeat(5 + col) + "^";
+  for (let i = start; i <= lines.length; i++) {
+    result += `\n  ${i === line ? ">" : " "} | ${lines[i - 1]}`;
+    if (i === line && col > 0) result += "\n" + " ".repeat(5 + col) + "^";
   }
   return result;
 }
@@ -99,7 +98,7 @@ export class KasperError extends Error {
 
     let text = `[${code}] ${message}`;
     if (tag) text += `\n  at <${tag}>`;
-    if (line !== undefined && source) text += codeSnippet(source, line, col ?? 0);
+    if (line !== undefined && source) text += codeSnippet(source, line, col);
     if (isDev) text += `\n\nSee: https://kasperjs.top/reference/errors#${code.toLowerCase().replace(".", "")}\n`;
     super(text);
     this.name = "KasperError";
