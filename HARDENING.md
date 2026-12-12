@@ -667,3 +667,15 @@ Only the intended empty-comment cases changed. No new default tests.
   differences. A 45k mixed parse run measured 21.8 → 21.7 ms in Chromium
   and 61 → 62 ms in Firefox. The Node 90k scan probe measured 68 → 68 ms.
   Type check, lint, HMR, stress and 746 tests passed. Gzip 19,343 bytes.
+
+### Signal queue simplification
+
+- #127 passed in 77 s. Drain derived updates, one effect or one notification
+  in priority order. Drop the extra watcher callback copy on registration.
+  Independent differential trials matched full traces across 1,000 scenarios
+  of 20 rounds each, including failures, aborts and nested writes.
+- Stress, retention and 746 tests passed. Gzip 19,322 bytes. The Node chain
+  probe improved about 1.5 ms, while batches cost 1–2 ms more. Browser
+  batch medians overlapped in Chromium (16.8–17.4 → 16.7–18 ms) and
+  improved slightly in Firefox (46–47 → 45 ms). Firefox fanout took 9 ms
+  instead of 8. No consistent speedup across workloads.

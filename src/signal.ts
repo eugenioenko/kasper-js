@@ -112,9 +112,9 @@ function flush() {
   activeEffect = undefined;
   let effectIndex = 0, index = 0;
   try {
-    while (computedQueue.length || effectIndex < effects.length || index < notifications.length) {
+    while (true) {
       if (computedQueue.length) settle();
-      while (effectIndex < effects.length) {
+      if (effectIndex < effects.length) {
         const run = effects[effectIndex++];
         watcher = destinations = undefined;
         cause = run.cause!;
@@ -122,11 +122,9 @@ function flush() {
         try { run(); } catch (error) {
           failure ??= { error: error };
         }
-        if (computedQueue.length) break;
-      }
-      if (!computedQueue.length && index < notifications.length) {
+      } else if (index < notifications.length) {
         try { notifications[index++](); } catch (error) { watcherError(error); }
-      }
+      } else break;
     }
   } finally {
     cause = null;
@@ -239,16 +237,13 @@ export class Signal<T> {
   onChange(fn: Watcher<T>, options?: SignalOptions): () => void {
     if (options?.signal?.aborted) return () => {};
     // Retaining a stopped handle must not pin the signal or callback.
-    let registration = { source: this, fn: fn, abort: options?.signal };
-    const watch: Watcher<T> = (value, old) => {
-      const callback = registration.fn;
-      observeResult(callback(value, old), undefined, watcherError);
-    };
+    let registration = { source: this, abort: options?.signal };
+    const watch: Watcher<T> = (value, old) => observeResult(fn(value, old), undefined, watcherError);
     (this.watchers ??= new Set()).add(watch);
     const stop = () => {
       if (!registration) return;
       const { source, abort } = registration;
-      registration = undefined;
+      registration = fn = undefined;
       source.watchers!.delete(watch);
       if (!source.watchers!.size) source.watchers = undefined;
       abort?.removeEventListener("abort", stop);
