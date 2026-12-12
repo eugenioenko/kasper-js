@@ -132,3 +132,17 @@ The JSON command prints an array of diagnostics with `file`, one-based `line`
 and `column`, `code`, `message`, `excerpt` and `hint`. An empty list means the
 check passed. Errors set exit status 1. Vite reports the first template error
 in the overlay with the same code and hint.
+
+## Hot module replacement
+
+The development server accepts edits to individual `.kasper` files. Styles
+update in place. A template or script edit remounts the affected component
+and migrates compatible writable signals by field name. Nested state and
+form controls are matched in document order. A change to a field's type,
+an incompatible subtree or a page reload can reset state. File inputs,
+private fields and external resources are never copied. Use `onDestroy`
+for external subscriptions and timers.
+
+Syntax errors leave the last working component visible under Vite's overlay.
+Save a correction to resume. To opt out, use `kasper({ hmr: false })` in
+the Vite plugin list. Production builds exclude the hot replacement engine.

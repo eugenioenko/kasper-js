@@ -21,6 +21,7 @@
     "kasper-check": "./check.js"
   },
   "files": [
+    "hot.js",
     "check.js",
     "types.js",
     "dist",

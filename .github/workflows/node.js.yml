@@ -65,3 +65,6 @@ jobs:
 
       - name: Test production bundle in Chromium, Firefox and WebKit
         run: pnpm test:browser
+
+      - name: Exercise live Vite updates and production isolation
+        run: node spec/hot.mjs
