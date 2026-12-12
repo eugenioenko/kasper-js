@@ -1,0 +1,26 @@
+{
+  "name": "@kasper/ui",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "peerDependencies": {
+    "kasper-js": ">=0.3.25"
+  },
+  "devDependencies": {
+    "kasper-js": "workspace:*"
+  }
+}

@@ -86,3 +86,6 @@ jobs:
 
       - name: Verify the built homepage and documentation search
         run: node spec/discovery.mjs
+
+      - name: Verify UI control keyboard and focus behavior
+        run: node spec/ui.mjs

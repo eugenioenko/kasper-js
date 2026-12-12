@@ -60,6 +60,7 @@ gtag('config', 'G-04FFNYJXWM');`,
             { label: 'Vite Integration', link: '/guides/vite/' },
             { label: 'Cookbook', link: '/guides/cookbook/' },
             { label: 'Production architecture', link: '/guides/architecture/' },
+            { label: 'UI and testing', link: '/guides/ui-testing/' },
             { label: 'Showcase', link: '/guides/showcase/' },
             { label: 'Examples', link: '/guides/examples/' }
           ]
