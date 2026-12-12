@@ -146,11 +146,21 @@ describe("AbortSignal Cleanup & Architecture", () => {
       
       expect(s.subscribers).toBeUndefined();
       
-      const stop = effect(() => { s.value; }, { signal: controller.signal });
-      expect(s.subscribers.size).toBe(1);
-
+      effect(() => { s.value; }, controller);
+      expect(s.subscribers).toBeDefined();
       controller.abort();
       expect(s.subscribers).toBeUndefined();
+    });
+
+    it("keeps the original subscriber when a second joins, then releases both", () => {
+      const s = signal(0), a = vi.fn(() => s.value), b = vi.fn(() => s.value);
+      const stopA = effect(a), stopB = effect(b);
+      s.value++;
+      stopA();
+      s.value++;
+      expect([a.mock.calls.length, b.mock.calls.length]).toEqual([2, 3]);
+      stopB();
+      expect((s as any).subscribers).toBeUndefined();
     });
 
     it("removes internal watchers from signal when aborted", () => {
