@@ -27,6 +27,9 @@ const computedQueue: ComputedSignal<any>[] = [];
 let generation = 1;
 let markIndex = 0;
 let settling = false;
+let nesting = 0;
+let limit: Error | undefined;
+let settlement = 0;
 // Direct reads can throw immediately. Surface the first queued failure after
 // all other subscribers have had a chance to run.
 let failure: { error: unknown } | undefined;
@@ -52,6 +55,7 @@ function settle(target?: ComputedSignal<any>) {
     }
   }
   settling = true;
+  settlement++;
   for (const item of computedQueue) {
     if (!item.dirty || (needed && !needed.has(item))) continue;
     try { item.refresh(); } catch (error) {
@@ -214,7 +218,7 @@ class ComputedSignal<T> extends Signal<T> {
   dirty = false;
   level = 0;
   private computing = false;
-  private failure?: { error: unknown };
+  private failure?: { error: unknown; pass: number };
   private run: Listener;
 
   constructor(fn: () => T, options?: SignalOptions) {
@@ -223,14 +227,20 @@ class ComputedSignal<T> extends Signal<T> {
       this.computing = true;
       try {
         const next = fn();
+        if (limit) throw limit;
         // A failed read can recover to its previous value. Retry dependents
         // without fabricating a value change for watchers.
         if (this.failure && next === this._value) this.notify();
         this.failure = undefined;
         super.value = next;
       } catch (error) {
-        if (!this.failure) this.notify();
-        this.failure = { error: error };
+        if (limit) {
+          this.failure = { error: limit, pass: -1 };
+          throw limit;
+        }
+        // Refresh error consumers once per pass, even on consecutive failures.
+        if (this.failure?.pass !== settlement) this.notify();
+        this.failure = { error: error, pass: settlement };
         throw error;
       } finally {
         this.computing = false;
@@ -243,26 +253,60 @@ class ComputedSignal<T> extends Signal<T> {
     this.notify(true);
   }
 
-  refresh() {
-    this.marked = 0;
-    if (!this.dirty) {
-      // A pull through a marked but unchanged path should preserve identity.
-      for (const input of this.inputs) {
-        if (!(input instanceof ComputedSignal)) continue;
-        if (input.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
-        if (input.marked === generation) {
-          // Let the actual callback decide whether to catch a failed read.
-          try { input.refresh(); } catch { this.dirty = true; }
+  // Walk potentially stale inputs without using the JavaScript call stack.
+  // As soon as an input changes, run the callback. Its new branch decides
+  // which edges are still live and whether there is a real cycle.
+  private validate() {
+    const path = [{ node: this as ComputedSignal<any>, index: 0 }];
+    while (path.length) {
+      const frame = path[path.length - 1];
+      const node = frame.node;
+      if (!node.dirty && frame.index < node.inputs.length) {
+        const input = node.inputs[frame.index++];
+        if (input instanceof ComputedSignal) {
+          if (input.computing) node.dirty = true;
+          else if (input.marked === generation) {
+            input.marked = 0;
+            path.push({ node: input, index: 0 });
+          }
         }
+        continue;
       }
-      if (!this.dirty) return;
-      this.marked = 0;
+      path.pop();
+      if (path.length && node.dirty) {
+        // The dependent may catch and recover from this failed read.
+        try { node.refresh(); } catch { path[path.length - 1].node.dirty = true; }
+      }
     }
-    this.dirty = false;
+  }
+
+  refresh() {
+    if (!this.dirty) {
+      this.marked = 0;
+      this.validate();
+      if (!this.dirty) return;
+    }
     if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
+    // New branches can only be discovered inside user callbacks. Keep the
+    // next node queued if a nested pull approaches native stack limits.
+    if (nesting >= 512) {
+      const error = limit = Error("Nested computed read limit exceeded");
+      // Retry failed readers even if this input settles to the same value.
+      this.failure = { error: error, pass: -1 };
+      throw error;
+    }
+    this.marked = 0;
+    this.dirty = false;
     const previous = depth;
     depth = this.level;
-    try { this.run(); } finally { depth = previous; }
+    nesting++;
+    try {
+      this.run();
+    } finally {
+      nesting--;
+      if (!nesting) limit = undefined;
+      depth = previous;
+    }
   }
 
   peek(): T {
@@ -271,7 +315,10 @@ class ComputedSignal<T> extends Signal<T> {
       if (!settling) settle(this);
       else if (this.marked === generation) this.refresh();
     }
-    if (this.failure) throw this.failure.error;
+    if (this.failure) {
+      if (nesting && this.failure.pass < 0) limit = this.failure.error as Error;
+      throw this.failure.error;
+    }
     return this._value;
   }
 
@@ -302,9 +349,9 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
       const parent = activeEffect;
       activeEffect = observer;
       try { fn(); } finally {
-        trim(observer, observer.fn.cursor);
         running = false;
         activeEffect = parent;
+        trim(observer, observer.fn.cursor);
       }
     },
   };

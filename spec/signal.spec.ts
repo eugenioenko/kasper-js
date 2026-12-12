@@ -327,14 +327,22 @@ it("delivers reentrant writes in order without tracking watcher reads", () => {
 it("recovers a failed dependency even when its value is unchanged", () => {
   const n = signal(1);
   const odd = computed(() => {
-    if (n.value === 2) throw Error("offline");
+    if (n.value === 2 || n.value === 3) throw Error("offline " + n.value);
     return n.value % 2;
   });
   const result = computed(() => 1 + odd.value);
-  expect(() => n.value++).toThrow("offline");
-  expect(() => result.value).toThrow("offline");
-  n.value++;
-  expect(result.value).toBe(2);
+  const status = computed(() => {
+    try { return result.value; } catch (error) { return (error as Error).message; }
+  });
+  expect(() => batch(() => {
+    n.value = 2;
+    expect(status.value).toBe("offline 2");
+    n.value = 3;
+    expect(status.value).toBe("offline 3");
+  })).toThrow("offline 2");
+  expect(() => result.value).toThrow("offline 3");
+  n.value = 5;
+  expect(status.value).toBe(2);
 });
 
 it("bounds recursive writes but lets a single effect batch many writes", () => {
@@ -371,4 +379,15 @@ it("pulls a marked branch even when its shortest path did not change", () => {
   row.onChange(value => changes.push(value));
   n.value++;
   expect(changes).toEqual([[3, 2]]);
+});
+
+it("allows a dependency to reverse direction when a branch changes", () => {
+  const flip = signal(false);
+  const a = computed((): number => flip.value ? b.value + 1 : 0);
+  const switched = computed(() => flip.value);
+  const b = computed((): number => switched.value ? 1 : a.value + 1);
+  flip.value = true;
+  expect([a.value, b.value]).toEqual([2, 1]);
+  flip.value = false;
+  expect([a.value, b.value]).toEqual([0, 1]);
 });
