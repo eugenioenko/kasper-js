@@ -32,7 +32,8 @@ import { App } from 'kasper-js';
 import { Child } from './Child.kasper';
 import { Parent } from './Parent.kasper';
 window.disposals = 0;
-App({root:'main', registry:{'kasper-app':{component:Parent}, 'child-foo':{component:Child}}});`);
+window.mount = root => App({root, registry:{'kasper-app':{component:Parent}, 'child-foo':{component:Child}}});
+window.mount('main');`);
 const server = await createServer({ ...config, server: { host: "127.0.0.1", port: 0 } });
 const browser = await chromium.launch();
 try {
@@ -47,11 +48,6 @@ try {
   await page.locator("button").click();
   await page.locator("input").fill("preserved");
   await page.evaluate(() => { window.original = document.querySelector("h1"); });
-  await save("Child.kasper", child("Add", 1, "blue"));
-  await page.waitForFunction(() => getComputedStyle(document.querySelector("button")).color === "rgb(0, 0, 255)");
-  assert.equal(await page.evaluate(() => window.disposals), 0);
-  assert.notEqual(await page.locator("h1").evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 255)");
-  assert.notEqual(await page.locator("button").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(1, 2, 3)");
   await save("Child.kasper", child("Increase"));
   await expectText("Increase 1");
   assert.equal(await page.locator("input").inputValue(), "preserved");
@@ -69,10 +65,24 @@ try {
   await save("Parent.kasper", parent("Edited"));
   await expectText("Edited");
   await expectText("Fixed 4");
+  await save("Child.kasper", child("Fixed", 1, "blue"));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("button")).color === "rgb(0, 0, 255)");
+  assert.notEqual(await page.locator("h1").evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 255)");
+  assert.notEqual(await page.locator("button").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(1, 2, 3)");
   assert.equal(await page.evaluate(() => window.disposals), 4);
-  await save("Parent.kasper", parent("Broken").replace("extends Component {}", 'extends Component { onMount(){ throw Error("bad edit") } }'));
+  await page.evaluate(() => {
+    window.second = window.mount(document.createElement("div")).ref;
+    window.second.dataset.fail = "yes";
+  });
+  await save("Parent.kasper", parent("Broken").replace("<child-foo />", "").replace("extends Component {}",
+    'extends Component { onMount(){ if (this.ref.dataset.fail) throw Error("bad edit") } }'));
   await page.waitForFunction(() => window.disposals > 4);
+  // An earlier successful replacement and subsequent fresh mounts must agree.
   await expectText("Edited");
+  await expectText("Fixed 4");
+  assert.equal(await page.locator("input").inputValue(), "preserved");
+  assert.equal(await page.evaluate(() => window.second.querySelector("h1").textContent), "Edited");
+  assert.equal(await page.evaluate(() => window.mount(document.createElement("div")).ref.querySelector("h1").textContent), "Edited");
   await save("Parent.kasper", parent("Recovered"));
   await expectText("Recovered");
   await expectText("Fixed 4");
