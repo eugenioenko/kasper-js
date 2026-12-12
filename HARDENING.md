@@ -1139,4 +1139,6 @@ Only the intended empty-comment cases changed. No new default tests.
   by user code in fresh microtasks remain separate operations.
 - A single regression failed before this change. Chromium and Firefox
   verified stale disconnects, fresh attributes, repeated moves and
-  bounded self-removal. 754 tests in 1.79 s. Gzip 19,445 bytes.
+  bounded self-removal. Disconnect also disposes children when a
+  component constructor omits props and has no renderer. Keep public
+  destroy overrides when present. 754 tests in 1.92 s. Gzip 19,455 bytes.
