@@ -1,4 +1,4 @@
-import { ComponentClass, ComponentRegistry } from "./component";
+import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { RouteConfig } from "./router";
 import { Scope } from "./scope";
 import { KErrorCodeType } from "./types/error";
@@ -12,7 +12,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private expressions;
     registry: ComponentRegistry;
     mode: "development" | "production";
-    private isRendering;
     readonly onError?: ErrorHandlerFn;
     constructor(options?: {
         registry: ComponentRegistry;
@@ -40,6 +39,7 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private triggerRefresh;
     private doEachKeyed;
     private createSiblings;
+    private createInstance;
     private createElement;
     private bindControl;
     private createComponentArgs;
@@ -49,9 +49,10 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private destroyInstance;
     private destroyNode;
     destroy(container: Element): void;
-    mountComponent(ComponentClass: ComponentClass, container: HTMLElement, params?: Record<string, string>): void;
+    mountRoot(container: Element, tag: string, args?: Record<string, unknown>): Component<Record<string, any>>;
+    mountComponent(Class: ComponentClass, container: HTMLElement, params?: Record<string, string>): void;
+    private mountHost;
     extractRoutes(children: KNode.KNode[], parentGuard?: () => Promise<boolean>, scope?: Scope): RouteConfig[];
-    private triggerRender;
     visitDoctypeKNode(_node: KNode.Doctype): void;
     error(code: KErrorCodeType, args: any, tagName?: string): void;
 }

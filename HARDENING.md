@@ -68,3 +68,7 @@ the correctness changes, slightly over the 17 KiB aim. Keep profiling.
 | 1,000 writes, 100 effects | 15.42 | 12.12 | 3.43 |
 | 25,000 diamond updates | 36.44 | 30.42 | 17.75 |
 | 25,000 pairs of batched diamond writes | 43.09 | 30.73 | 18.90 |
+- Mounting. Root, routed, child and lazy components share rendering and scope
+  restoration. Failed constructors and mounts release subscriptions. Teardown
+  tolerates sibling removal. The Vite check now exercises a throwing runtime
+  edit followed by a successful edit, including child state recovery.

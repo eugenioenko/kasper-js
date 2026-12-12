@@ -69,6 +69,12 @@ function remember(host) {
   };
 }
 
+function track(record, instance) {
+  observe(instance.transpiler);
+  record.instances.add(instance);
+  instance.$abortController.signal.addEventListener("abort", () => record.instances.delete(instance), { once: true });
+}
+
 function replace(record, old, K) {
   const { ref: host, args, transpiler } = old;
   if (!host || host.$kasperInstance !== old) return;
@@ -82,8 +88,24 @@ function replace(record, old, K) {
   host.replaceChildren();
   host.$kasperInstance = next;
   if (context) {
-    transpiler.bindMethods(next);
-    transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots);
+    try {
+      transpiler.bindMethods(next);
+      transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots);
+    } catch (error) {
+      // A failed mount was disposed. Restore the last working class so the
+      // next edit still has a live target and the user's state survives.
+      if (next.$abortController.signal.aborted && host.parentNode && !host.$kasperInstance) {
+        const previous = new old.constructor({ ref: host, args, transpiler });
+        track(record, previous);
+        copySignals(old, previous, K);
+        host.$kasperInstance = previous;
+        transpiler.bindMethods(previous);
+        const priorNodes = new K.TemplateParser().parse(old.constructor.template ?? "");
+        transpiler.renderComponentInstance(previous, priorNodes, host, context.scope, context.slots);
+        restore(K);
+      }
+      throw error;
+    }
   } else {
     // Isolate routed components from the scope of the application root.
     const renderer = transpiler.interpreter.scope.get("$instance") === old
@@ -112,9 +134,7 @@ export function register(K, id, component, script, css) {
       construct(_target, args) {
         const instance = new record.current(...args);
         if (instance.transpiler && instance.ref) {
-          observe(instance.transpiler);
-          record.instances.add(instance);
-          instance.$abortController.signal.addEventListener("abort", () => record.instances.delete(instance), { once: true });
+          track(record, instance);
         }
         return instance;
       },

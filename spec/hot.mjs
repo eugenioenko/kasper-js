@@ -70,6 +70,12 @@ try {
   await expectText("Edited");
   await expectText("Fixed 4");
   assert.equal(await page.evaluate(() => window.disposals), 4);
+  await save("Parent.kasper", parent("Broken").replace("extends Component {}", 'extends Component { onMount(){ throw Error("bad edit") } }'));
+  await page.waitForFunction(() => window.disposals > 4);
+  await expectText("Edited");
+  await save("Parent.kasper", parent("Recovered"));
+  await expectText("Recovered");
+  await expectText("Fixed 4");
   await page.close();
   process.env.NODE_ENV = "production";
   await build({ ...config, plugins: [kasper()] });

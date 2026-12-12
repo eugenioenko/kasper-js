@@ -104,3 +104,43 @@ it("evaluates cached method calls with the current row as receiver", async () =>
   await nextTick();
   expect(root.textContent).toBe("C!D!");
 });
+
+it("rolls back a failed mount including children and reactive subscriptions", () => {
+  const root = document.createElement("div"), tick = signal(0);
+  const seen = vi.fn(), destroyed = vi.fn();
+  class Child extends Component {
+    onMount() { this.watch(tick, seen); }
+    onDestroy() { destroyed(); }
+  }
+  class Parent extends Child {
+    static template = "<x-child />";
+    onMount() { super.onMount(); throw Error("mount failed"); }
+  }
+  const registry = { "kasper-app": { component: Parent }, "x-child": { component: Child } };
+  expect(() => App({ root, registry })).toThrow("mount failed");
+  tick.value++;
+  expect(seen).not.toHaveBeenCalled();
+  expect(destroyed).toHaveBeenCalledTimes(2);
+  expect(root.childNodes).toHaveLength(0);
+
+  class Incomplete extends Child {
+    subscription = this.watch(tick, seen);
+    invalid = (() => { throw Error("bad initializer"); })();
+  }
+  expect(() => App({ root, registry: { "kasper-app": { component: Incomplete } } })).toThrow("bad initializer");
+  tick.value++;
+  expect(seen).not.toHaveBeenCalled();
+  expect(destroyed).toHaveBeenCalledTimes(2);
+});
+
+it("keeps reads inside child mount hooks out of the parent's condition", async () => {
+  const side = signal(0), mounted = vi.fn();
+  class Child extends Component {
+    initial = side.value;
+    onMount() { mounted(this.initial + side.value); }
+  }
+  transpile('<x-child @if="true" />', {}, document.createElement("div"), { "x-child": { component: Child } });
+  side.value++;
+  await nextTick();
+  expect(mounted).toHaveBeenCalledOnce();
+});

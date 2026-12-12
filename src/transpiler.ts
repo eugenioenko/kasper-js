@@ -1,10 +1,10 @@
-import { ComponentClass, ComponentRegistry } from "./component";
+import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { ExpressionParser } from "./expression-parser";
 import { Interpreter } from "./interpreter";
 import { Router, RouteConfig } from "./router";
 import { Scanner } from "./scanner";
 import { Scope } from "./scope";
-import { effect, Signal } from "./signal";
+import { effect, Signal, untracked } from "./signal";
 import { Boundary } from "./boundary";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, flushSync } from "./scheduler";
@@ -43,7 +43,6 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   private expressions = new Map<string, ReturnType<ExpressionParser["parse"]>>();
   public registry: ComponentRegistry = {};
   public mode: "development" | "production" = "development";
-  private isRendering = false;
 
   readonly onError?: ErrorHandlerFn;
 
@@ -56,44 +55,44 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
   }
 
+  // All mount paths, including dev hot replacement, enter here. The lexical
+  // parent can differ from the active scope when a lazy import resolves.
   private renderComponentInstance(
-    instance: any,
+    instance: Component & { $slots?: Record<string, unknown> },
     nodes: KNode.KNode[],
     element: HTMLElement,
-    restoreScope: Scope,
-    slots?: Record<string, any>
+    parent?: Scope,
+    slots?: Record<string, unknown>
   ): void {
-    if (slots) instance.$slots = slots;
-
-    instance.$render = () => {
-      this.isRendering = true;
+    const render = (initial: boolean) => untracked(() => {
+      if (instance.$abortController?.signal.aborted) return;
+      const previous = this.interpreter.scope;
       try {
-        this.destroy(element);
-        element.innerHTML = "";
-        const scope = new Scope(restoreScope, instance);
-        scope.set("$instance", instance);
+        if (!initial) {
+          this.destroy(element);
+          element.replaceChildren();
+        }
         if (slots) instance.$slots = slots;
-        const prevScope = this.interpreter.scope;
-        this.interpreter.scope = scope;
-        flushSync(() => {
-          this.createSiblings(nodes, element);
-          if (typeof instance.onRender === "function") instance.onRender();
-        });
-        this.interpreter.scope = prevScope;
+        const scope = this.interpreter.scope = new Scope(parent, instance);
+        scope.set("$instance", instance);
+        flushSync(() => this.createSiblings(nodes, element));
+        if (initial && !instance.$abortController?.signal.aborted) instance.onMount?.();
+        if (!instance.$abortController?.signal.aborted) instance.onRender?.();
+      } catch (error) {
+        if ((element as any).$kasperInstance === instance) {
+          // The caller owns the host. Hot replacement can reuse it after
+          // a failed edit; manual render() can retry with the same instance.
+          if (initial) this.destroyInstance(element);
+          this.destroy(element);
+          element.replaceChildren();
+        }
+        throw error;
       } finally {
-        this.isRendering = false;
+        this.interpreter.scope = previous;
       }
-    };
-
-    const scope = new Scope(restoreScope, instance);
-    scope.set("$instance", instance);
-    this.interpreter.scope = scope;
-    flushSync(() => {
-      this.createSiblings(nodes, element);
-      if (typeof instance.onMount === "function") instance.onMount();
-      if (typeof instance.onRender === "function") instance.onRender();
     });
-    this.interpreter.scope = restoreScope;
+    instance.$render = () => render(false);
+    render(true);
   }
 
   public resolveNodes(tag: string): KNode.KNode[] {
@@ -238,22 +237,18 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     entity: any,
     container: Element
   ): Node {
-    this.isRendering = true;
+    this.destroy(container);
+    container.replaceChildren();
+    this.bindMethods(entity);
+    this.interpreter.scope = new Scope(null, entity);
+    this.interpreter.scope.set("$instance", entity);
     try {
-      this.destroy(container);
-      container.innerHTML = "";
-      this.bindMethods(entity);
-      this.interpreter.scope.init(entity);
-      this.interpreter.scope.set("$instance", entity);
-
-      flushSync(() => {
-        this.createSiblings(nodes, container);
-        this.triggerRender();
-      });
-
+      flushSync(() => this.createSiblings(nodes, container));
       return container;
-    } finally {
-      this.isRendering = false;
+    } catch (error) {
+      this.destroy(container);
+      container.replaceChildren();
+      throw error;
     }
   }
 
@@ -637,7 +632,25 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     this.interpreter.scope = initialScope;
   }
 
+  private createInstance(Class: ComponentClass, host: Node, args: Record<string, unknown>) {
+    // Field initializers can subscribe before the constructor returns.
+    const owner = new AbortController();
+    try {
+      const instance = untracked(() => new Class({
+        args: args, ref: host, transpiler: this, $abortController: owner,
+      }));
+      this.bindMethods(instance);
+      (host as any).$kasperInstance = instance;
+      return instance;
+    } catch (error) {
+      owner.abort();
+      throw error;
+    }
+  }
+
   private createElement(node: KNode.Element, parent?: Node): Node | undefined {
+    let element: Node;
+    const restoreScope = this.interpreter.scope;
     try {
       if (node.name === "slot") {
         const nameAttr = this.findAttr(node, ["@name"]);
@@ -657,16 +670,13 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       const isVoid = node.name === "void";
       const isComponent = !!this.registry[node.name];
 
-      const element = isVoid ? parent : document.createElement(node.name);
-      const restoreScope = this.interpreter.scope;
+      element = isVoid ? parent : document.createElement(node.name);
 
       if (element && element !== parent) {
         this.interpreter.scope.set("$ref", element);
       }
 
       if (isComponent) {
-        // create a new instance of the component and set it as the current scope
-        let component: any = {};
         const argsAttr = node.attributes.filter((attr) =>
           (attr as KNode.Attribute).name.startsWith("@:")
         );
@@ -707,9 +717,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
           if (entry.fallback) {
             const fallbackNodes = this.templateParser.parse((entry.fallback as any).template ?? "");
-            const fallbackInstance: any = new entry.fallback({ args: {}, ref: element, transpiler: this });
-            this.bindMethods(fallbackInstance);
-            (element as any).$kasperInstance = fallbackInstance;
+            const fallbackInstance = this.createInstance(entry.fallback, element, {});
             this.renderComponentInstance(fallbackInstance, fallbackNodes, element as HTMLElement, restoreScope);
           }
 
@@ -723,34 +731,31 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           }
 
           let active = true;
+          const report = (error: unknown) => handleError(error, "render", restoreScope.get("$instance"));
           this.trackEffect(element, () => { active = false; });
           (entry as any)._promise.then(() => {
             if (!active) return;
             this.destroyInstance(element);
             this.destroy(element as HTMLElement);
             (element as HTMLElement).innerHTML = "";
-            const cls = entry.component as ComponentClass;
-            const instance: any = new cls({ args: args, ref: element, transpiler: this });
-            this.bindMethods(instance);
-            (element as any).$kasperInstance = instance;
-            this.renderComponentInstance(instance, entry.nodes!, element as HTMLElement, restoreScope, slots);
+            if (!active) return;
+            try {
+              const instance = this.createInstance(entry.component as ComponentClass, element, args);
+              this.renderComponentInstance(instance, entry.nodes!, element as HTMLElement, restoreScope, slots);
+            } catch (error) {
+              this.destroyNode(element);
+              element.parentNode?.removeChild(element);
+              report(error);
+            }
           }).catch((error: unknown) => {
             delete (entry as any)._promise;
-            if (active) handleError(error, "render", restoreScope.get("$instance"));
+            if (active) report(error);
           });
           return element;
         }
 
         if (this.registry[node.name]?.component) {
-          component = new (this.registry[node.name].component as ComponentClass)({
-            args: args,
-            ref: element,
-            transpiler: this,
-          });
-
-          this.bindMethods(component);
-          (element as any).$kasperInstance = component;
-
+          const component = this.createInstance(this.registry[node.name].component as ComponentClass, element, args);
           if (node.name === "router" && component instanceof Router) {
             const routeScope = new Scope(restoreScope, component);
             component.setRoutes(this.extractRoutes(node.children, undefined, routeScope));
@@ -883,12 +888,17 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       if (element instanceof HTMLSelectElement && this.findAttr(node, ["@value"])) {
         element.value = element.getAttribute("value") ?? "";
       }
-      this.interpreter.scope = restoreScope;
-
       return element;
     } catch (e: any) {
+      // Attribute bindings may already exist before the element is inserted.
+      if (element && element !== parent) {
+        this.destroyNode(element);
+        element.parentNode?.removeChild(element);
+      }
       if (e instanceof KasperError) throw e.withTag(node.name);
-      this.error(KErrorCode.RUNTIME_ERROR, { message: e.message || `${e}` }, node.name);
+      this.error(KErrorCode.RUNTIME_ERROR, { message: e?.message || String(e) }, node.name);
+    } finally {
+      this.interpreter.scope = restoreScope;
     }
   }
 
@@ -1039,6 +1049,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     const instance = node.$kasperInstance;
     if (!instance) return;
     delete node.$kasperInstance;
+    instance.$render = undefined;
     try {
       instance.onDestroy?.();
     } catch (error) {
@@ -1049,6 +1060,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   private destroyNode(node: any): void {
+    // Hooks can remove their host or siblings from a live NodeList.
+    const children = node.firstChild && Array.from(node.childNodes);
     this.destroyInstance(node);
 
     // 2. Cleanup effects attached to the node
@@ -1069,63 +1082,37 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
 
     // 4. Recurse
-    node.childNodes?.forEach((child: any) => this.destroyNode(child));
+    children?.forEach(child => this.destroyNode(child));
   }
 
   public destroy(container: Element): void {
-    container.childNodes.forEach((child) => this.destroyNode(child));
+    for (const child of Array.from(container.childNodes)) this.destroyNode(child);
   }
 
-  public mountComponent(ComponentClass: ComponentClass, container: HTMLElement, params: Record<string, string> = {}): void {
+  public mountRoot(container: Element, tag: string, args: Record<string, unknown> = {}) {
+    const nodes = this.resolveNodes(tag);
+    const Class = this.registry[tag].component as ComponentClass;
+    return this.mountHost(container, tag, Class, args, nodes);
+  }
+
+  public mountComponent(Class: ComponentClass, container: HTMLElement, params: Record<string, string> = {}): void {
+    const template = (Class as typeof Component).template;
+    const nodes = this.templateParser.parse(template ?? "");
+    this.mountHost(container, "div", Class, { params: params }, nodes);
+  }
+
+  private mountHost(container: Element, tag: string, Class: ComponentClass, args: Record<string, unknown>, nodes: KNode.KNode[]) {
+    const host = document.createElement(tag);
+    const instance = this.createInstance(Class, host, args);
     this.destroy(container);
-    container.innerHTML = "";
-
-    const template = (ComponentClass as any).template;
-    if (!template) return;
-
-    const nodes = this.templateParser.parse(template);
-    const host = document.createElement("div");
-    container.appendChild(host);
-
-    const component = new ComponentClass({ args: { params: params }, ref: host, transpiler: this });
-    this.bindMethods(component);
-    (host as any).$kasperInstance = component;
-
-    const componentNodes = nodes;
-    component.$render = () => {
-      this.isRendering = true;
-      try {
-        this.destroy(host);
-        host.innerHTML = "";
-        const scope = new Scope(null, component);
-        scope.set("$instance", component);
-        const prev = this.interpreter.scope;
-        this.interpreter.scope = scope;
-
-        flushSync(() => {
-          this.createSiblings(componentNodes, host);
-          if (typeof component.onRender === "function") component.onRender();
-        });
-
-        this.interpreter.scope = prev;
-      } finally {
-        this.isRendering = false;
-      }
-    };
-
-    const scope = new Scope(null, component);
-    scope.set("$instance", component);
-    const prev = this.interpreter.scope;
-    this.interpreter.scope = scope;
-
-    flushSync(() => {
-      this.createSiblings(nodes, host);
-    });
-
-    this.interpreter.scope = prev;
-
-    if (typeof component.onMount === "function") component.onMount();
-    if (typeof component.onRender === "function") component.onRender();
+    container.replaceChildren(host);
+    try {
+      this.renderComponentInstance(instance, nodes, host);
+      return instance;
+    } catch (error) {
+      host.remove();
+      throw error;
+    }
   }
 
   public extractRoutes(children: KNode.KNode[], parentGuard?: () => Promise<boolean>, scope?: Scope): RouteConfig[] {
@@ -1161,14 +1148,6 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
     if (scope) this.interpreter.scope = prevScope;
     return routes;
-  }
-
-  private triggerRender(): void {
-    if (this.isRendering) return;
-    const instance = this.interpreter.scope.get("$instance");
-    if (instance && typeof instance.onRender === "function") {
-      instance.onRender();
-    }
   }
 
   public visitDoctypeKNode(_node: KNode.Doctype): void {

@@ -22,6 +22,7 @@ function ownedCallback<Args extends unknown[]>(owner: Component, fn: (...args: A
 
 interface ComponentArgs<TArgs extends Record<string, any> = Record<string, any>> {
   args: TArgs;
+  $abortController?: AbortController;
   ref?: Node;
   transpiler?: Transpiler;
 }
@@ -31,10 +32,11 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
   args: TArgs = {} as TArgs;
   ref?: Node;
   transpiler?: Transpiler;
-  $abortController = new AbortController();
+  $abortController: AbortController;
   $render?: () => void;
 
   constructor(props?: ComponentArgs<TArgs>) {
+    this.$abortController = props?.$abortController ?? new AbortController();
     if (!props) {
       this.args = {} as TArgs;
       return;
