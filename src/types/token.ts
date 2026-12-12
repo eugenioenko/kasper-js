@@ -1,91 +1,92 @@
+// Entries give the public token name followed by its operator spellings.
 // Order defines the numeric IDs exposed by Scanner. Keep keywords last.
-const names = [
+export const definitions = [
   // Parser Tokens
-  "Eof",
-  "Panic",
+  ["Eof"],
+  ["Panic"],
 
   // Single Character Tokens
-  "Ampersand",
-  "AtSign",
-  "Caret",
-  "Comma",
-  "Dollar",
-  "Dot",
-  "Hash",
-  "LeftBrace",
-  "LeftBracket",
-  "LeftParen",
-  "Percent",
-  "Pipe",
-  "RightBrace",
-  "RightBracket",
-  "RightParen",
-  "Semicolon",
-  "Slash",
-  "Star",
+  ["Ampersand", "&"],
+  ["AtSign"],
+  ["Caret", "^"],
+  ["Comma", ","],
+  ["Dollar"],
+  ["Dot", "."],
+  ["Hash", "#"],
+  ["LeftBrace", "{"],
+  ["LeftBracket", "["],
+  ["LeftParen", "("],
+  ["Percent", "%"],
+  ["Pipe", "|"],
+  ["RightBrace", "}"],
+  ["RightBracket", "]"],
+  ["RightParen", ")"],
+  ["Semicolon", ";"],
+  ["Slash", "/"],
+  ["Star", "*"],
 
-  // One Or Two Character Tokens
-  "Arrow",
-  "Bang",
-  "BangEqual",
-  "BangEqualEqual",
-  "Colon",
-  "Equal",
-  "EqualEqual",
-  "EqualEqualEqual",
-  "Greater",
-  "GreaterEqual",
-  "Less",
-  "LessEqual",
-  "Minus",
-  "MinusEqual",
-  "MinusMinus",
-  "PercentEqual",
-  "Plus",
-  "PlusEqual",
-  "PlusPlus",
-  "Question",
-  "QuestionDot",
-  "QuestionQuestion",
-  "SlashEqual",
-  "StarEqual",
-  "DotDot",
-  "DotDotDot",
-  "LessEqualGreater",
+  // Operators and their prefixes
+  ["Arrow", "=>", ":="],
+  ["Bang", "!"],
+  ["BangEqual", "!="],
+  ["BangEqualEqual", "!=="],
+  ["Colon", ":"],
+  ["Equal", "="],
+  ["EqualEqual", "=="],
+  ["EqualEqualEqual", "==="],
+  ["Greater", ">"],
+  ["GreaterEqual", ">="],
+  ["Less", "<"],
+  ["LessEqual", "<="],
+  ["Minus", "-"],
+  ["MinusEqual", "-="],
+  ["MinusMinus", "--"],
+  ["PercentEqual", "%="],
+  ["Plus", "+"],
+  ["PlusEqual", "+="],
+  ["PlusPlus", "++"],
+  ["Question", "?"],
+  ["QuestionDot", "?."],
+  ["QuestionQuestion", "??"],
+  ["SlashEqual", "/="],
+  ["StarEqual", "*="],
+  ["DotDot", ".."],
+  ["DotDotDot", "..."],
+  ["LessEqualGreater", "<=>"],
 
   // Literals
-  "Identifier",
-  "Template",
-  "String",
-  "Number",
+  ["Identifier"],
+  ["Template"],
+  ["String"],
+  ["Number"],
 
-  // One Or Two Character Tokens (bitwise shifts)
-  "LeftShift",
-  "RightShift",
-  "Pipeline",
-  "Tilde",
+  // Shifts, pipeline and bitwise complement
+  ["LeftShift", "<<"],
+  ["RightShift", ">>"],
+  ["Pipeline", "|>"],
+  ["Tilde", "~"],
 
   // Keywords
-  "And",
-  "Const",
-  "Debug",
-  "False",
-  "In",
-  "Instanceof",
-  "New",
-  "Null",
-  "Undefined",
-  "Of",
-  "Or",
-  "True",
-  "Typeof",
-  "Void",
-  "With",
+  ["And", "&&"],
+  ["Const"],
+  ["Debug"],
+  ["False"],
+  ["In"],
+  ["Instanceof"],
+  ["New"],
+  ["Null"],
+  ["Undefined"],
+  ["Of"],
+  ["Or", "||"],
+  ["True"],
+  ["Typeof"],
+  ["Void"],
+  ["With"],
 ] as const;
 
-type Index = Extract<keyof typeof names, `${number}`>;
+type Index = Extract<keyof typeof definitions, `${number}`>;
 type TokenIds = {
-  [I in Index as typeof names[I]]: I extends `${infer N extends number}` ? N : never;
+  [I in Index as typeof definitions[I][0]]: I extends `${infer N extends number}` ? N : never;
 };
 export type TokenName = keyof TokenIds;
 export type TokenType = TokenIds[TokenName];
@@ -93,7 +94,7 @@ export type TokenType = TokenIds[TokenName];
 // Keep both enum lookups without emitting a separate assignment per token.
 function tokenTable() {
   const table: Record<string, string | number> = {};
-  names.forEach((name, i) => {
+  definitions.forEach(([name], i) => {
     table[name] = i;
     table[i] = name;
   });

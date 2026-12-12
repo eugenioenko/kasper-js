@@ -1,15 +1,35 @@
 import { commentEnd } from "./interpolation";
 import * as Utils from "./utils";
-import { Token, TokenType } from "./types/token";
+import { definitions, Token, TokenType } from "./types/token";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 
-function keywordTable() {
-  const words: Record<string, TokenType> = Object.create(null);
-  for (let i = TokenType.And; TokenType[i]; i++) words[TokenType[i].toLowerCase()] = i;
-  return words;
+interface Operator {
+  type?: TokenType;
+  next: Operator[] | undefined;
 }
-const keywords = /* @__PURE__ */ keywordTable();
+
+// Each prefix of a multi-character operator is itself a valid token.
+// Build a prefix tree once to match the longest spelling without making
+// temporary substrings on each scan.
+function lookupTables() {
+  const words: Record<string, TokenType> = Object.create(null);
+  const root: Operator = { next: undefined };
+  for (const [name, ...symbols] of definitions) {
+    const type = TokenType[name];
+    if (type >= TokenType.And) words[name.toLowerCase()] = type;
+    for (const symbol of symbols) {
+      let node = root;
+      for (const char of symbol) {
+        const next = node.next ??= [];
+        node = next[char.charCodeAt(0)] ??= { next: undefined };
+      }
+      node.type = type;
+    }
+  }
+  return { words: words, operators: root.next };
+}
+const tables = /* @__PURE__ */ lookupTables();
 
 export class Scanner {
   /** scripts source code */
@@ -59,12 +79,6 @@ export class Scanner {
     this.tokens.push(new Token(tokenType, text, literal, this.line, this.col));
   }
 
-  private match(expected: string): boolean {
-    if (this.source[this.current] !== expected) return false;
-    this.advance();
-    return true;
-  }
-
   private peek(offset = 0): string {
     return this.source.charAt(this.current + offset);
   }
@@ -102,7 +116,7 @@ export class Scanner {
     }
 
     const value = this.source.substring(this.start, this.current);
-    this.addToken(keywords[value.toLowerCase()] ?? TokenType.Identifier, value);
+    this.addToken(tables.words[value.toLowerCase()] ?? TokenType.Identifier, value);
   }
 
   private getToken(): void {
@@ -119,57 +133,15 @@ export class Scanner {
         return;
       }
     }
-    this.addToken(this.operator(char), null);
-  }
-
-  private operator(char: string): TokenType {
-    switch (char) {
-      case "(": return TokenType.LeftParen;
-      case ")": return TokenType.RightParen;
-      case "[": return TokenType.LeftBracket;
-      case "]": return TokenType.RightBracket;
-      case "{": return TokenType.LeftBrace;
-      case "}": return TokenType.RightBrace;
-      case ",": return TokenType.Comma;
-      case ";": return TokenType.Semicolon;
-      case "~": return TokenType.Tilde;
-      case "^": return TokenType.Caret;
-      case "#": return TokenType.Hash;
-      case ":": return this.match("=") ? TokenType.Arrow : TokenType.Colon;
-      case "*": return this.match("=") ? TokenType.StarEqual : TokenType.Star;
-      case "%": return this.match("=") ? TokenType.PercentEqual : TokenType.Percent;
-      case "/": return this.match("=") ? TokenType.SlashEqual : TokenType.Slash;
-      case "&": return this.match("&") ? TokenType.And : TokenType.Ampersand;
-      case "|":
-        if (this.match("|")) return TokenType.Or;
-        return this.match(">") ? TokenType.Pipeline : TokenType.Pipe;
-      case ">":
-        if (this.match(">")) return TokenType.RightShift;
-        return this.match("=") ? TokenType.GreaterEqual : TokenType.Greater;
-      case "!":
-        if (!this.match("=")) return TokenType.Bang;
-        return this.match("=") ? TokenType.BangEqualEqual : TokenType.BangEqual;
-      case "?":
-        if (this.match("?")) return TokenType.QuestionQuestion;
-        return this.match(".") ? TokenType.QuestionDot : TokenType.Question;
-      case "=":
-        if (this.match("=")) return this.match("=") ? TokenType.EqualEqualEqual : TokenType.EqualEqual;
-        return this.match(">") ? TokenType.Arrow : TokenType.Equal;
-      case "+":
-        if (this.match("+")) return TokenType.PlusPlus;
-        return this.match("=") ? TokenType.PlusEqual : TokenType.Plus;
-      case "-":
-        if (this.match("-")) return TokenType.MinusMinus;
-        return this.match("=") ? TokenType.MinusEqual : TokenType.Minus;
-      case "<":
-        if (this.match("<")) return TokenType.LeftShift;
-        if (!this.match("=")) return TokenType.Less;
-        return this.match(">") ? TokenType.LessEqualGreater : TokenType.LessEqual;
-      case ".":
-        if (!this.match(".")) return TokenType.Dot;
-        return this.match(".") ? TokenType.DotDotDot : TokenType.DotDot;
-      default: return this.error(KErrorCode.UNEXPECTED_CHARACTER, { char: char });
+    let op = tables.operators[char.charCodeAt(0)];
+    if (!op) this.error(KErrorCode.UNEXPECTED_CHARACTER, { char: char });
+    while (op.next) {
+      const longer = op.next[this.source.charCodeAt(this.current)];
+      if (!longer) break;
+      this.advance();
+      op = longer;
     }
+    this.addToken(op.type, null);
   }
 
   private error(code: KErrorCodeType, args: any = {}): never {
