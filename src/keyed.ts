@@ -11,7 +11,7 @@ export type Row = ReuseOwner & { scope: Scope; content: Node | Boundary };
 function move(parent: Node, node: Node, before: Node) {
   if (node.parentNode === parent && "moveBefore" in parent && typeof parent.moveBefore === "function") {
     parent.moveBefore(node, before);
-  } else parent.insertBefore(node, before);
+  } else Node.prototype.insertBefore.call(parent, node, before);
 }
 
 function remove(content: Row["content"]) {

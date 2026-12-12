@@ -1,9 +1,8 @@
 import { abortOwner } from "./abort";
 import { refreshComponent, type Component } from "./component";
-import type { Boundary } from "./boundary";
 import { runTask } from "./error-handler";
 
-type Binding = (() => void) & { run?: () => void };
+export type Binding = (() => void) & { run?: () => void };
 export interface BoundNode extends Node {
   $kasperEffects?: Binding[] | null;
   $kasperRefresh?: () => void;
@@ -13,22 +12,10 @@ export interface BoundNode extends Node {
 
 export function trackEffect(node: BoundNode, stop: Binding) {
   // Initial evaluation can synchronously replace the containing app.
-  if (node.$kasperEffects === null) return stop();
-  (node.$kasperEffects ??= []).push(stop);
-}
-
-export function trackBoundary(boundary: Boundary, setup: () => Binding) {
-  // A child mount can synchronously tear down the list before setup returns.
-  const start: BoundNode = boundary.start;
-  let stop: Binding | undefined = undefined;
-  trackEffect(start, () => {
-    boundary.disposed = true;
-    stop?.();
-  });
-  stop = setup();
-  if (boundary.disposed) return stop();
-  start.$kasperRefresh = stop.run;
-  start.$kasperEnd = boundary.end;
+  const effects = node.$kasperEffects;
+  if (effects === null) return stop();
+  if (effects) effects.push(stop);
+  else node.$kasperEffects = [stop];
 }
 
 export function refreshNode(node: BoundNode) {

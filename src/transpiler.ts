@@ -1,6 +1,6 @@
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, trackEffect, trackBoundary, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -11,7 +11,7 @@ import { bindControl, selection, optionsChanged, syncControl } from "./controls"
 import { effect, retainDependencies, untracked } from "./signal";
 import { parseComponent, mountLazy } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
-import { Boundary, type RenderParent } from "./boundary";
+import { append, Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
 import { queueUpdate, inMount, syncMount, updating } from "./scheduler";
 import * as KErrorCode from "./types/codes";
@@ -57,8 +57,7 @@ function insert(parent: RenderParent, child: BoundNode, token?: object) {
     destroyNode(child);
     return false;
   }
-  if (parent instanceof Boundary) parent.insert(child);
-  else parent?.appendChild(child);
+  append(parent, child);
   return child.$kasperEffects !== null;
 }
 
@@ -275,7 +274,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const boundary = new Boundary(parent, "if", this.branch?.boundary, this.interpreter.scope.get("$instance"));
     let active: Branch | undefined;
 
-    trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], () => {
+    boundary.track(this.scopedEffect(expressions[0][1], () => {
       const parent = new Scope(this.interpreter.scope);
       let scope = parent;
       let match: IfElseNode | undefined;
@@ -336,7 +335,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const render = (scope: Scope, target: Boundary, owner = branch) =>
       this.renderIn(scope, owner, () => this.createElement(node, target));
 
-    trackBoundary(boundary, () => this.scopedEffect(each, () => {
+    boundary.track(this.scopedEffect(each, () => {
       let task: () => void;
       try {
         const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
@@ -621,9 +620,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private createEventListener(element: Node, attr: KNode.Attribute): void {
     const owner = this.interpreter.scope;
     const instance = owner.get("$instance");
-    const report = this.eventReporter(instance, attr);
     bindEvent(element, attr.name, instance?.$abortController?.signal, event => {
       const listenerScope = new CallbackScope(owner, { $event: event });
+      const report = this.eventReporter(instance, attr);
       try {
         this.interpreter.execute(attr.value, listenerScope, false, result => observeResult(result, instance, report));
       } catch (error) {
