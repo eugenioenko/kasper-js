@@ -1,11 +1,11 @@
 import { syncMount } from "./scheduler";
 import { Boundary } from "./boundary";
-import { clearBoundary, removeNode, refreshNode, refreshChildren } from "./dom-lifecycle";
+import { removeNode, refreshNode, refreshChildren } from "./dom-lifecycle";
 import type { Scope } from "./scope";
 
 // The nearest reusable row or conditional owns retries of lazy descendants.
-export type ReuseOwner = { scope: Scope; failed?: boolean };
-export type Row = ReuseOwner & { content: Node | Boundary };
+export type ReuseOwner = { boundary: Boundary; failed?: boolean };
+export type Row = ReuseOwner & { scope: Scope; content: Node | Boundary };
 
 // Native moves preserve live input focus and iframe state on reorder.
 function move(parent: Node, node: Node, before: Node) {
@@ -16,7 +16,7 @@ function move(parent: Node, node: Node, before: Node) {
 
 function remove(content: Row["content"]) {
   if (content instanceof Boundary) {
-    clearBoundary(content);
+    content.clear();
     content.start.remove();
     content.end.remove();
   } else removeNode(content);
@@ -31,14 +31,16 @@ export function reconcile(
   grouped: boolean,
   render: (scope: Scope, parent: Boundary, row: Row) => Node
 ) {
-  for (const [key, row] of mounted) {
-    if (boundary.disposed) return;
-    // A rejected lazy mount can remove a host between list updates.
-    if (row.failed || !pending.has(key) || (!(row.content instanceof Boundary) && !row.content.parentNode)) {
-      mounted.delete(key);
-      remove(row.content);
+  boundary.removing(() => {
+    for (const [key, row] of mounted) {
+      if (boundary.disposed) return;
+      // A rejected lazy mount can remove a host between list updates.
+      if (row.failed || !pending.has(key) || (!(row.content instanceof Boundary) && !row.content.parentNode)) {
+        mounted.delete(key);
+        remove(row.content);
+      }
     }
-  }
+  });
 
   let failure: { error: unknown } | undefined;
   let cursor: Node = boundary.start;
@@ -54,7 +56,7 @@ export function reconcile(
       const group = grouped && new Boundary(boundary, "row");
       try {
         const target = group || boundary;
-        row = { scope: scope, content: target };
+        row = { scope: scope, content: target, boundary: boundary };
         const node = render(scope, target, row);
         if (!group) row.content = node;
         mounted.set(key, row);

@@ -6,7 +6,7 @@ type Task = () => void;
 type Tasks = Map<object, Task | null>;
 const queue = new Map<Component, Tasks>();
 const nextTickCallbacks: Task[] = [];
-let updating: Component | undefined;
+export let updating: Component | undefined;
 let currentTasks: Tasks | undefined;
 let commits: Map<object, Task> | undefined;
 let isScheduled = false;
@@ -75,7 +75,8 @@ function schedule() {
 }
 
 export function queueUpdate(instance: Component, task: Task, binding?: object) {
-  if (syncMount) {
+  // Direct visitor calls may have no component to schedule.
+  if (syncMount || !instance) {
     task();
     // During sync mount, we don't call onChanges or onRender here.
     // onRender is called manually at the end of transpile/bootstrap.
@@ -102,8 +103,9 @@ export function queueCommit(instance: Component, key: object, task: Task) {
   else queueUpdate(instance, () => queueCommit(instance, key, task), key);
 }
 
-export function isUpdating(instance: Component) {
-  return updating === instance;
+export function isPending(instance: Component, binding: object) {
+  // Consult the actual queues so dropped work cannot block future renders.
+  return !!(currentTasks?.get(binding) || queue.get(instance)?.has(binding));
 }
 
 // Nested components share the initial synchronous render. A null mount

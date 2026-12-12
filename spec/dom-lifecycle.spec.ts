@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { App, Component, type ComponentClass, lazy, nextTick, signal, transpile } from "../src";
+import { App, batch, Component, type ComponentClass, lazy, nextTick, signal, transpile } from "../src";
 
 it("makes refs available on mount and releases previous apps on replacement", () => {
   const root = document.body.appendChild(document.createElement("div"));
@@ -40,6 +40,22 @@ it("detaches nested structural subscriptions and cancels queued renders", async 
   await nextTick();
   expect(check).not.toHaveBeenCalled();
   expect(root.textContent).toBe("");
+});
+
+it("lets a pending condition retire bindings before they read stale data", async () => {
+  const data = signal({ name: "Ada" }), visible = signal(true), errors = vi.fn();
+  class Parent extends Component {
+    static template = '<void @if="visible.value"><input @title="data.value.name">{{data.value.name}}</void>';
+    visible = visible;
+    data = data;
+  }
+  const root = document.createElement("div");
+  App({ root, registry: { "kasper-app": { component: Parent } }, onError: errors });
+  expect(root.textContent).toBe("Ada");
+  batch(() => { data.value = null; visible.value = false; });
+  await nextTick();
+  expect(root.textContent).toBe("");
+  expect(errors).not.toHaveBeenCalled();
 });
 
 it("switches keyed component dependencies and preserves snapshot arguments", async () => {

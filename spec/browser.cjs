@@ -178,9 +178,10 @@ async function check(engine) {
       await nextTick();
       results.onRender = [v.count.value, v.ref.textContent];
       class Row extends Component {
-        static template = "<input/><p>{{args.item.label}}</p>";
+        static template = '<input @bind="args.item.draft"/><p>{{args.item.label}}</p>';
       }
-      let list = signal([{ id: 0 }, { id: 1, label: "old" }]),
+      const previous = signal("draft");
+      let list = signal([{ id: 0 }, { id: 1, label: "old", draft: previous }]),
         el = root();
       transpile(
         '<void @each="item of list.value" @key="item.id"><my-row @if="item.label" @:item="item"/></void>',
@@ -190,10 +191,15 @@ async function check(engine) {
       );
       const draft = el.querySelector("input");
       draft.focus();
-      list.value = [{ id: 1, label: "new" }, { id: 0 }];
+      draft.setSelectionRange(1, 3);
+      batch(() => {
+        previous.value = "stale";
+        list.value = [{ id: 1, label: "new", draft: signal("draft") }, { id: 0 }];
+      });
       await nextTick();
       results.sameKeyChild = el.textContent;
       results.keptDraft = el.querySelector("input") === draft &&
+        draft.value === "draft" && draft.selectionStart === 1 && draft.selectionEnd === 3 &&
         (!el.moveBefore || document.activeElement === draft);
       // Measure operations, not timings. Exclude initial rendering.
       const data = signal(

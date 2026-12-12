@@ -1,5 +1,5 @@
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, abortOwner, trackEffect, trackBoundary, clearBoundary, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, abortOwner, trackEffect, trackBoundary, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -7,12 +7,12 @@ import { Scope, CallbackScope, LocalScope } from "./scope";
 import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl } from "./controls";
-import { effect, untracked } from "./signal";
+import { effect, retainDependencies, untracked } from "./signal";
 import { parseComponent, subscribe } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
 import { Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
-import { queueUpdate, inMount, syncMount, isUpdating } from "./scheduler";
+import { queueUpdate, inMount, syncMount, updating } from "./scheduler";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 import { observeResult, handleError, type ErrorHandlerFn } from "./error-handler";
@@ -27,6 +27,15 @@ function instanceScope(entity: object, parent?: Scope) {
   scope.caller = parent;
   scope.set("$instance", entity);
   return scope;
+}
+
+function queueStructure(boundary: Boundary, task: () => void) {
+  const instance = boundary.owner;
+  queueUpdate(instance, () => {
+    if (boundary.disposed || boundary.outer?.blocked) return;
+    task();
+    if (!boundary.disposed) optionsChanged(boundary.parent, instance);
+  }, boundary);
 }
 
 function claim(container: BoundNode) {
@@ -53,7 +62,7 @@ function insert(parent: RenderParent, child: BoundNode, token?: object) {
 }
 
 type IfElseNode = [KNode.Element<RenderParent>, KNode.Attribute, KNode.Attribute?];
-type Branch = ReuseOwner & { match: IfElseNode };
+type Branch = ReuseOwner & { scope: Scope; match: IfElseNode };
 
 export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private branch?: ReuseOwner;
@@ -80,7 +89,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   ): void {
     let rendering = false, pending = false;
     const createdIn = parent && syncMount;
-    const render = (initial: boolean) => untracked(() => {
+    const render = (initial: boolean) => untracked(() => this.renderIn(this.interpreter.scope, branch, () => {
       const signal = instance.$abortController?.signal;
       if (signal?.aborted) return;
       if (rendering) {
@@ -88,9 +97,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         return;
       }
       rendering = true;
-      const previous = this.interpreter.scope;
-      const enclosing = this.branch;
-      this.branch = branch;
       try {
         let pass = 0;
         do {
@@ -109,7 +115,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           const mount = createdIn && createdIn === syncMount ? createdIn : undefined;
           inMount(() => this.createSiblings(nodes, element), mount);
           if (initial && !pass && !signal?.aborted) observeResult(instance.onMount?.(), instance);
-          if (!pending && !signal?.aborted && !isUpdating(instance)) observeResult(instance.onRender?.(), instance);
+          if (!pending && !signal?.aborted && updating !== instance) observeResult(instance.onRender?.(), instance);
           pass++;
         } while (pending && !signal?.aborted);
       } catch (error) {
@@ -123,10 +129,8 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         throw error;
       } finally {
         rendering = false;
-        this.branch = enclosing;
-        this.interpreter.scope = previous;
       }
-    });
+    }));
     instance.$render = () => render(false);
     render(true);
   }
@@ -164,22 +168,20 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private scopedRefresh(fn: () => void, node?: KNode.KNode): () => void {
     const scope = this.interpreter.scope;
     const mount = syncMount;
+    const branch = this.branch;
     const refresh = (): void => {
       // A hook in another mount may write one of our signals. Preserve
       // this binding's queued update order and its own error handling.
       if (syncMount && syncMount !== mount) return inMount(refresh, null);
-      const previous = this.interpreter.scope;
-      this.interpreter.scope = scope;
+      if (node && branch?.boundary.blocked) return retainDependencies();
       try {
-        fn();
+        this.renderIn(scope, branch, fn);
       } catch (cause) {
         const instance = scope.get("$instance");
         const error = node ? bindingError(cause, instance, node, this.mode) : cause;
         if (node && syncMount) throw error;
         bindingFailed(cause);
         untracked(() => handleError(error, "render", instance));
-      } finally {
-        this.interpreter.scope = previous;
       }
     };
     return refresh;
@@ -218,19 +220,16 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const dynamic = node.value.includes("{{");
     const text = document.createTextNode(dynamic ? "" : node.value);
     if (!insert(parent, text) || !dynamic) return;
+    const boundary = this.branch?.boundary;
     const stop = this.scopedEffect(node, () => {
       const newValue = this.interpreter.render(node.value);
       const instance = this.interpreter.scope.get("$instance");
-      if (instance) {
-        queueUpdate(instance, () => {
-          if (text.data !== newValue) {
-            text.data = newValue;
-            optionsChanged(text.parentNode, instance);
-          }
-        }, text);
-      } else {
-        text.textContent = newValue;
-      }
+      queueUpdate(instance, () => {
+        if (!disposed(text) && !boundary?.blocked && text.data !== newValue) {
+          text.data = newValue;
+          optionsChanged(text.parentNode, instance);
+        }
+      }, text);
     });
     trackEffect(text, stop);
   }
@@ -256,14 +255,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     // template comments are stripped from DOM output
   }
 
-  private queueStructure(instance: Component, boundary: Boundary, task: () => void) {
-    if (!instance) return task();
-    queueUpdate(instance, () => {
-      task();
-      if (!boundary.disposed) optionsChanged(boundary.parent, instance);
-    }, boundary);
-  }
-
   // Slot contents have the caller's lexical scope but belong to the branch
   // that rendered them. Carry both through nested structural updates.
   private renderIn<T>(scope: Scope, branch: ReuseOwner | undefined, render: () => T): T {
@@ -280,11 +271,10 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   }
 
   private doIf(expressions: IfElseNode[], parent: RenderParent): void {
-    const boundary = new Boundary(parent, "if");
+    const boundary = new Boundary(parent, "if", this.branch?.boundary, this.interpreter.scope.get("$instance"));
     let active: Branch | undefined;
 
     trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], () => {
-      const instance = this.interpreter.scope.get("$instance");
       const parent = new Scope(this.interpreter.scope);
       let scope = parent;
       let match: IfElseNode | undefined;
@@ -302,15 +292,14 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         });
       } catch (error) {
         // A failed branch must not leave controls bound to a previous item.
-        this.queueStructure(instance, boundary, () => {
+        queueStructure(boundary, () => {
           active = undefined;
-          if (!boundary.disposed) clearBoundary(boundary);
+          boundary.clear();
         });
         bindingFailed(error);
-        throw bindingError(error, instance, source, this.mode);
+        throw bindingError(error, boundary.owner, source, this.mode);
       }
-      this.queueStructure(instance, boundary, () => {
-        if (boundary.disposed) return;
+      queueStructure(boundary, () => {
         const first = boundary.start.nextSibling;
         if (active && active.match === match && !active.failed) {
           // Refresh condition assignments without losing the mounted reference.
@@ -321,15 +310,15 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           return;
         }
         active = undefined;
-        clearBoundary(boundary);
+        boundary.clear();
         if (!match || boundary.disposed) return;
-        const branch = scope.keyed ? { match: match, scope: scope } : undefined;
+        const branch = { match: match, scope: scope, boundary: boundary };
         try {
           this.renderIn(scope, branch, () => match[0].accept(this, boundary));
-          active = branch;
+          if (scope.keyed) active = branch;
         } catch (error) {
           // A fragment may already have mounted siblings before a child failed.
-          clearBoundary(boundary);
+          boundary.clear();
           throw error;
         }
       });
@@ -338,48 +327,54 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
   private doEach(each: KNode.Attribute, node: KNode.Element, parent: RenderParent) {
     const keyAttr = bindings(node).directives["@key"];
-    const boundary = new Boundary(parent, "each");
     const originalScope = this.interpreter.scope;
-    const instance = originalScope.get("$instance");
+    const boundary = new Boundary(parent, "each", this.branch?.boundary, originalScope.get("$instance"));
     const mounted = keyAttr && new Map<unknown, Row>();
 
-    const branch = this.branch;
+    const branch = { boundary: boundary };
     const render = (scope: Scope, target: Boundary, owner = branch) =>
       this.renderIn(scope, owner, () => this.createElement(node, target));
 
     trackBoundary(boundary, () => this.scopedEffect(each, () => {
-      const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
-      let index = 0;
-      const rowScope = (item: unknown) => {
-        const scope = new Scope(originalScope, { [name]: item }, !!keyAttr);
-        if (indexKey) scope.set(indexKey, index++);
-        return scope;
-      };
-
-      // Evaluate keys while the loop effect is active so signal reads are tracked.
       let task: () => void;
-      if (keyAttr) {
-        const pending = new Map<unknown, Scope>();
-        for (const item of iterable) {
-          const scope = rowScope(item);
-          const key = this.interpreter.execute(keyAttr.value, scope);
-          if (this.mode === "development" && pending.has(key)) {
-            console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use a unique key per item.`);
-          }
-          pending.set(key, scope);
-        }
-        task = () => reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
-      } else {
-        task = () => {
-          if (boundary.disposed) return;
-          clearBoundary(boundary);
-          for (const item of iterable) {
-            if (boundary.disposed) break;
-            render(rowScope(item), boundary);
-          }
+      try {
+        const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
+        let index = 0;
+        const rowScope = (item: unknown) => {
+          const scope = new Scope(originalScope, { [name]: item }, !!keyAttr);
+          if (indexKey) scope.set(indexKey, index++);
+          return scope;
         };
+
+        // Evaluate keys while the loop effect is active so signal reads are tracked.
+        if (keyAttr) {
+          const pending = new Map<unknown, Scope>();
+          for (const item of iterable) {
+            const scope = rowScope(item);
+            const key = this.interpreter.execute(keyAttr.value, scope);
+            if (this.mode === "development" && pending.has(key)) {
+              console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use a unique key per item.`);
+            }
+            pending.set(key, scope);
+          }
+          task = () => reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
+        } else {
+          task = () => {
+            boundary.clear();
+            for (const item of iterable) {
+              if (boundary.disposed) break;
+              render(rowScope(item), boundary);
+            }
+          };
+        }
+      } catch (error) {
+        queueStructure(boundary, () => {
+          mounted?.clear();
+          boundary.clear();
+        });
+        throw error;
       }
-      this.queueStructure(instance, boundary, task);
+      queueStructure(boundary, task);
     }));
   }
 
@@ -546,7 +541,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           };
           if (entry.fallback) {
             // A temporary fallback cannot invalidate the resolved row.
-            mount(entry.fallback, parseComponent(entry.fallback), {}, null);
+            mount(entry.fallback, parseComponent(entry.fallback), {}, branch && { boundary: branch.boundary });
           }
 
           if (!disposed(element)) {
@@ -594,11 +589,13 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       for (const attr of attrs.plain) attr.accept(this, element);
       for (const attr of attrs.shorthand) {
         const instance = restoreScope.get("$instance");
+        const boundary = this.branch?.boundary;
         const write = attributeWriter(element, attr.name.slice(1), instance);
         trackEffect(element, this.scopedEffect(attr, () => {
           const value = this.interpreter.execute(attr.value);
-          if (instance) queueUpdate(instance, () => write(value), write);
-          else write(value);
+          queueUpdate(instance, () => {
+            if (!disposed(element) && !boundary?.blocked) write(value);
+          }, write);
         }));
       }
 
