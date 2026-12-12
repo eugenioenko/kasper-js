@@ -3,27 +3,29 @@ import { KasperError } from "./types/error";
 import { observeResult, handleError } from "./error-handler";
 
 type Listener = () => void;
-type Subscriber = Listener & { derived?: ComputedSignal<any>; cause?: Write | null; cursor?: number };
+// The same callable owns its read cursor, dependencies and queue entry.
+type Subscriber = Listener & {
+  derived?: ComputedSignal<any>;
+  cause?: Write | null;
+  cursor?: number;
+  deps?: Signal<any>[];
+  stopped?: boolean;
+};
 
 export function isQueued(run?: Subscriber) {
   return run?.cause !== undefined;
 }
 
-interface Observer {
-  fn: Subscriber;
-  deps: Signal<any>[];
-  stopped: boolean;
-}
-let activeEffect: Observer | undefined;
+let activeEffect: Subscriber | undefined;
 
 // A structural render may be canceled. Leave the current binding's
 // subscriptions intact until it is actually refreshed or disposed.
 export function retainDependencies() {
-  if (activeEffect) activeEffect.fn.cursor = activeEffect.deps.length;
+  if (activeEffect) activeEffect.cursor = activeEffect.deps.length;
 }
 
-function trim(observer: Observer, length: number) {
-  while (observer.deps.length > length) observer.deps.pop()!.unsubscribe(observer.fn);
+function trim(observer: Subscriber, length: number) {
+  while (observer.deps.length > length) observer.deps.pop()!.unsubscribe(observer);
 }
 
 export function untracked<T>(fn: () => T): T {
@@ -95,7 +97,7 @@ function settle(target?: ComputedSignal<any>) {
     if (target.marked !== generation) return;
     needed = new Set([target]);
     for (const node of needed) {
-      for (const input of node.inputs) {
+      for (const input of node.run.deps) {
         if (input instanceof ComputedSignal && input.marked === generation) needed.add(input);
       }
     }
@@ -174,15 +176,19 @@ export class Signal<T> {
     if (!observer || observer.stopped) return;
     // Most runs read the same signals in order. Keep that prefix subscribed
     // and only replace the tail when a branch changes.
-    const run = observer.fn;
-    if (observer.deps[run.cursor] !== this) {
-      const index = this.subscribers?.get(run);
-      if (index !== undefined && index < run.cursor) return;
-      trim(observer, run.cursor);
-      (this.subscribers ??= new Map()).set(run, run.cursor);
-      observer.deps.push(this);
+    if (observer.deps[observer.cursor] !== this) {
+      const index = this.subscribers?.get(observer);
+      if (index !== undefined && index < observer.cursor) return;
+      // A single dependency is common. Start with one slot and reuse the
+      // same array when later runs change the first dependency.
+      if (!observer.deps.length) observer.deps = [this];
+      else {
+        trim(observer, observer.cursor);
+        observer.deps.push(this);
+      }
+      (this.subscribers ??= new Map()).set(observer, observer.cursor);
     }
-    run.cursor++;
+    observer.cursor++;
   }
 
   get value(): T {
@@ -220,7 +226,7 @@ export class Signal<T> {
       }
       let source = cause;
       if (this.writable) {
-        if (activeEffect?.fn.derived && (this.subscribers?.get(activeEffect.fn) ?? Infinity) < activeEffect.fn.cursor) {
+        if (activeEffect?.derived && (this.subscribers?.get(activeEffect) ?? Infinity) < activeEffect.cursor) {
           throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
         }
         source = traceWrite(this);
@@ -273,17 +279,16 @@ export class Signal<T> {
 
 class ComputedSignal<T> extends Signal<T> {
   get writable(): boolean { return false; }
-  inputs: Signal<any>[];
+  run: Subscriber;
   marked = 0;
   dirty = false;
   cause: Write | null = null;
   private computing = false;
   private failure?: { error: unknown; pass: number };
-  private run: Listener;
 
   constructor(fn: () => T, options?: SignalOptions) {
     super(undefined as T);
-    const stop = observe(() => {
+    observe(() => {
       this.computing = true;
       try {
         const next = fn();
@@ -306,7 +311,6 @@ class ComputedSignal<T> extends Signal<T> {
         this.computing = false;
       }
     }, options, this);
-    this.run = stop.run;
   }
 
   markDependents() {
@@ -321,8 +325,8 @@ class ComputedSignal<T> extends Signal<T> {
     while (path.length) {
       const frame = path[path.length - 1];
       const node = frame.node;
-      if (!node.dirty && frame.index < node.inputs.length) {
-        const input = node.inputs[frame.index++];
+      if (!node.dirty && frame.index < node.run.deps.length) {
+        const input = node.run.deps[frame.index++];
         if (input instanceof ComputedSignal) {
           if (input.computing) node.dirty = true;
           else if (input.marked === generation) {
@@ -403,35 +407,31 @@ export function effect(fn: Listener, options?: SignalOptions): () => void {
 
 function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal<any>) {
   let running = false;
-  const observer: Observer = {
-    stopped: !!options?.signal?.aborted,
-    deps: [],
-    fn: () => {
-      // A keyed refresh may request a binding already queued by a new prop.
-      if (observer.stopped || isQueued(observer.fn)) return;
-      if (running) throw Error("Recursive effect");
-      observer.fn.cursor = 0;
-      running = true;
-      const parent = activeEffect;
-      activeEffect = observer;
-      try {
-        const result: unknown = fn();
-        if (result) {
-          // A returned thenable's getters are not part of the effect.
-          activeEffect = undefined;
-          observeResult(result, undefined, watcherError);
-        }
-      } finally {
-        running = false;
-        activeEffect = parent;
-        trim(observer, observer.fn.cursor);
+  const observer: Subscriber = () => {
+    // A keyed refresh may request a binding already queued by a new prop.
+    if (observer.stopped || isQueued(observer)) return;
+    if (running) throw Error("Recursive effect");
+    observer.cursor = 0;
+    running = true;
+    const parent = activeEffect;
+    activeEffect = observer;
+    try {
+      const result: unknown = fn();
+      if (result) {
+        // A returned thenable's getters are not part of the effect.
+        activeEffect = undefined;
+        observeResult(result, undefined, watcherError);
       }
-    },
+    } finally {
+      running = false;
+      activeEffect = parent;
+      trim(observer, observer.cursor);
+    }
   };
-  if (derived) {
-    observer.fn.derived = derived;
-    derived.inputs = observer.deps;
-  }
+  observer.deps = [];
+  observer.stopped = !!options?.signal?.aborted;
+  observer.derived = derived;
+  if (derived) derived.run = observer;
   const stop = () => {
     observer.stopped = true;
     // A retained computed or disposer must release the owner's callback.
@@ -440,14 +440,14 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
     options?.signal?.removeEventListener("abort", stop);
     options = undefined;
   };
-  stop.run = observer.fn;
+  stop.run = observer;
   if (observer.stopped) {
     fn = options = undefined;
     return stop;
   }
   options?.signal?.addEventListener("abort", stop, { once: true });
   try {
-    observer.fn();
+    observer();
   } catch (error) {
     // A failed first run never returns its disposer to the caller.
     stop();

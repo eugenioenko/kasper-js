@@ -825,3 +825,21 @@ Only the intended empty-comment cases changed. No new default tests.
   template, recovery and rollback with one additional save. Plugin build,
   eight checker tests and the playground integration passed locally.
   No browser runtime bytes added.
+
+### Compact signal observers
+
+- #136 took 106 s including ~20 s before the jobs started. The last
+  eleven distinct green PRs took a median 79 s.
+- The queued callback now owns its dependency list, cursor and disposal
+  state. Computed validation reads that same list directly. Initialize
+  the derived link consistently and allocate a single slot for the first
+  dependency. When that dependency changes reuse the existing list.
+- Measured separately in Node 24 with 15k retained handles, an effect
+  used ~636 → 482 bytes and a computed ~935 → 775. Chromium 1k conditional
+  rows took 25.4 ms to mount either way, 4.26 → 4.51 ms to update and
+  1.85 → 1.83 MB. The 100-way signal fan-out probe took 3.1 → 2.8 ms in
+  Chromium and 8 → 7 ms in Firefox. Alternating the first dependency 30k
+  times took 9.46 → 9.08 ms locally.
+- Compared dynamic reads, throws, queued refreshes and aborts against
+  the previous build in 1,200 randomized scenarios. Type checking, lint,
+  748 tests, signal stress and retention checks passed. Gzip 19,426 bytes.
