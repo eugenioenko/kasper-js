@@ -27,7 +27,8 @@ export function reconcile(
 ) {
   for (const [key, row] of mounted) {
     if (boundary.disposed) return;
-    if (!pending.has(key)) {
+    // A rejected lazy mount can remove a host between list updates.
+    if (!pending.has(key) || (!(row.content instanceof Boundary) && !row.content.parentNode)) {
       mounted.delete(key);
       remove(row.content);
     }

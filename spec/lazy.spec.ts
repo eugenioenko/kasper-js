@@ -1,175 +1,85 @@
 import { describe, it, expect, vi } from "vitest";
-import { Component } from "../src/component";
-import { signal } from "../src/signal";
-import { Transpiler } from "../src/transpiler";
+import { Component, nextTick, signal, transpile, type ComponentClass, type ComponentRegistry } from "../src";
 
-function makeTranspiler(registry: any) {
-  return new Transpiler({ registry });
+function mount(entry: ComponentRegistry[string], html = "<x-lazy/>", scope = {}) {
+  const root = document.createElement("div");
+  transpile(html, scope, root, { "x-lazy": entry });
+  return root;
 }
 
-function render(html: string, transpiler: Transpiler) {
-  const container = document.createElement("div");
-  transpiler.transpile(
-    (transpiler as any).templateParser.parse(html),
-    {},
-    container
-  );
-  return container;
+class Loaded extends Component {
+  static template = "<b>{{args.label ?? 'done'}}</b><slot/>";
 }
 
 describe("Lazy loading", () => {
-  it("mounts fallback synchronously while component loads", async () => {
+  it("shares the import, then renders eagerly with arguments and slots", async () => {
+    const count = signal(1);
     class Skeleton extends Component {
-      static template = "<span>loading...</span>";
+      static template = "{{count.value}}<slot/>";
+      count = count;
+      onMount() { count.value++; }
     }
-
-    class Heavy extends Component {
-      static template = "<span>loaded</span>";
-    }
-
-    const transpiler = makeTranspiler({
-      "heavy-comp": {
-        component: () => Promise.resolve(Heavy),
-        lazy: true,
-        fallback: Skeleton,
-      },
-    });
-
-    const container = render("<heavy-comp></heavy-comp>", transpiler);
-
-    // fallback is visible synchronously
-    expect(container.textContent).toBe("loading...");
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    // real component replaces fallback
-    expect(container.textContent).toBe("loaded");
+    const component = vi.fn(async () => Loaded);
+    const entry = { component, lazy: true, fallback: Skeleton };
+    const root = mount(entry, '<x-lazy @:label="title">!</x-lazy><x-lazy/>', { title: "hello" });
+    expect(root.textContent).toBe("3!3");
+    await nextTick();
+    expect(root.textContent).toBe("hello!done");
+    expect(mount(entry).textContent).toBe("done");
+    expect(component).toHaveBeenCalledOnce();
   });
 
-  it("mounts without fallback", async () => {
-    class Heavy extends Component {
-      static template = "<span>loaded</span>";
-    }
-
-    const transpiler = makeTranspiler({
-      "heavy-comp": {
-        component: () => Promise.resolve(Heavy),
-        lazy: true,
-      },
-    });
-
-    const container = render("<heavy-comp></heavy-comp>", transpiler);
-    expect(container.textContent).toBe("");
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(container.textContent).toBe("loaded");
-  });
-
-  it("shares a single import promise across multiple instances", async () => {
-    let importCount = 0;
-
-    class Heavy extends Component {
-      static template = "<span>loaded</span>";
-    }
-
-    const thunk = () => {
-      importCount++;
-      return Promise.resolve(Heavy);
-    };
-
-    const transpiler = makeTranspiler({
-      "heavy-comp": {
-        component: thunk,
-        lazy: true,
-      },
-    });
-
-    render("<div><heavy-comp></heavy-comp><heavy-comp></heavy-comp></div>", transpiler);
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(importCount).toBe(1);
-  });
-
-  it("converts to eager after resolving — subsequent mounts skip the lazy path", async () => {
-    let importCount = 0;
-
-    class Heavy extends Component {
-      static template = "<span>loaded</span>";
-    }
-
-    const entry = {
-      component: () => { importCount++; return Promise.resolve(Heavy); },
-      lazy: true as const,
-    };
-
-    const transpiler = makeTranspiler({ "heavy-comp": entry });
-
-    render("<heavy-comp></heavy-comp>", transpiler);
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    // entry.lazy should be gone now
-    expect((entry as any).lazy).toBeUndefined();
-
-    // second render — entry is now eager
-    const container2 = render("<heavy-comp></heavy-comp>", transpiler);
-    expect(container2.textContent).toBe("loaded");
-    expect(importCount).toBe(1);
-  });
-
-  it("passes args to the real component after load", async () => {
-    class Heavy extends Component {
-      static template = "<span>{{args.label}}</span>";
-    }
-
-    const transpiler = makeTranspiler({
-      "heavy-comp": {
-        component: () => Promise.resolve(Heavy),
-        lazy: true,
-      },
-    });
-
-    const container = render('<heavy-comp @:label="\'hello\'"></heavy-comp>', transpiler);
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(container.textContent).toBe("hello");
-  });
-
-  it("fallback with signal animates while loading", async () => {
-    class Skeleton extends Component {
-      static template = "<span>{{count.value}}</span>";
-      count = signal(0);
-      onMount() {
-        this.count.value = 42;
+  it("does not mount after a fallback or a constructor removes the host", async () => {
+    const mounted = vi.fn(), changed = vi.fn();
+    const source = signal(0);
+    let root = document.createElement("div");
+    const clear = () => transpile("", {}, root);
+    class Fallback extends Component { onMount() { clear(); } }
+    class Real extends Component {
+      constructor(props: any) {
+        super(props);
+        this.watch(source, changed);
+        clear();
       }
+      onMount() { mounted(); }
     }
-
-    class Heavy extends Component {
-      static template = "<span>done</span>";
+    for (const fallback of [Fallback, undefined]) {
+      root = document.createElement("div");
+      transpile("<x-lazy/>", {}, root, { "x-lazy": { component: async () => Real, lazy: true, fallback } });
+      await nextTick();
     }
+    source.value++;
+    expect(mounted).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
 
-    const transpiler = makeTranspiler({
-      "heavy-comp": {
-        component: () => Promise.resolve(Heavy),
-        lazy: true,
-        fallback: Skeleton,
-      },
-    });
+  it("keeps a retry started by the first host when a shared import fails", async () => {
+    let retry!: HTMLElement;
+    const component = vi.fn<() => Promise<ComponentClass>>()
+      .mockRejectedValueOnce(Error("offline"))
+      .mockReturnValue(new Promise(() => {}));
+    const entry = { component, lazy: true };
+    const onError = vi.fn(() => { retry ??= mount(entry); });
+    mount(entry, "<x-lazy/><x-lazy/>", { onError });
+    await nextTick();
+    await nextTick();
+    expect(onError).toHaveBeenCalledTimes(2);
+    mount(entry);
+    expect(component).toHaveBeenCalledTimes(2);
+  });
 
-    const container = render("<heavy-comp></heavy-comp>", transpiler);
-    expect(container.textContent).toBe("42");
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(container.textContent).toBe("done");
+  it("retries a failed mount on the next keyed update", async () => {
+    class Row extends Loaded {
+      onMount() { if (!this.args.label) throw Error("empty"); }
+    }
+    const rows = signal([""]);
+    const onError = vi.fn();
+    const root = mount({ component: async () => Row, lazy: true },
+      '<x-lazy @each="r of rows.value" @key="1" @:label="r"/>', { rows, onError });
+    await nextTick();
+    expect(onError).toHaveBeenCalledOnce();
+    rows.value = ["ok"];
+    await nextTick();
+    expect(root.textContent).toBe("ok");
   });
 });
