@@ -11,6 +11,7 @@ type Subscriber = Listener & {
   cursor?: number;
   deps?: Signal<any>[];
   stopped?: boolean;
+  running?: boolean;
 };
 
 export function isQueued(run?: Subscriber) {
@@ -94,37 +95,6 @@ function traceWrite(target: Signal<any>) {
   return link;
 }
 
-// Drain only derived values. A read inside a batch must not release pending
-// effects or watchers. Iteration includes new work appended by earlier items.
-function settle(target?: ComputedSignal<any>) {
-  while (markIndex < computedQueue.length) computedQueue[markIndex++].markDependents();
-  // An explicit read inside a batch should not expose intermediate values
-  // from unrelated branches. Walk only the requested inputs, without recursion.
-  let needed: Set<ComputedSignal<any>> | undefined;
-  if (target) {
-    if (target.marked !== generation) return;
-    needed = new Set([target]);
-    for (const node of needed) {
-      for (const input of node.run.deps) {
-        if (input instanceof ComputedSignal && input.marked === generation) needed.add(input);
-      }
-    }
-  }
-  settling = true;
-  settlement++;
-  for (const item of computedQueue) {
-    if (!item.dirty || (needed && !needed.has(item))) continue;
-    try { item.refresh(); } catch (error) {
-      failure ??= { error: error };
-    }
-  }
-  settling = false;
-  if (!target) {
-    markIndex = computedQueue.length = 0;
-    generation++;
-  }
-}
-
 function flush() {
   if (batching || flushing) return;
   flushing = true;
@@ -133,7 +103,7 @@ function flush() {
   let effectIndex = 0, index = 0;
   try {
     while (true) {
-      if (computedQueue.length) settle();
+      if (computedQueue.length) ComputedSignal.settle();
       if (effectIndex < effects.length) {
         const run = effects[effectIndex++];
         watcher = destinations = undefined;
@@ -291,16 +261,19 @@ class ComputedSignal<T> extends Signal<T> {
   marked = 0;
   dirty = false;
   cause: Write | null = null;
-  private computing = false;
+  private pass?: number;
   private failure?: { error: unknown; pass: number };
 
   constructor(fn: () => T, options?: SignalOptions) {
     super(undefined as T);
     observe(() => {
-      this.computing = true;
       try {
         const next = fn();
         if (limit) throw limit;
+        // A caught recursive read can feed a loop of fallback values.
+        // Check the live graph only when a node would publish twice.
+        if (this.pass === settlement) this.inputs(true);
+        this.pass = settlement;
         // A failed read can recover to its previous value. Retry dependents
         // without fabricating a value change for watchers.
         if (this.failure && next === this._value) this.notify();
@@ -315,14 +288,43 @@ class ComputedSignal<T> extends Signal<T> {
         if (this.failure?.pass !== settlement) this.notify();
         this.failure = { error: error, pass: settlement };
         throw error;
-      } finally {
-        this.computing = false;
       }
     }, options?.signal, this);
   }
 
-  markDependents() {
-    this.notify(true);
+  // Pull only marked inputs during a batch. For a cycle check, follow
+  // all current reads and ignore the untrimmed tail of older dependencies.
+  private inputs(checkCycle?: boolean) {
+    const seen = new Set<ComputedSignal<any>>([this]);
+    for (const { run } of seen) {
+      for (let i = 0; i < run.cursor; i++) {
+        const input = run.deps[i];
+        if (checkCycle && input === this) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
+        if (input instanceof ComputedSignal && (checkCycle || input.marked === generation)) seen.add(input);
+      }
+    }
+    return seen;
+  }
+
+  // Drain only derived values. A read inside a batch must not release pending
+  // effects or watchers. Iteration includes new work appended by earlier items.
+  static settle(target?: ComputedSignal<any>) {
+    while (markIndex < computedQueue.length) computedQueue[markIndex++].notify(true);
+    // An explicit read inside a batch should not expose intermediate values
+    // from unrelated branches. Walk only the requested inputs, without recursion.
+    if (target && target.marked !== generation) return;
+    const needed = target?.inputs();
+    settling = true;
+    settlement++;
+    for (const item of computedQueue) {
+      if (!item.dirty || (needed && !needed.has(item))) continue;
+      item.refresh();
+    }
+    settling = false;
+    if (!target) {
+      markIndex = computedQueue.length = 0;
+      generation++;
+    }
   }
 
   // Walk potentially stale inputs without using the JavaScript call stack.
@@ -336,7 +338,7 @@ class ComputedSignal<T> extends Signal<T> {
       if (!node.dirty && frame.index < node.run.deps.length) {
         const input = node.run.deps[frame.index++];
         if (input instanceof ComputedSignal) {
-          if (input.computing) node.dirty = true;
+          if (input.run.running) node.dirty = true;
           else if (input.marked === generation) {
             input.marked = 0;
             path.push({ node: input, index: 0 });
@@ -347,7 +349,8 @@ class ComputedSignal<T> extends Signal<T> {
       path.pop();
       if (path.length && node.dirty) {
         // The dependent may catch and recover from this failed read.
-        try { node.refresh(); } catch { path[path.length - 1].node.dirty = true; }
+        node.refresh();
+        if (node.failure) path[path.length - 1].node.dirty = true;
       }
     }
   }
@@ -358,14 +361,13 @@ class ComputedSignal<T> extends Signal<T> {
       this.validate();
       if (!this.dirty) return;
     }
-    if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
     // New branches can only be discovered inside user callbacks. Keep the
     // next node queued if a nested pull approaches native stack limits.
     if (nesting >= 512) {
       const error = limit = Error("Nested computed read limit exceeded");
       // Retry failed readers even if this input settles to the same value.
       this.failure = { error: error, pass: -1 };
-      throw error;
+      return;
     }
     this.marked = 0;
     this.dirty = false;
@@ -377,6 +379,8 @@ class ComputedSignal<T> extends Signal<T> {
     nesting++;
     try {
       this.run();
+    } catch (error) {
+      failure ??= { error: error };
     } finally {
       nesting--;
       if (!nesting) limit = undefined;
@@ -387,9 +391,9 @@ class ComputedSignal<T> extends Signal<T> {
   }
 
   peek(): T {
-    if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
+    if (this.run.running) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
     if (computedQueue.length) {
-      if (!settling) settle(this);
+      if (!settling) ComputedSignal.settle(this);
       else if (this.marked === generation) this.refresh();
     }
     if (this.failure) {
@@ -414,13 +418,12 @@ export function effect(fn: Listener, options?: SignalOptions): () => void {
 }
 
 export function observe(fn: Listener, abort?: AbortSignal, derived?: ComputedSignal<any>) {
-  let running = false;
   const observer: Subscriber = () => {
     // A keyed refresh may request a binding already queued by a new prop.
     if (observer.stopped || isQueued(observer)) return;
-    if (running) throw Error("Recursive effect");
+    if (observer.running) throw Error("Recursive effect");
     observer.cursor = 0;
-    running = true;
+    observer.running = true;
     const parent = activeEffect;
     activeEffect = observer;
     try {
@@ -431,7 +434,7 @@ export function observe(fn: Listener, abort?: AbortSignal, derived?: ComputedSig
         observeResult(result, undefined, watcherError);
       }
     } finally {
-      running = false;
+      observer.running = false;
       activeEffect = parent;
       trim(observer, observer.cursor);
     }

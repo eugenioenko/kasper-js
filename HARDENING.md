@@ -1048,3 +1048,22 @@ Only the intended empty-comment cases changed. No new default tests.
   and faster in Firefox. Decimal-heavy cases improved. A short arithmetic
   probe in Chromium slowed 10.9 → 13.2 ms, Firefox improved 36 → 19 ms.
   Gzip 19,421 bytes.
+
+### Derived feedback and queued failures
+
+- A caught circular read could publish a fallback and keep a cycle
+  running indefinitely. A computed about to publish twice in a single
+  pass now checks its current input graph for a path back to itself.
+  Avoid arbitrary rerun limits. A legal 800-stage progress chain and
+  mixed writes rejected simpler counters. Capture queued errors at the
+  point of refresh even when a consumer pulls and catches them first.
+- Two small regressions failed before the change. Verified recovery on
+  12,000 generated cyclic graphs, 20,000 dynamic failure batches and
+  18,000 acyclic graphs with nested writes. Keep stress outside CI.
+  Median Chromium diamond 14.9 → 15 ms, 100-node chain 11.5 → 12.5 ms.
+  Node heap per input/computed pair ~841 → 857 bytes. Gzip 19,453 bytes.
+- GC probes released stopped watchers, aborted computed owners and
+  pending effects. Keeping a failed computed also keeps its thrown
+  value for subsequent reads. A native Error with an unread V8 stack
+  can retain its owner. Avoid touching user-defined stack accessors or
+  silently discarding cached failures.
