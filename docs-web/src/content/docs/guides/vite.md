@@ -156,3 +156,9 @@ The dev server and playground surface possible mistakes without stopping the pre
 | W001 | A template name has no matching local, field, method or import. Check spelling first. Inherited fields, parent scope and custom globals can still resolve at runtime. |
 | W002 | An imported value appears unused in both the script and template. Check registration and side effects before removing it. |
 | W003 | Pass a signal directly to @bind and remove overlapping @value or @checked bindings. |
+
+## VS Code
+
+[Build the Kasper extension from source](https://github.com/eugenioenko/kasper-js/tree/main/packages/kasper-vscode) and install its VSIX. Open a .kasper file and type `ksfc` to insert a runnable counter. Use **F12** on a template method to jump to its definition. Type `@` for directive suggestions. The Problems panel shows diagnostics for unsaved files with links to the [error lab](/reference/error-lab/).
+
+The extension bundles the component checker. Rebuild it alongside the plugin when updating a checkout. Continue running the project type checker for cross-file types.

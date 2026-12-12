@@ -1,0 +1,116 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Kasper",
+  "scopeName": "source.kasper",
+  "patterns": [
+    {
+      "include": "#template-block"
+    },
+    {
+      "include": "#script-block"
+    },
+    {
+      "include": "#style-block"
+    }
+  ],
+  "repository": {
+    "template-block": {
+      "begin": "(<)(template)(>)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "end": "(</)(template)(>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "contentName": "meta.embedded.block.html",
+      "patterns": [
+        {
+          "include": "#interpolation"
+        },
+        {
+          "include": "#directives"
+        },
+        {
+          "include": "text.html.basic"
+        }
+      ]
+    },
+    "script-block": {
+      "begin": "(<)(script)(>)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "end": "(</)(script)(>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "contentName": "meta.embedded.block.ts",
+      "patterns": [
+        {
+          "include": "source.ts"
+        }
+      ]
+    },
+    "style-block": {
+      "begin": "(<)(style)(?: scoped)?(>)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "end": "(</)(style)(>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "contentName": "meta.embedded.block.css",
+      "patterns": [
+        {
+          "include": "source.css"
+        }
+      ]
+    },
+    "interpolation": {
+      "begin": "\\{\\{",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.expression.begin.kasper" }
+      },
+      "end": "\\}\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.expression.end.kasper" }
+      },
+      "name": "meta.embedded.expression.kasper",
+      "patterns": [
+        {
+          "include": "source.ts"
+        }
+      ]
+    },
+    "directives": {
+      "patterns": [
+        {
+          "match": "@(if|else|elseif|each|bind|let|key|ref|slot|class|style|name|path|component|check)\\b",
+          "name": "keyword.control.kasper"
+        },
+        {
+          "match": "@on:[a-zA-Z]+(\\.[a-zA-Z]+)*",
+          "name": "entity.name.function.kasper"
+        },
+        {
+          "match": "@:[a-zA-Z]+",
+          "name": "variable.parameter.kasper"
+        }
+      ]
+    }
+  }
+}
