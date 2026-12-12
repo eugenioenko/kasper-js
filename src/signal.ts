@@ -5,12 +5,22 @@ import { observeResult, handleError } from "./error-handler";
 type Listener = () => void;
 type Subscriber = Listener & { derived?: ComputedSignal<any>; cause?: Write | null; cursor?: number };
 
+export function isQueued(run?: Subscriber) {
+  return run?.cause !== undefined;
+}
+
 interface Observer {
   fn: Subscriber;
   deps: Signal<any>[];
   stopped: boolean;
 }
 let activeEffect: Observer | undefined;
+
+// A structural render may be canceled. Leave the current binding's
+// subscriptions intact until it is actually refreshed or disposed.
+export function retainDependencies() {
+  if (activeEffect) activeEffect.fn.cursor = activeEffect.deps.length;
+}
 
 function trim(observer: Observer, length: number) {
   while (observer.deps.length > length) observer.deps.pop()!.unsubscribe(observer.fn);
@@ -398,7 +408,7 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
     deps: [],
     fn: () => {
       // A keyed refresh may request a binding already queued by a new prop.
-      if (observer.stopped || observer.fn.cause !== undefined) return;
+      if (observer.stopped || isQueued(observer.fn)) return;
       if (running) throw Error("Recursive effect");
       observer.fn.cursor = 0;
       running = true;

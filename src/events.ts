@@ -1,23 +1,12 @@
 import { trackEffect } from "./dom-lifecycle";
 
+// Literal key matching already covers aliases such as Up and Esc.
 const KEY_MAP: Record<string, string[]> = {
-  esc: ["Escape", "Esc"],
-  escape: ["Escape", "Esc"],
-  space: [" ", "Spacebar"],
-  up: ["ArrowUp", "Up"],
-  down: ["ArrowDown", "Down"],
-  left: ["ArrowLeft", "Left"],
-  right: ["ArrowRight", "Right"],
-  del: ["Delete", "Del"],
-  delete: ["Delete", "Del"],
-  ins: ["Insert"],
-  dot: ["."],
-  comma: [","],
-  slash: ["/"],
-  backslash: ["\\"],
-  plus: ["+"],
-  minus: ["-"],
-  equal: ["="],
+  esc: ["Escape"], escape: ["Esc"], space: [" ", "Spacebar"],
+  up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"],
+  del: ["Delete"], delete: ["Del"], ins: ["Insert"],
+  dot: ["."], comma: [","], slash: ["/"], backslash: ["\\"],
+  plus: ["+"], minus: ["-"], equal: ["="],
 };
 
 const controls = ["prevent", "stop", "once", "passive", "capture", "ctrl", "shift", "alt", "meta"];

@@ -1,4 +1,11 @@
 type Listener = () => void;
+type Subscriber = Listener & {
+    derived?: ComputedSignal<any>;
+    cause?: Write | null;
+    cursor?: number;
+};
+export declare function isQueued(run?: Subscriber): boolean;
+export declare function retainDependencies(): void;
 export declare function untracked<T>(fn: () => T): T;
 type Write = {
     target: Signal<any>;
@@ -23,6 +30,23 @@ export declare class Signal<T> {
     get writable(): boolean;
     toString(): string;
     peek(): T;
+}
+declare class ComputedSignal<T> extends Signal<T> {
+    get writable(): boolean;
+    inputs: Signal<any>[];
+    marked: number;
+    dirty: boolean;
+    cause: Write | null;
+    private computing;
+    private failure?;
+    private run;
+    constructor(fn: () => T, options?: SignalOptions);
+    markDependents(): void;
+    private validate;
+    refresh(): void;
+    peek(): T;
+    get value(): T;
+    set value(_v: T);
 }
 export declare function effect(fn: Listener, options?: SignalOptions): () => void;
 export declare function signal<T>(initialValue: T): Signal<T>;

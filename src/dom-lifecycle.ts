@@ -74,11 +74,6 @@ export function destroyInstance(node: BoundNode) {
   }
 }
 
-export function clearBoundary(boundary: Boundary) {
-  for (const child of boundary.nodes()) destroyNode(child);
-  boundary.clear();
-}
-
 export function removeNode(node: Node) {
   destroyNode(node);
   node.parentNode?.removeChild(node);

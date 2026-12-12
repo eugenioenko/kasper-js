@@ -679,3 +679,26 @@ Only the intended empty-comment cases changed. No new default tests.
   batch medians overlapped in Chromium (16.8–17.4 → 16.7–18 ms) and
   improved slightly in Firefox (46–47 → 45 ms). Firefox fanout took 9 ms
   instead of 8. No consistent speedup across workloads.
+
+### Structural update ordering
+
+- #128 passed in 79 s. An invalidated condition or row could read discarded
+  data before reconciliation, reporting spurious errors and moving the
+  caret. Consult both reactive and DOM queues before refreshing descendants
+  or committing writes. Preserve subscriptions if the scheduler cancels work.
+  Keep first renders synchronous. Clear stale rows on failed key evaluation.
+- During removal, suppress reads triggered by teardown hooks and visit each
+  node in a snapshot once, even if custom elements reinsert themselves.
+  Event handlers still target the committed DOM until the tick finishes.
+  Blanket suppression lost real keystrokes when handlers updated the list.
+  A separately scheduled child lifecycle hook may still run before parent
+  teardown. Shortened the keyboard alias table using existing literal matching.
+- Independent review covered 1,999 nested batches, canceled renders, slots,
+  HMR, lazy imports, teardown and 192 structural permutations plus 425
+  keyboard cases per local engine. Both regression checks failed before the
+  fix. Chromium, Firefox, HMR, type checks, lint and 747 tests now pass.
+- Chromium 1k conditional rows took 24.7 → 24.8 ms mount, 4.38 → 4.57 ms
+  update, 4.31 → 4.51 ms reverse and 2.07 → 2.11 MB retained heap. Simple
+  row mount varied more (19.8 → 22 ms on the last comparison). Kept the
+  queue lookup over a faster counter to avoid a second pending-state cache.
+  Production gzip 19,448 bytes, no retained owners in the removal probe.
