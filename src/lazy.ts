@@ -1,6 +1,10 @@
 import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { TemplateParser } from "./template-parser";
 
+export function parseComponent(cls: ComponentClass) {
+  return new TemplateParser().parse((cls as typeof Component).template ?? "");
+}
+
 type Entry = ComponentRegistry[string];
 type Host = {
   owner: object;
@@ -31,7 +35,7 @@ async function load(entry: Entry, hosts: Attempt) {
   let cls: ComponentClass, failure: unknown;
   try {
     const loaded = await (entry.component as () => Promise<ComponentClass>)();
-    entry.nodes = new TemplateParser().parse((loaded as typeof Component).template ?? "");
+    entry.nodes = parseComponent(loaded);
     entry.component = loaded;
     delete entry.lazy;
     cls = loaded;

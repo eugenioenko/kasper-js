@@ -93,7 +93,9 @@ it.each([true, false])("disposes lazy fallbacks once, removed early = %s", async
   const visible = signal(true);
   const mount = vi.fn();
   const destroy = vi.fn();
-  class Fallback extends Component { onDestroy() { destroy(); } }
+  class Fallback extends Component {
+    onDestroy() { destroy(this); }
+  }
   class Loaded extends Component { onMount() { mount(); } }
   let finish!: (module: { Loaded: typeof Loaded }) => void;
   const pending = new Promise<{ Loaded: typeof Loaded }>(resolve => { finish = resolve; });
@@ -104,6 +106,9 @@ it.each([true, false])("disposes lazy fallbacks once, removed early = %s", async
   finish({ Loaded });
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(destroy).toHaveBeenCalledOnce();
+  const fallback = destroy.mock.calls[0][0];
+  expect(fallback.$abortController.signal.reason.name).toBe("AbortError");
+  expect(fallback.$slots.default).not.toHaveProperty("scope");
   expect(mount).toHaveBeenCalledTimes(removed ? 0 : 1);
 });
 

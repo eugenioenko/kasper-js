@@ -73,6 +73,14 @@ await compare(async (page, heap, cdp) => {
   const churnMs = await churn();
   const churnHeapBytes = await heap() - before;
   const final = await cdp.send("Memory.getDOMCounters");
-  return { ...timings, churnMs, churnHeapBytes, nodes: final.nodes - initial.nodes,
+  // Holding an aborted child signal must not pin the unmounted app.
+  await page.evaluate(() => {
+    window.owner = new WeakRef(window.app);
+    K.transpile("", {}, document.body);
+    delete window.app;
+  });
+  await heap();
+  const retainedOwner = await page.evaluate(() => Number(!!window.owner.deref()));
+  return { ...timings, churnMs, churnHeapBytes, retainedOwner, nodes: final.nodes - initial.nodes,
     listeners: final.jsEventListeners - initial.jsEventListeners };
 });

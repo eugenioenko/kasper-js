@@ -7,7 +7,6 @@ import { type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
 export declare class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     private branch?;
-    private templateParser;
     private interpreter;
     registry: ComponentRegistry;
     mode: "development" | "production";

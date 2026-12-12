@@ -52,6 +52,14 @@ export function refreshChildren(child: BoundNode | null, end?: Node) {
   }
 }
 
+// V8 may keep every receiver on the call stack reachable via signal.reason.
+// Resolve the lazy stack before sharing a fresh cancellation with listeners.
+export function abortOwner(owner?: AbortController) {
+  const reason = new DOMException("Component destroyed", "AbortError");
+  try { void reason.stack; } catch { /* custom stack formatter */ }
+  owner?.abort(reason);
+}
+
 export function destroyInstance(node: BoundNode) {
   const instance = node.$kasperInstance;
   if (!instance) return;
@@ -62,7 +70,7 @@ export function destroyInstance(node: BoundNode) {
   } catch (error) {
     handleError(error, "render", instance);
   } finally {
-    instance.$abortController?.abort();
+    abortOwner(instance.$abortController);
   }
 }
 

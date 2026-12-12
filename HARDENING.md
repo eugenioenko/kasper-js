@@ -618,3 +618,26 @@ Only the intended empty-comment cases changed. No new default tests.
 - Running closest() for every dynamic text node added 3.6 ms in a
   Chromium 2k-row mount at depth 150. Mark select descendants weakly
   so ordinary text and conditionals skip the ancestor walk.
+- #124 passed on retry in 88 s. At depth 150 the final comparison was
+  6.5 → 6.5 ms in Chromium and 11 → 10 ms in Firefox. Correctly syncing
+  2,500 implicit labels costs 5.45 → 6.65 and 4 → 5 ms respectively.
+  Both engines passed 504 selection combinations each.
+
+### Ownership after teardown
+
+- Keeping 25 removed children, abort signals or component computeds alive
+  pinned 25/25 parents. Keeping children also pinned the rows. Move slot
+  projection to the live render scope, restore the interpreter after direct
+  transpilation, release disposed observer options and materialize the
+  AbortError stack before cancellation to avoid retaining V8 receivers.
+  Share component parsing across mount paths without a long-lived parser.
+- Chromium and Node probes now retain 0/25 in each group. Chromium also
+  released parents with retained resource handles or request signals.
+  The opt-in render benchmark now checks the owner after teardown. Churn
+  of 2,000 children took 44.1 → 37.8 ms with zero node or listener growth.
+- Review caught premature slot removal during descendant teardown. Keep
+  slot arrays readable without the internal scope property. Manual visitor
+  calls after transpile no longer implicitly reuse its entity. Cancellation
+  remains synchronous with a fresh AbortError named by the framework.
+  Forwarded/aliased slots, lazy replacements, HMR and 746 tests passed.
+  Production gzip 19,454 bytes.

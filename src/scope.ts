@@ -1,14 +1,17 @@
 export class Scope {
   public values: Record<string, any>;
   public parent: Scope;
+  // Projection belongs to the live render, never to retained slot arrays.
+  public caller?: Scope;
 
   constructor(parent?: Scope, entity?: Record<string, any>, public keyed: boolean = parent?.keyed ?? false) {
-    this.parent = parent ? parent : null;
-    this.values = entity ? entity : {};
+    this.parent = parent ?? null;
+    this.caller = parent?.caller;
+    this.values = entity ?? {};
   }
 
   public init(entity?: Record<string, any>): void {
-    this.values = entity ? entity : {};
+    this.values = entity ?? {};
   }
 
   public set(name: string, value: any) {

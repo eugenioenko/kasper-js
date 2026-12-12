@@ -72,7 +72,7 @@ export function createResource<T>(
     stop();
     cancel();
     // A retained request handle should release its loader and owner too.
-    load = owner = undefined;
+    load = owner = options = undefined;
   };
   if (options?.signal?.aborted) dispose();
   else options?.signal?.addEventListener("abort", dispose, { once: true });
