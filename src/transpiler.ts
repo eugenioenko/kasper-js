@@ -225,7 +225,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     const cached = this.expressions.get(key);
     if (cached) return cached;
     const tokens = this.scanner.scan(source);
-    const expressions = each ? [this.parser.foreach(tokens)] : this.parser.parse(tokens, source);
+    const expressions = each ? [this.parser.foreach(tokens, source)] : this.parser.parse(tokens, source);
     if (this.expressions.size >= 512) this.expressions.delete(this.expressions.keys().next().value!);
     this.expressions.set(key, expressions);
     return expressions;
