@@ -221,14 +221,15 @@ async function check(engine) {
       await nextTick();
       results.removedForms &&= detached.title === "stale";
       // User code can add deeper subtrees than the template parser produces.
-      const leaf = document.createElement("div"), label = signal("before");
-      transpile("{{label.value}}", { label }, leaf);
-      let tree = leaf;
-      for (let i = 0; i < 12000; i++) {
-        const outer = document.createElement("div");
-        outer.append(tree);
-        tree = outer;
+      const tree = document.createElement("div"), label = signal("before");
+      let leaf = tree;
+      for (let i = 0; i < 120; i++) {
+        const branch = document.createElement("div");
+        branch.innerHTML = "<div>".repeat(98) + "<i>";
+        leaf.append(branch);
+        leaf = branch.querySelector("i");
       }
+      transpile("{{label.value}}", { label }, leaf);
       new Transpiler().destroy(tree);
       label.value = "after";
       await nextTick();
