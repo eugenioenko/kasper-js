@@ -66,3 +66,22 @@ Compared `40dbd72` with `db90eda` using three runs of `pnpm bench:core --before 
 | parser/conditional | 124.7 | 88.7 | -28.9% | 277 | 212 |
 | parser/member | 59.1 | 40.9 | -30.7% | 159 | 96 |
 | parser/mixed | 408.3 | 295.0 | -27.8% | 669 | 628 |
+
+## Expression visitor follow-up
+
+Compared `21b1a5b` with `ba3f0e9` using three paired runs of `pnpm bench:core --before 21b1a5b --full --allocations visitor`. Both versions used the expanded visitor fixtures. The new cases exercise a signal, a nested property, a method and calls with zero or one argument. Compare within this table because filtering changes the mix of expressions Chromium sees during warm-up.
+
+| Case | Before ns | After ns | Time change | Before B | After B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| visitor/argument | 73.2 | 59.1 | -19.3% | 91 | 0 |
+| visitor/call | 47.4 | 31.1 | -34.5% | 16 | 0 |
+| visitor/conditional | 47.7 | 46.5 | -2.6% | 0 | 0 |
+| visitor/member | 23.7 | 23.7 | -0.4% | 0 | 0 |
+| visitor/method | 61.3 | 58.0 | -5.4% | 44 | 16 |
+| visitor/mixed | 333.6 | 299.8 | -10.1% | 161 | 57 |
+| visitor/nested | 61.5 | 45.0 | -26.9% | 0 | 0 |
+| visitor/variable | 28.7 | 29.2 | +1.7% | 0 | 0 |
+
+Plain function names and member receivers now share the variable lookup path. Calls with zero or one ordinary argument can pass a fixed argument list directly to `Reflect.apply`. Spreads and pipelines retain their existing argument order. A zero in the allocation sample means no allocation was detected.
+
+In a separate check with synthetic data, the visitor evaluated 231 simple property paths and calls extracted from repository templates. Across three runs, the 44 calls took 22–27% less time. The other 187 reads changed by 2–7%, so the isolated nested result should not be generalized to all property reads. These measurements exclude parsing and rendering.
