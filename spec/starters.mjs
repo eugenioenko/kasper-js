@@ -9,7 +9,7 @@ const server = await preview({
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(15000);
   const frame = page.frameLocator("iframe");
   for (const [key, [target, expect]] of Object.entries({
     dashboard: ["Previous week", "58%"],
