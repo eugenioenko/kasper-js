@@ -87,15 +87,10 @@ describe("Kasper Bootstrap (App / bootstrap)", () => {
     expect(order).toEqual(["mount", "render"]);
   });
 
-  it("empty registry or missing entry component (should probably handle gracefully or throw)", () => {
+  it("rejects missing entries including inherited object names", () => {
     const root = document.createElement("div");
-    // This currently might throw because createComponent expects the tag to exist in registry
-    expect(() => {
-      App({
-        root: root,
-        entry: "missing",
-        registry: {}
-      });
-    }).toThrow();
+    for (const entry of ["missing", "constructor"]) {
+      expect(() => App({ root, entry, registry: {} })).toThrow("K001-2");
+    }
   });
 });

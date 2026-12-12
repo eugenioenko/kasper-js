@@ -13,7 +13,13 @@ export default defineConfig(({ mode }) => {
       name: "kasper-production",
       async generateBundle(_, bundle) {
         for (const chunk of Object.values(bundle)) {
-          if (chunk.type === "chunk") chunk.code = (await minify(chunk.code, { module: true })).code!;
+          if (chunk.type !== "chunk") continue;
+          chunk.code = (await minify(chunk.code, {
+            module: true,
+            ecma: 2020,
+            compress: { passes: 2 },
+            format: { quote_style: 1 }, // Single quotes around HTML and diagnostics.
+          })).code!;
         }
       },
     }] : [],

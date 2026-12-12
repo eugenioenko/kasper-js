@@ -1,3 +1,4 @@
+import { descriptor } from "./utils";
 import type { Component } from "./component";
 import { valueChanged, controlValue, watchControl } from "./controls";
 
@@ -51,7 +52,7 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
     if (!bases) return write(name, value, style);
     const attrs = value && typeof value === "object" ? value : {};
     for (const [key, base] of bases) {
-      if (!Object.prototype.hasOwnProperty.call(attrs, key)) {
+      if (!descriptor(attrs, key)) {
         write(key, base);
         bases.delete(key);
         if (key === "value" && base == null) {

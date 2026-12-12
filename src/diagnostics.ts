@@ -1,3 +1,4 @@
+import { descriptor } from "./utils";
 import * as KErrorCode from "./types/codes";
 import { KasperError } from "./types/error";
 import { untracked } from "./signal";
@@ -46,7 +47,7 @@ export function bindingError(cause: unknown, instance: any, node: KNode, mode: s
       err.message += `\n  at ${err.file ?? err.component ?? "template"}:${err.line} (${err.directive})`;
 
       const name = mode === "development" && err.code === KErrorCode.NOT_A_FUNCTION &&
-        Object.getOwnPropertyDescriptor(err.args, "name")?.value;
+        descriptor(err.args, "name")?.value;
       if (typeof name === "string" && name && instance) {
         // Suggest a method one insertion, deletion or substitution away.
         const similar = Object.keys(instance).find(key => {
@@ -54,7 +55,7 @@ export function bindingError(cause: unknown, instance: any, node: KNode, mode: s
           let i = 0;
           while (key[i] === name[i]) i++;
           return key.slice(i + Number(key.length >= name.length)) === name.slice(i + Number(name.length >= key.length)) &&
-            typeof Object.getOwnPropertyDescriptor(instance, key)?.value === "function";
+            typeof descriptor(instance, key)?.value === "function";
         });
         err.hint = similar ? `Did you mean "${similar}"?` : "Check the method name and template imports.";
         err.message += "\n  " + err.hint;
