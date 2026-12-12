@@ -613,7 +613,11 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
           if (active) {
             unsubscribe = subscribe(entry, {
-              report: error => handleError(error, "render", restoreScope.get("$instance")),
+              report: error => {
+                // Mount failures already disposed their host. For import
+                // failures also check for removal outside framework teardown.
+                if (!active || attached()) handleError(error, "render", restoreScope.get("$instance"));
+              },
               mount: cls => {
                 if (!attached()) return;
                 this.destroyInstance(element);
