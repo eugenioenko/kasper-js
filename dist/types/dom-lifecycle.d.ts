@@ -2,11 +2,17 @@ import { type Component } from "./component";
 export type Binding = (() => void) & {
     run?: () => void;
 };
+export declare const bindingsKey: unique symbol;
+export declare const refreshKey: unique symbol;
+export declare const endKey: unique symbol;
+declare const formInstance: unique symbol;
+export declare function instanceKey(node: Node): typeof formInstance | "$kasperInstance";
 export interface BoundNode extends Node {
-    $kasperEffects?: Binding[] | null;
-    $kasperRefresh?: () => void;
-    $kasperEnd?: Comment;
+    [bindingsKey]?: Binding[] | null;
+    [refreshKey]?: () => void;
+    [endKey]?: Comment;
     $kasperInstance?: Component;
+    [formInstance]?: Component;
 }
 export declare const nextSibling: (node: Node) => ChildNode;
 export declare const firstChild: (node: Node) => ChildNode;
@@ -23,3 +29,4 @@ export declare function parentMethods(node: Node): ParentNode & {
     moveBefore?(child: Node, before: Node | null): void;
 };
 export declare function replaceChildren(container: Element, ...nodes: Node[]): void;
+export {};

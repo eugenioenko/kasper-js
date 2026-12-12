@@ -1,4 +1,4 @@
-import { type BoundNode, parentNode, replaceChildren, destroyInstance, destroyNode, removeNode, trackEffect } from "./dom-lifecycle";
+import { bindingsKey, type BoundNode, parentNode, replaceChildren, destroyInstance, destroyNode, removeNode, trackEffect } from "./dom-lifecycle";
 import { handleError } from "./error-handler";
 import type { ReuseOwner } from "./keyed";
 import type { Scope } from "./scope";
@@ -72,7 +72,7 @@ export function mountLazy(
   render: (cls: ComponentClass, fallback: boolean, attached: () => boolean) => void
 ) {
   const attached = () => {
-    if (element.$kasperEffects !== null && parentNode(element)) return true;
+    if (element[bindingsKey] !== null && parentNode(element)) return true;
     destroyNode(element);
     return false;
   };

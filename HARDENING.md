@@ -909,3 +909,21 @@ Only the intended empty-comment cases changed. No new default tests.
   opposite orders took 22.7 → 20 and 20 → 17.8 ms in Chromium, 42 → 33
   and 36 → 34 ms in Firefox. Node 90k took 66 → 54 ms. Lint, types,
   build and 749 tests passed. Gzip 19,453 → 19,366 bytes.
+
+### DOM binding ownership on forms
+
+- #141 passed in 78 s. An additional scanner stress mix with many
+  consecutive operators was slower in Firefox (35 → 40 ms for 30k
+  scans). Reverting the trie change did not help. Typical bindings
+  and strings improved, so keep the new cursor and track this case.
+- A form control can hide even a framework-owned string property.
+  Store effects, refresh callbacks and end markers under registered
+  symbols shared across runtime copies. Use a symbol for component
+  instances on forms only. Keep the ordinary host property. Hot reload
+  remembers the key during rollback and still recognizes older hosts.
+- Extended existing browser and hot-reload fixtures. Verified 72 nested
+  and root cases per engine including four private names, scoped form
+  updates, focus and rollback in Chromium and Firefox. Type checking,
+  lint, 749 tests and the Vite integration passed. Gzip 19,435 bytes.
+  Ordinary list timings varied. Removal-heavy churn cost ~0.5–1.6 ms
+  extra in Chromium and ~2–3 ms in Firefox for 800 rows.

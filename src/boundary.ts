@@ -1,7 +1,7 @@
 import type { Component } from "./component";
 import { syncMount, isPending } from "./scheduler";
 import { isQueued } from "./signal";
-import { detach, destroyNode, nextSibling, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
+import { bindingsKey, endKey, detach, destroyNode, nextSibling, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
 
 // Structural directives render into a range between comments, while
 // ordinary children render into a DOM node.
@@ -21,13 +21,13 @@ export class Boundary {
   private clearing = false;
   readonly end: Comment;
 
-  get disposed() { return this.start.$kasperEffects === null; }
+  get disposed() { return this.start[bindingsKey] === null; }
 
   // A child mount can tear down the entire range before setup returns.
   // Use the marker's normal binding list for both refresh and disposal.
   track(stop: Binding) {
     if (this.disposed) return stop();
-    this.start.$kasperEnd = this.end;
+    this.start[endKey] = this.end;
     this.refresh = stop.run;
     trackEffect(this.start, stop);
   }

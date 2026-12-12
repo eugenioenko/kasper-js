@@ -1,6 +1,6 @@
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { bindingsKey, refreshKey, instanceKey, type BoundNode, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -40,14 +40,14 @@ function queueStructure(boundary: Boundary, task: () => void) {
 }
 
 function claim(container: BoundNode) {
-  if (container.$kasperEffects === null) delete container.$kasperEffects;
+  if (container[bindingsKey] === null) delete container[bindingsKey];
   const token = {};
   mounts.set(container, token);
   return token;
 }
 
 function disposed(parent?: BoundNode | Boundary) {
-  return parent instanceof Boundary ? parent.disposed : parent?.$kasperEffects === null;
+  return parent instanceof Boundary ? parent.disposed : parent?.[bindingsKey] === null;
 }
 
 function insert(parent: RenderParent, child: BoundNode, token?: object) {
@@ -58,7 +58,7 @@ function insert(parent: RenderParent, child: BoundNode, token?: object) {
     return false;
   }
   append(parent, child);
-  return child.$kasperEffects !== null;
+  return child[bindingsKey] !== null;
 }
 
 type IfElseNode = [KNode.Element<RenderParent>, KNode.Attribute, KNode.Attribute?];
@@ -119,7 +119,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           pass++;
         } while (pending && !signal?.aborted);
       } catch (error) {
-        if ((element as BoundNode).$kasperInstance === instance) {
+        if ((element as BoundNode)[instanceKey(element)] === instance) {
           // The caller owns the host. Hot replacement can reuse it after
           // a failed edit; manual render() can retry with the same instance.
           if (initial) this.destroyInstance(element);
@@ -395,7 +395,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
             // A declaration can precede a fragment or an empty conditional.
             // Keep its refresh in document order before any dependent binding.
             const marker: BoundNode = document.createComment("let");
-            marker.$kasperRefresh = this.scopedRefresh(() => {
+            marker[refreshKey] = this.scopedRefresh(() => {
               const old = scope.values;
               scope.init();
               try { this.interpreter.execute($let.value); }
@@ -469,8 +469,8 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         args: args, ref: host, transpiler: this, $abortController: owner,
       }));
       this.bindMethods(instance);
-      (host as BoundNode).$kasperInstance = instance;
-      if ((host as BoundNode).$kasperEffects === null) destroyInstance(host);
+      (host as BoundNode)[instanceKey(host)] = instance;
+      if ((host as BoundNode)[bindingsKey] === null) destroyInstance(host);
       return instance;
     } catch (error) {
       abortOwner(owner);
@@ -516,7 +516,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
         if (argsAttr.length && restoreScope.keyed) {
           keyedArgs.add(args);
-          (element as BoundNode).$kasperRefresh = this.scopedRefresh(() => {
+          (element as BoundNode)[refreshKey] = this.scopedRefresh(() => {
             Object.assign(args, this.createComponentArgs(argsAttr));
           });
         }

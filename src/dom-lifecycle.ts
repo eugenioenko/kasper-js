@@ -3,11 +3,26 @@ import { refreshComponent, type Component } from "./component";
 import { runTask } from "./error-handler";
 
 export type Binding = (() => void) & { run?: () => void };
+
+// Named form controls can also hide own string properties. Global symbols
+// let a second copy of Kasper and the hot loader find the same bindings.
+export const bindingsKey = /* @__PURE__ */ Symbol.for("kasper.effects");
+export const refreshKey = /* @__PURE__ */ Symbol.for("kasper.refresh");
+export const endKey = /* @__PURE__ */ Symbol.for("kasper.end");
+const formInstance = /* @__PURE__ */ Symbol.for("kasper.form");
+const nodeName = /* @__PURE__ */ native("nodeName");
+
+// Retain the existing instance property for custom component hosts.
+export function instanceKey(node: Node): typeof formInstance | "$kasperInstance" {
+  return nodeName(node) === "FORM" ? formInstance : "$kasperInstance";
+}
+
 export interface BoundNode extends Node {
-  $kasperEffects?: Binding[] | null;
-  $kasperRefresh?: () => void;
-  $kasperEnd?: Comment;
+  [bindingsKey]?: Binding[] | null;
+  [refreshKey]?: () => void;
+  [endKey]?: Comment;
   $kasperInstance?: Component;
+  [formInstance]?: Component;
 }
 
 // A form control named after a DOM property shadows the native getter.
@@ -23,21 +38,22 @@ export const childNodes = /* @__PURE__ */ native("childNodes");
 
 export function trackEffect(node: BoundNode, stop: Binding) {
   // Initial evaluation can synchronously replace the containing app.
-  const effects = node.$kasperEffects;
+  const effects = node[bindingsKey];
   if (effects === null) return stop();
   if (effects) effects.push(stop);
-  else node.$kasperEffects = [stop];
+  else node[bindingsKey] = [stop];
 }
 
 export function refreshNode(node: BoundNode) {
-  if (node.$kasperInstance && node.$kasperRefresh) {
-    refreshComponent(node.$kasperInstance, () => refreshBindings(node));
+  const owner = node[refreshKey] && node[instanceKey(node)];
+  if (owner) {
+    refreshComponent(owner, () => refreshBindings(node));
   } else refreshBindings(node);
 }
 
 function refreshBindings(node: BoundNode) {
-  node.$kasperRefresh?.();
-  node.$kasperEffects?.forEach(stop => stop.run?.());
+  node[refreshKey]?.();
+  node[bindingsKey]?.forEach(stop => stop.run?.());
   refreshChildren(firstChild(node));
 }
 
@@ -45,16 +61,17 @@ export function refreshChildren(child: BoundNode | null, end?: Node) {
   while (child && child !== end) {
     // The structural effect refreshes its own range. Visiting it here too
     // would run bindings with stale loop variables before reconciliation.
-    const next = nextSibling(child.$kasperEnd ?? child);
+    const next = nextSibling(child[endKey] ?? child);
     refreshNode(child);
     child = next;
   }
 }
 
 export function destroyInstance(node: BoundNode) {
-  const instance = node.$kasperInstance;
+  const key = instanceKey(node);
+  const instance = node[key];
   if (!instance) return;
-  delete node.$kasperInstance;
+  delete node[key];
   instance.$render = undefined;
   try {
     runTask(instance, "onDestroy");
@@ -75,15 +92,15 @@ export function removeNode(node: Node) {
 }
 
 export function destroyNode(node: BoundNode) {
-  const effects = node.$kasperEffects;
+  const effects = node[bindingsKey];
   if (effects === null) return;
-  node.$kasperEffects = null;
+  node[bindingsKey] = null;
   // Hooks may remove their own host or siblings from a live NodeList.
   const children = firstChild(node) && Array.from(childNodes(node));
   destroyInstance(node);
   if (effects) for (const stop of effects) stop();
-  if (node.$kasperRefresh) delete node.$kasperRefresh;
-  if (node.$kasperEnd) delete node.$kasperEnd;
+  if (node[refreshKey]) delete node[refreshKey];
+  if (node[endKey]) delete node[endKey];
   // V8 can retain a forEach receiver in the stack of an abort reason.
   if (children) for (const child of children) destroyNode(child);
 }
