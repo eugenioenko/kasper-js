@@ -144,3 +144,30 @@ it("keeps reads inside child mount hooks out of the parent's condition", async (
   await nextTick();
   expect(mounted).toHaveBeenCalledOnce();
 });
+
+it("releases a removed node's captured events, ref and replaced attribute", async () => {
+  const root = document.createElement("div"), show = signal(true), text = signal("a");
+  const entity = { show, text, button: undefined as HTMLButtonElement | undefined, click: vi.fn(), read: vi.fn(() => text.value) };
+  transpile('<button @if="show.value" @ref="button" @on:click.capture="click()" title="{{read()}}" />', entity, root);
+  const button = entity.button!;
+  button.click();
+  button.removeAttribute("title");
+  show.value = false;
+  await nextTick();
+  button.click();
+  text.value = "b";
+  expect(entity.click).toHaveBeenCalledOnce();
+  expect(entity.button).toBeUndefined();
+  expect(entity.read).toHaveBeenCalledOnce();
+});
+
+it("tracks the replacement row's nested condition when a key is reused", async () => {
+  const root = document.createElement("div"), active = signal(true);
+  const rows = signal([{id: 1, active: signal(true)}]);
+  transpile('<p @each="row of rows.value" @key="row.id"><i @if="row.active.value">active</i></p>', { rows }, root);
+  rows.value = [{ id: 1, active }];
+  await nextTick();
+  active.value = false;
+  await nextTick();
+  expect(root.textContent).toBe("");
+});

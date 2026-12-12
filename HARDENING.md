@@ -76,3 +76,22 @@ the correctness changes, slightly over the 17 KiB aim. Keep profiling.
   navigation ownership between awaits and around teardown. Adversarial probes
   covered missing checks, a denied redirect during destruction and redirects
   from a child before later siblings mount. Replaced timer waits with microtasks.
+
+### Interactive rows
+
+`node packages/benchmarks/rows.mjs` measures 1,000 keyed rows with labels,
+buttons, static attributes and event handlers. Pass built module paths for an
+alternating comparison. Medians of seven local Chromium samples exclude paint.
+The heap measurement follows forced collection with the list mounted. Update
+and reverse timings average ten changes per sample.
+
+| Workload | After #85 | Node-owned cleanup and static binding fast paths |
+| --- | ---: | ---: |
+| Mount | 24.8 ms | 21.6 ms |
+| Retained JS heap | 2,830,052 bytes | 1,324,528 bytes |
+| Replace one row | 10.49 ms | 3.64 ms |
+| Reverse | 10.79 ms | 4.38 ms |
+| Clear | 6.2 ms | 5.7 ms |
+
+Removed branches release refs, event handlers and attribute bindings even after
+an attribute was removed. Keyed refresh re-collects structural dependencies.

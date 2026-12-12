@@ -31,12 +31,10 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     visitTextKNode(node: KNode.Text, parent?: Node): void;
     visitAttributeKNode(node: KNode.Attribute, parent?: Node): void;
     visitCommentKNode(_node: KNode.Comment, _parent?: Node): void;
-    private trackEffect;
     private findAttr;
     private doIf;
     private doEach;
     private doEachUnkeyed;
-    private triggerRefresh;
     private doEachKeyed;
     private createSiblings;
     private createInstance;
@@ -47,7 +45,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private evaluateTemplateString;
     private evaluateExpression;
     private destroyInstance;
-    private destroyNode;
     destroy(container: Element): void;
     mountRoot(container: Element, tag: string, args?: Record<string, unknown>): Component<Record<string, any>>;
     mountComponent(Class: ComponentClass, container: HTMLElement, params?: Record<string, string>, current?: () => boolean): void;
