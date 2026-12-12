@@ -556,7 +556,7 @@ describe("Transpiler", () => {
       const n = signal(0), rows = signal(["a"]), index = vi.fn(() => 0);
       const user = signal<string[] | null>(null), double = computed(() => 2 * n.value);
       const el = transpile(
-        '<p @title="n + 1">{{n === 0}}/{{double + 1}}/{{user?.[index()] ?? "-"}}</p>' +
+        '<p @title="n + 1">{{n === 0}}/{{double + 1}}/{{user?.[index()] ?? user?.toString() ?? "-"}}</p>' +
         '<b @if="n">{{rows.join(",")}}</b><i @each="row of rows" @key="row">{{row}}</i>',
         { n, double, rows, user, index });
       expect([el.querySelector("p")!.title, el.textContent, index.mock.calls.length]).toEqual(["1", "true/1/-a", 0]);
@@ -569,13 +569,21 @@ describe("Transpiler", () => {
 
     it("writes through signal references once and preserves explicit access", () => {
       const n = signal(2), cell = signal(4), seen = vi.fn();
-      const data = { n, seen, cells: [cell], i: 0, enabled: signal(false) };
+      const enabled = signal(false);
+      class Model {
+        static $imports = { enabled };
+        n = n;
+        seen = seen;
+        cells = [cell];
+        i = 0;
+      }
+      const data = new Model();
       const button = transpile(
         '<button @on:click="seen(n++, ++n, n.value, n.peek()); cells[i++] += n; enabled = !enabled"/>', data
       ).querySelector("button")!;
       button.click();
       expect(seen).toHaveBeenCalledWith(2, 4, 4, 4);
-      expect([data.n === n, data.i, cell.value, data.enabled.value]).toEqual([true, 1, 8, true]);
+      expect([data.n === n, data.i, cell.value, enabled.value]).toEqual([true, 1, 8, true]);
     });
 
     it("keeps bind and forwarded props live when keyed rows are reused", async () => {

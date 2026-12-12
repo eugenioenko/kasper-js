@@ -397,7 +397,8 @@ export class TemplateInterpreter extends Interpreter {
     // Keep explicit .value and methods such as .peek() on the signal.
     if (key instanceof Expr.Key || key instanceof Expr.Literal) {
       const name = key instanceof Expr.Key ? key.name.lexeme : key.value;
-      if (name in Signal.prototype) return value;
+      if (name === "value" || name === "peek" || name === "onChange" ||
+          name === "writable" || name === "unsubscribe") return value;
     }
     return value.value;
   }
