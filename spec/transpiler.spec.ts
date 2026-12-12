@@ -85,6 +85,17 @@ describe("Transpiler", () => {
       expect(el.textContent).toBe("2 }} < 4 hi 3${n}");
     });
 
+    it("reuses mixed syntax across rows without sharing values or literal delimiter rules", async () => {
+      const first = signal("A"), second = signal("B");
+      const el = transpile(
+        '<i @each="n of rows"><b>${n} {{n}}</b>|{{`${n} {{n}}`}}</i>', { rows: [first, second] }
+      );
+      expect(el.textContent).toBe("${n} A|A A${n} B|B B");
+      first.value = "C";
+      await nextTick();
+      expect(el.textContent).toBe("${n} C|C C${n} B|B B");
+    });
+
     it("handles multiline interpolation", () => {
       const source = "{{ \n  1 + \n  1 \n }}";
       const container = transpile(source);

@@ -56,7 +56,7 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     visitDebugExpr(expr: Expr.Void): any;
 }
 export declare class TemplateInterpreter extends Interpreter {
-    private expressions;
+    private syntax;
     constructor();
     evaluate(expr: Expr.Expr): any;
     protected raw(expr: Expr.Expr): any;
@@ -72,4 +72,7 @@ export declare class TemplateInterpreter extends Interpreter {
     render(node: {
         value: string;
     }): string;
+    visitTemplateExpr(expr: Expr.Template): string;
+    private mixed;
+    private prepare;
 }

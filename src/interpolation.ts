@@ -37,3 +37,18 @@ export function interpolationEnd(text: string, start: number, raw?: KasperErrorO
   if (quote) throw new KasperError(UNTERMINATED_STRING, { quote: quote }, raw);
   throw new KasperError(UNEXPECTED_EOF, { eofError: "Unclosed interpolation" }, raw);
 }
+
+// Visit each placeholder with its preceding text and return the trailing text.
+export function scanInterpolations(text: string, literal: boolean, visit: (before: string, source: string, start: number) => void) {
+  // In `${{name}}` the dollar is a currency prefix on a legacy placeholder.
+  const open = literal ? /\{\{|\$\{(?!\{)/g : /\{\{/g;
+  let cursor = 0;
+  while (open.test(text)) {
+    const start = open.lastIndex;
+    const end = interpolationEnd(text, start);
+    if (end === start) continue;
+    visit(text.slice(cursor, start - 2), text.slice(start, end), start);
+    cursor = open.lastIndex = end + (text[start - 2] === "$" ? 1 : 2);
+  }
+  return text.slice(cursor);
+}
