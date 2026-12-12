@@ -743,3 +743,30 @@ Only the intended empty-comment cases changed. No new default tests.
   20.3 → 20.2 ms in Chromium and 34 → 35 ms in Firefox. A bundled
   signal-only import still excludes the grammar. Gzip 19,435 → 19,354
   bytes. Checked generation, type checking, lint and 747 tests passed.
+
+### Pending lazy hosts and discarded registries
+
+- #132 took 91 s. Independent review matched 43,138 token, expression
+  and evaluation cases per bundle. A sample app rebundled from the
+  development module shrank by 101 gzip bytes with Terser and grew by
+  196 with esbuild.
+- Move lazy host teardown and replacement out of the element visitor.
+  Keep the import continuation separate from the first host. Lookup by
+  weak entry preserves shared imports and lets a discarded registry go.
+  Chromium retained 25/25 applications via pending imports before and
+  zero after, including loaders that capture state. Without WeakRef the
+  registry entry still lives until settlement. Extended the optional
+  render benchmark to cover the combined route, resource and import.
+- Review exposed stale mounts just before removal, stale keyed arguments
+  and failed teardown under a form control named removeChild. Wait for a
+  pending structural update before committing the host. Use native child
+  removal to keep failures local. Extended the existing browser check
+  which failed against #132. Both local engines passed, including 420
+  mounts and disposals per engine with and without WeakRef. HMR, lint,
+  type checks and 748 tests passed. Production gzip 19,452 bytes.
+- A second pass caught shared imports racing a sibling's retry or
+  removal. Recheck the blocking range on each deferred completion.
+  Failed siblings join the pending retry until the existing per-turn
+  limit trips. A runaway loader stopped after 101 attempts in both
+  engines. Added one shared retry case and shortened the duplicate-key
+  warning while keeping the key and guidance.

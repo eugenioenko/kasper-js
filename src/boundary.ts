@@ -1,7 +1,7 @@
 import type { Component } from "./component";
 import { syncMount, isPending } from "./scheduler";
 import { isQueued } from "./signal";
-import { destroyNode, type BoundNode } from "./dom-lifecycle";
+import { detach, destroyNode, type BoundNode } from "./dom-lifecycle";
 
 // Structural directives render into a range between comments, while
 // ordinary children render into a DOM node.
@@ -15,11 +15,13 @@ export class Boundary {
 
   // A structural update may still be in the signal queue (including an
   // earlier write in the same batch) or waiting for its DOM commit.
-  get blocked(): boolean {
+  get blocker(): Boundary | undefined {
     // Child mount hooks need a complete first render, even if an outer
     // update is already waiting to replace it.
-    return this.disposed || this.clearing || (!syncMount &&
-      (isPending(this.owner, this) || isQueued(this.start.$kasperRefresh) || !!this.outer?.blocked));
+    if (this.disposed || this.clearing) return this;
+    if (syncMount) return;
+    if (isPending(this.owner, this) || isQueued(this.start.$kasperRefresh)) return this;
+    return this.outer?.blocker;
   }
 
   constructor(parent: RenderParent, label: string = "boundary", readonly outer?: Boundary, readonly owner?: Component) {
@@ -44,7 +46,7 @@ export class Boundary {
       const nodes = this.nodes();
       const parent = this.parent;
       for (const child of nodes) destroyNode(child);
-      for (const child of nodes) if (child.parentNode === parent) parent?.removeChild(child);
+      for (const child of nodes) if (child.parentNode === parent) detach(child);
     });
   }
 

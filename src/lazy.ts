@@ -1,3 +1,9 @@
+import { type BoundNode, destroyInstance, destroyNode, removeNode, trackEffect } from "./dom-lifecycle";
+import { handleError } from "./error-handler";
+import type { ReuseOwner } from "./keyed";
+import type { Scope } from "./scope";
+import { nextTick } from "./scheduler";
+import type { Transpiler } from "./transpiler";
 import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { TemplateParser } from "./template-parser";
 
@@ -6,12 +12,7 @@ export function parseComponent(cls: ComponentClass) {
 }
 
 type Entry = ComponentRegistry[string];
-type Host = {
-  owner: object;
-  mount: (cls: ComponentClass) => void;
-  report: (error: unknown, silent?: boolean) => void;
-};
-type Attempt = Set<Host>;
+type Finish = (cls: ComponentClass | undefined, failure: unknown, silent: boolean) => void;
 const pending = new WeakMap<Entry, Attempt>();
 
 // A handler can rewrite the same list after every rejection. Count attempts
@@ -31,38 +32,87 @@ function repeated(entry: Entry, owner: object, attempt: Attempt) {
 
 // A pending import belongs to the registry entry. Detached hosts unsubscribe
 // immediately, even when the loader never settles.
-async function load(entry: Entry, hosts: Attempt) {
-  let cls: ComponentClass, failure: unknown;
-  try {
-    const loaded = await (entry.component as () => Promise<ComponentClass>)();
-    entry.nodes = parseComponent(loaded);
-    entry.component = loaded;
-    delete entry.lazy;
-    cls = loaded;
-  } catch (error) {
-    // A synchronous throw must still let the parent finish mounting first.
-    await Promise.resolve();
-    failure = error;
-  }
-  // A handler can now start a new attempt with a fresh set of hosts.
-  pending.delete(entry);
-  for (const host of hosts) {
-    if (!cls) host.report(failure, repeated(entry, host.owner, hosts));
-    else {
-      try { host.mount(cls); } catch (error) { host.report(error); }
+class Attempt extends Map<Finish, Transpiler> {
+  // Only live registry entries or hosts keep the subscriber map reachable.
+  // Keep the suspended frame separate from the host and its render closure.
+  static async load(entry: Entry) {
+    let cls: ComponentClass, failure: unknown;
+    // The public registry can drop its last reference while the import is pending.
+    const ref = typeof WeakRef !== "undefined" && new WeakRef(entry);
+    try {
+      const request = (entry.component as () => Promise<ComponentClass>)();
+      if (ref) entry = undefined;
+      const loaded = await request;
+      if (ref) entry = ref.deref();
+      if (!entry) return;
+      entry.nodes = parseComponent(loaded);
+      entry.component = loaded;
+      delete entry.lazy;
+      cls = loaded;
+    } catch (error) {
+      if (ref) entry = ref.deref();
+      if (!entry) return;
+      // A synchronous throw must still let the parent finish mounting first.
+      await undefined;
+      failure = error;
     }
+    // A handler can now start a new attempt with a fresh set of hosts.
+    const hosts = pending.get(entry);
+    pending.delete(entry);
+    for (const [finish, owner] of hosts) finish(cls, failure, !cls && repeated(entry, owner, hosts));
+    hosts.clear();
   }
-  hosts.clear();
 }
 
-export function subscribe(entry: Entry, host: Host) {
-  let hosts = pending.get(entry);
-  if (hosts) hosts.add(host);
-  else {
-    hosts = new Set([host]);
+// A fallback and its replacement share one host, but only the resolved
+// component can invalidate the owning row on a failed mount.
+export function mountLazy(
+  owner: Transpiler, element: HTMLElement & BoundNode, entry: Entry, scope: Scope,
+  branch: ReuseOwner | undefined,
+  render: (cls: ComponentClass, fallback: boolean, attached: () => boolean) => void
+) {
+  const attached = () => {
+    if (element.$kasperEffects !== null && element.parentNode) return true;
+    destroyNode(element);
+    return false;
+  };
+  if (entry.fallback) render(entry.fallback, true, attached);
+  if (!attached()) return;
+
+  // A queued structural update can retire this host or replace its arguments.
+  const finish: Finish = (cls, error, silent) => {
+    if (!attached()) return;
+    const blocker = branch?.boundary.blocker;
+    if (blocker) {
+      // Join a retry already queued by another host. Once the loop limit
+      // trips, wait for that update to finish before allowing a new retry.
+      if (!cls && !silent) branch.failed = true;
+      if (!blocker.disposed) nextTick(() => finish(cls, error, silent));
+      return;
+    }
+    if (cls) {
+      try {
+        destroyInstance(element);
+        owner.destroy(element);
+        element.replaceChildren();
+        if (!attached()) return;
+        render(cls, false, attached);
+        attached();
+        return;
+      } catch (cause) {
+        removeNode(element);
+        error = cause;
+      }
+    }
+    if (branch) branch.failed = true;
+    if (!silent) handleError(error, "render", scope.get("$instance"));
+  };
+  const current = pending.get(entry);
+  const hosts = current ?? new Attempt();
+  hosts.set(finish, owner);
+  if (!current) {
     pending.set(entry, hosts);
-    void load(entry, hosts);
+    void Attempt.load(entry);
   }
-  // Do not close over the first host in a pending async loader frame.
-  return hosts.delete.bind(hosts, host);
+  trackEffect(element, hosts.delete.bind(hosts, finish));
 }

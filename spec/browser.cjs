@@ -113,27 +113,30 @@ async function check(engine) {
       other.value = false;
       await nextTick();
       results.callsAfterRemoval = calls;
-      // Resolve a lazy import after removing its host.
+      // Resolve just before a structural removal. A sibling mount
+      // failure under a named form control must not strand the next host.
       let release;
-      let mounts = 0;
+      const mounted = [];
       class Delayed extends Component {
-        static template = "<b>hi</b>";
         onMount() {
-          mounts++;
+          if (this.args.fail) throw Error("failed");
+          mounted.push(this.args.id);
         }
       }
       class AsyncHost extends Component {
-        static template = '<my-async @if="visible.value"></my-async>';
+        static template = '<my-async @if="visible.value"/>' +
+          '<form><input name="removeChild"/><x-lazy @:fail="true"/></form><x-lazy @:id="1"/>';
         visible = signal(true);
+        onError(error) { mounted.push(error.message); }
       }
       const host = mount(AsyncHost, {
-        "my-async": lazy(() => new Promise((resolve) => (release = resolve))),
+        "my-async": { lazy: true, component: () => new Promise(r => release = r) },
+        "x-lazy": lazy(async () => ({ Delayed })),
       });
+      release(Delayed);
       host.visible.value = false;
       await nextTick();
-      release({ Delayed });
-      await new Promise((r) => setTimeout(r, 0));
-      results.lazyMountAfterRemoval = mounts;
+      results.lazy = mounted;
       const form = root(),
         visible = signal(true), s = signal("initial");
       transpile(
@@ -314,7 +317,7 @@ async function check(engine) {
       "Child ref ready and connected":
         report.childReady && report.childConnected,
       "No calls after teardown": report.callsAfterRemoval === 0,
-      "No stale lazy mounts": report.lazyMountAfterRemoval === 0,
+      "Isolated lazy mounts": JSON.stringify(report.lazy) === '["failed",1]',
       "Form follows reset": report.input[2] === "",
       "Selection follows implicit values": report.selection.join(",") === "-1,0,-1",
       "Nested batch flushes once": report.nestedBatch.join(",") === "0,3",

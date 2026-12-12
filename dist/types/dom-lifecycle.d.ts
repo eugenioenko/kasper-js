@@ -14,6 +14,7 @@ export declare function trackBoundary(boundary: Boundary, setup: () => Binding):
 export declare function refreshNode(node: BoundNode): void;
 export declare function refreshChildren(child: BoundNode | null, end?: Node): void;
 export declare function destroyInstance(node: BoundNode): void;
+export declare function detach(node: Node): void;
 export declare function removeNode(node: Node): void;
 export declare function destroyNode(node: BoundNode): void;
 export {};

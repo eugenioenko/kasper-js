@@ -9,7 +9,7 @@ import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl } from "./controls";
 import { effect, retainDependencies, untracked } from "./signal";
-import { parseComponent, subscribe } from "./lazy";
+import { parseComponent, mountLazy } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
 import { Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
@@ -33,7 +33,7 @@ function instanceScope(entity: object, parent?: Scope) {
 function queueStructure(boundary: Boundary, task: () => void) {
   const instance = boundary.owner;
   queueUpdate(instance, () => {
-    if (boundary.disposed || boundary.outer?.blocked) return;
+    if (boundary.disposed || boundary.outer?.blocker) return;
     task();
     if (!boundary.disposed) optionsChanged(boundary.parent, instance);
   }, boundary);
@@ -174,7 +174,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       // A hook in another mount may write one of our signals. Preserve
       // this binding's queued update order and its own error handling.
       if (syncMount && syncMount !== mount) return inMount(refresh, null);
-      if (node && branch?.boundary.blocked) return retainDependencies();
+      if (node && branch?.boundary.blocker) return retainDependencies();
       try {
         this.renderIn(scope, branch, fn);
       } catch (cause) {
@@ -226,7 +226,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       const newValue = this.interpreter.render(node.value);
       const instance = this.interpreter.scope.get("$instance");
       queueUpdate(instance, () => {
-        if (!disposed(text) && !boundary?.blocked && text.data !== newValue) {
+        if (!disposed(text) && !boundary?.blocker && text.data !== newValue) {
           text.data = newValue;
           optionsChanged(text.parentNode, instance);
         }
@@ -354,7 +354,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
             const scope = rowScope(item);
             const key = this.interpreter.execute(keyAttr.value, scope);
             if (this.mode === "development" && pending.has(key)) {
-              console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use a unique key per item.`);
+              console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use unique keys.`);
             }
             pending.set(key, scope);
           }
@@ -528,49 +528,12 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         const entry = this.registry[node.name];
         if (entry?.lazy) {
           const branch = this.branch;
-
-          const attached = () => {
-            if (!disposed(element) && element.parentNode) return true;
-            destroyNode(element);
-            return false;
-          };
-          const mount = (cls: ComponentClass, nodes: KNode.KNode[], props: Record<string, unknown>, owner = branch) => {
-            const instance = this.createInstance(cls, element, props);
-            if (!attached()) return;
-            this.renderComponentInstance(instance, nodes, element, restoreScope, slots, owner);
-            attached();
-          };
-          if (entry.fallback) {
-            // A temporary fallback cannot invalidate the resolved row.
-            mount(entry.fallback, parseComponent(entry.fallback), {}, branch && { boundary: branch.boundary });
-          }
-
-          if (!disposed(element)) {
-            trackEffect(element, subscribe(entry, {
-              owner: this,
-              report: (error, silent) => {
-                // Mount failures already disposed their host. For import
-                // failures also check for removal outside framework teardown.
-                if (!disposed(element) && !attached()) return;
-                // Retry partial branches, including imports that left a fallback.
-                if (branch) branch.failed = true;
-                if (!silent) handleError(error, "render", restoreScope.get("$instance"));
-              },
-              mount: cls => {
-                if (!attached()) return;
-                this.destroyInstance(element);
-                this.destroy(element);
-                element.replaceChildren();
-                if (!attached()) return;
-                try {
-                  mount(cls, entry.nodes!, args);
-                } catch (error) {
-                  removeNode(element);
-                  throw error;
-                }
-              },
-            }));
-          }
+          mountLazy(this, element, entry, restoreScope, branch, (cls, fallback, attached) => {
+            const nodes = fallback ? parseComponent(cls) : entry.nodes;
+            const owner = fallback && branch ? { boundary: branch.boundary } : branch;
+            const instance = this.createInstance(cls, element, fallback ? {} : args);
+            if (attached()) this.renderComponentInstance(instance, nodes, element, restoreScope, slots, owner);
+          });
           return element;
         }
 
@@ -595,7 +558,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         trackEffect(element, this.scopedEffect(attr, () => {
           const value = this.interpreter.execute(attr.value);
           queueUpdate(instance, () => {
-            if (!disposed(element) && !boundary?.blocked) write(value);
+            if (!disposed(element) && !boundary?.blocker) write(value);
           }, write);
         }));
       }
