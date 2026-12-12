@@ -12,7 +12,11 @@ function add(name, run, check) {
 }
 
 const row = { id: 7, name: signal("Ada"), active: true, price: 20 };
-const parent = new Scope(null, { taxRate: 0.2, format: x => x.toFixed(2) });
+const parent = new Scope(null, {
+  taxRate: 0.2, format: x => x.toFixed(2), count: signal(7),
+  form: { errors: { name: "Required" } }, toast: { type: "ok" },
+  planLabel: () => "Basic", icon: type => type === "ok" ? "check" : "error",
+});
 const local = new LocalScope(parent, { row });
 const visitor = new TemplateInterpreter();
 visitor.scope = local;
@@ -33,6 +37,18 @@ for (const [name, source, expected] of [
     add("expression/fresh", () => new TemplateInterpreter().execute(source, local), result => result === expected);
     add("expression/cached", () => visitor.execute(source, local), result => result === expected);
   }
+}
+
+// Additional pre-parsed reads and calls from the demo templates.
+for (const [name, source, expected] of [
+  ["variable", "count", 7],
+  ["nested", "form.errors.name", "Required"],
+  ["call", "planLabel()", "Basic"],
+  ["argument", "icon(toast.type)", "check"],
+  ["method", "row.name.peek()", "Ada"],
+]) {
+  const [tree] = parser.parse(scanner.scan(source), source);
+  add("visitor/" + name, () => visitor.evaluate(tree), result => result === expected);
 }
 
 const deep = new LocalScope(new LocalScope(local));
