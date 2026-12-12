@@ -27,7 +27,7 @@ flowchart LR
 
 ### Performance snapshot
 
-CI enforces a 25 KiB gzip budget for the standalone production module. One local Chromium run of the 1,000-row Kasper fixture measured a 14.5 ms median mount and 2.9 ms for 500 sequential label changes. These timings exclude paint. [Inspect the raw trials](packages/benchmarks/results.json).
+CI enforces a 25 KiB gzip budget for the standalone production module. The [employee table benchmark](packages/benchmarks/README.md) measures initial rendering, updates, keyed list changes, teardown and memory. Run `pnpm bench` locally after building Kasper.
 
 ## Quick Start
 
