@@ -110,6 +110,13 @@ function dispatch(run: Subscriber) {
   }
 }
 
+// Pop a single entry so repeated updates can reuse the array storage.
+// Larger batches release all entries together.
+function clearQueue(queue: Listener[]) {
+  if (queue.length === 1) queue.pop();
+  else if (queue.length) queue.length = 0;
+}
+
 function flush() {
   if (batchDepth || flushing) return;
   flushing = true;
@@ -128,7 +135,8 @@ function flush() {
   } finally {
     cause = null;
     watcher = destinations = runs = blocked = undefined;
-    effects.length = notifications.length = 0;
+    clearQueue(effects);
+    clearQueue(notifications);
     activeEffect = parent;
     flushing = false;
   }
