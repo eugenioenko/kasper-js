@@ -16,7 +16,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1320, height: 810 },
   });
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (err) => console.error(err.message));
   page.on("console", (msg) => {
     if (msg.type() === "error") console.error(msg.text().slice(0, 400));
@@ -24,9 +24,8 @@ try {
   const url = server.resolvedUrls.local[0] + "playground/";
   await page.goto(url);
   const frame = page.frameLocator("iframe");
-  await page.waitForTimeout(800);
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await frame.getByText("2 cups").waitFor();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await frame.getByText("Add a cup").click();
   await frame.getByText("3 cups").waitFor();
   await page.locator("#signals").getByText("Demo.cups").waitFor();

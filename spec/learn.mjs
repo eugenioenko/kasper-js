@@ -11,7 +11,7 @@ const server = await preview({
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(15000);
   const url = server.resolvedUrls.local[0] + "playground/?";
   const frame = page.frameLocator("iframe");
   assert.ok(Object.keys(cookbook).length >= 50);

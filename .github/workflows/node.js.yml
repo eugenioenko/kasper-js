@@ -20,12 +20,12 @@ jobs:
     outputs:
       publish: ${{ steps.docs.outputs.publish }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # A main push can span several commits. Compare the whole push for Pages.
           fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -74,36 +74,27 @@ jobs:
           if [[ -z "$BEFORE" ]] || ! git diff --quiet "$BEFORE" HEAD -- docs-web; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: steps.docs.outputs.publish == 'true'
         with:
           path: docs-web/dist
 
   browsers:
     runs-on: ubuntu-24.04
+    # Match package.json. The image includes engines and their OS libraries,
+    # so coverage does not depend on unrelated runner apt repositories.
+    container: mcr.microsoft.com/playwright:v1.62.1-noble
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - run: |
-          pnpm install --frozen-lockfile
-          echo "PLAYWRIGHT_VERSION=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-ubuntu24-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
-
+      - run: pnpm --filter kasper-js install --frozen-lockfile
+      - run: pnpm build
       - name: Test the runtime and UI in Chromium, Firefox and WebKit
-        shell: bash
-        run: |
-          pnpm exec playwright install --with-deps --only-shell chromium firefox webkit &
-          browsers=$!
-          pnpm build
-          wait "$browsers"
-          node --test spec/browser.cjs spec/ui.mjs
+        run: node --test spec/browser.cjs spec/ui.mjs
 
   deploy:
     needs: [verify, browsers]
@@ -119,7 +110,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # Main builds can finish out of order. Check under the Pages lock.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: latest
@@ -127,6 +118,6 @@ jobs:
           if git diff --quiet HEAD origin/main -- docs-web; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         if: steps.latest.outputs.current == 'true'
         id: deployment
