@@ -365,3 +365,14 @@ Only the intended empty-comment cases changed. No new default tests.
   scopes and keep undefined locals shadowing the parent. Verified in both
   local engines that invalid rows cannot write to the previous or parent
   signal and that a valid replacement restores editing.
+
+### Custom element reconnects
+
+- #106 passed in 69 s. Mount once across synchronous moves and restore a
+  widget torn down by an enclosing app. A disconnect cleanup must leave
+  a new mount intact when a destroy hook reconnects the widget.
+- Chromium and Firefox covered repeated moves, external teardown, updated
+  attributes, reconnect during teardown and abort during mount. Review
+  found and bounded a microtask retry loop for self-aborting moves.
+  The adapter continues to own the element's light DOM. A separate app
+  mounted into the very same widget root can be displaced on reconnect.

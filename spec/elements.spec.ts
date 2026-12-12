@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Component, kasperElement, nextTick, type Signal } from "../src";
+import { Component, kasperElement, nextTick, transpile, type Signal } from "../src";
 
 it("isolates instances, handles attribute removal and disposes on disconnect", async () => {
   const destroy = vi.fn();
@@ -34,4 +34,32 @@ it("isolates instances, handles attribute removal and disposes on disconnect", a
   b.remove();
   await nextTick();
   expect(destroy).toHaveBeenCalledTimes(3);
+});
+
+it("remounts after outer teardown and preserves a destroy-hook reconnection", async () => {
+  let reconnect = false, mounts = 0;
+  class Widget extends Component {
+    static template = "<b>{{args.label.value}}</b>";
+    onMount() { mounts++; }
+    onDestroy() {
+      if (reconnect) document.body.append(this.ref.parentNode);
+    }
+  }
+  customElements.define("test-reconnect", kasperElement(Widget, { attributes: ["label"] }));
+  const root = document.body.appendChild(document.createElement("div"));
+  transpile('<test-reconnect label="first"/>', {}, root);
+  const el = root.firstElementChild!;
+  transpile("<p/>", {}, root);
+  document.body.append(el);
+  el.setAttribute("label", "second");
+  await nextTick();
+  expect([el.textContent, mounts]).toEqual(["second", 2]);
+  reconnect = true;
+  el.remove();
+  await nextTick();
+  expect([el.textContent, mounts]).toEqual(["second", 3]);
+  reconnect = false;
+  el.remove();
+  root.remove();
+  await nextTick();
 });
