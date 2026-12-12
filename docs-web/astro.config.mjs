@@ -54,9 +54,11 @@ gtag('config', 'G-04FFNYJXWM');`,
             { label: 'AI-Driven Development', link: '/guides/agents/' },
             { label: 'Vite Integration', link: '/guides/vite/' },
             { label: 'Cookbook', link: '/guides/cookbook/' },
+            { label: 'Production architecture', link: '/guides/architecture/' },
             { label: 'Examples', link: '/guides/examples/' }
           ]
         },
+        { label: 'Migration', autogenerate: { directory: 'migration' } },
         { label: 'Reference', autogenerate: { directory: 'reference' } },
       ],
     }),

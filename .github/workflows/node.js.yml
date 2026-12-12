@@ -74,3 +74,6 @@ jobs:
 
       - name: Mount cookbook examples and solve tutorial exercises
         run: node spec/learn.mjs
+
+      - name: Reproduce diagnostics and verify fixes
+        run: node spec/error-lab.mjs

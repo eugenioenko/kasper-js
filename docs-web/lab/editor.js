@@ -1,3 +1,4 @@
+import { failures, reproduction } from "./errors.js";
 import { EditorView, basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
 import { html } from "@codemirror/lang-html";
@@ -26,6 +27,7 @@ import {
 } from "lucide";
 import {
   gallery,
+  demo,
   cookbook,
   lessons,
   encode,
@@ -454,6 +456,7 @@ const params = new URLSearchParams(location.search);
 const example = params.get("example");
 const recipe = params.get("recipe");
 const guide = params.get("guide");
+const failure = params.get("error");
 const step = lessons[Number(params.get("lesson")) - 1];
 try {
   if (location.hash.startsWith("#p="))
@@ -461,6 +464,8 @@ try {
       { title: "Shared project", files: decode(location.hash.slice(3)) },
       true,
     );
+  else if (Object.hasOwn(failures, failure))
+    project(reproduction(failure, params.get("fixed") === "1", demo));
   else if (step) project(step);
   else if (Object.hasOwn(__snippets__, guide)) project(__snippets__[guide]);
   else if (Object.hasOwn(cookbook, recipe)) project(cookbook[recipe]);

@@ -3,6 +3,8 @@ title: Error Reference
 description: Complete catalog of Kasper.js error codes and their solutions.
 ---
 
+[Search errors and open broken and corrected examples in the playground](/reference/error-lab/)
+
 When Kasper.js encounters an issue, it throws an error with a specific code. This page explains what each code means and how to fix it.
 
 ---
@@ -87,6 +89,10 @@ When Kasper.js encounters an issue, it throws an error with a specific code. Thi
 **Fix:** Use only one conditional directive per element. Use nested elements if you need complex logic.
 
 ---
+
+### K003-9 Multiple structural directives
+
+Separate @each and @if using a wrapping void element. Current builds also use this code for duplicate conditionals previously catalogued as K003-8. [Try the fix](/reference/error-lab/#K003-9).
 
 ## K004: Expression Parsing Errors
 

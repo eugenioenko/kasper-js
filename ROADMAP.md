@@ -27,9 +27,9 @@ Each checked item has working code or content on the main branch and a correspon
 - [x] 15 Runnable documentation examples
 - [x] 16 Interactive exercises
 - [x] 17 Cookbook with at least 50 recipes
-- [ ] 18 Migration guides
-- [ ] 19 Production architecture guide
-- [ ] 20 Searchable error reference with reproductions and fixes
+- [x] 18 Migration guides
+- [x] 19 Production architecture guide
+- [x] 20 Searchable error reference with reproductions and fixes
 
 ## Developer experience
 
