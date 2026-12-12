@@ -172,19 +172,23 @@ async function check(engine) {
       await nextTick();
       results.onRender = [v.count.value, v.ref.textContent];
       class Row extends Component {
-        static template = "<p>{{args.item.label}}</p>";
+        static template = "<input/><p>{{args.item.label}}</p>";
       }
-      let list = signal([{ id: 1, label: "old" }]),
+      let list = signal([{ id: 0 }, { id: 1, label: "old" }]),
         el = root();
       transpile(
-        '<my-row @each="item of list.value" @key="item.id" @:item="item"></my-row>',
+        '<void @each="item of list.value" @key="item.id"><my-row @if="item.label" @:item="item"/></void>',
         { list },
         el,
         { "my-row": { component: Row } },
       );
-      list.value = [{ id: 1, label: "new" }];
+      const draft = el.querySelector("input");
+      draft.focus();
+      list.value = [{ id: 1, label: "new" }, { id: 0 }];
       await nextTick();
       results.sameKeyChild = el.textContent;
+      results.keptDraft = el.querySelector("input") === draft &&
+        (!el.moveBefore || document.activeElement === draft);
       // Measure operations, not timings. Exclude initial rendering.
       const data = signal(
         Array.from({ length: 1000 }, (_, id) => ({ id, label: "row" + id })),
@@ -303,6 +307,7 @@ async function check(engine) {
       "Nested batch flushes once": report.nestedBatch.join(",") === "0,3",
       "Render writes reach DOM": report.onRender.join(",") === "2,2",
       "Keyed child gets new argument": report.sameKeyChild === "new",
+      "Keyed branch keeps its input on reorder": report.keptDraft,
       "No rescans after mount": report.keyedUpdate.scans === 0 && report.burst.scans === 0,
       "One DOM change for one row":
         report.keyedUpdate.label === "changed" &&

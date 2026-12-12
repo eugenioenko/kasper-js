@@ -1,4 +1,4 @@
-import { type BoundNode, trackEffect, trackBoundary, destroyInstance, destroyNode } from "./dom-lifecycle";
+import { type BoundNode, trackEffect, trackBoundary, clearBoundary, refreshChildren, destroyInstance, destroyNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -45,8 +45,10 @@ function insert(parent: Node | Boundary, child: BoundNode, token?: object) {
 }
 
 type IfElseNode = [KNode.Element, KNode.Attribute];
+type Branch = { match: IfElseNode; scope: Scope; failed?: boolean };
 
 export class Transpiler implements KNode.KNodeVisitor<void> {
+  private branch?: Branch;
   private templateParser = new TemplateParser();
   private interpreter = new TemplateInterpreter();
   public registry: ComponentRegistry = {};
@@ -70,7 +72,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     nodes: KNode.KNode[],
     element: HTMLElement,
     parent?: Scope,
-    slots?: Record<string, unknown>
+    slots?: Record<string, unknown>,
+    branch = this.branch
   ): void {
     let rendering = false, pending = false;
     const render = (initial: boolean) => untracked(() => {
@@ -82,6 +85,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
       rendering = true;
       const previous = this.interpreter.scope;
+      const enclosing = this.branch;
+      this.branch = branch;
       try {
         let pass = 0;
         do {
@@ -112,6 +117,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         throw error;
       } finally {
         rendering = false;
+        this.branch = enclosing;
         this.interpreter.scope = previous;
       }
     });
@@ -296,8 +302,24 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }, boundary);
   }
 
+  // Slot contents have the caller's lexical scope but belong to the branch
+  // that rendered them. Carry both through nested structural updates.
+  private renderIn<T>(scope: Scope, branch: Branch | undefined, render: () => T): T {
+    const previous = this.interpreter.scope;
+    const enclosing = this.branch;
+    this.interpreter.scope = scope;
+    this.branch = branch;
+    try {
+      return render();
+    } finally {
+      this.branch = enclosing;
+      this.interpreter.scope = previous;
+    }
+  }
+
   private doIf(expressions: IfElseNode[], parent: Node): void {
     const boundary = new Boundary(parent, "if");
+    let active: Branch | undefined;
 
     trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], () => {
       const instance = this.interpreter.scope.get("$instance");
@@ -306,15 +328,25 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       const match = expressions.find(([, attr]) => attr.name === "@else" || this.interpreter.execute(attr.value, scope));
       this.queueStructure(instance, boundary, () => {
         if (boundary.disposed) return;
-        for (const child of boundary.nodes()) destroyNode(child);
-        boundary.clear();
+        const first = boundary.start.nextSibling;
+        if (active && active.match === match && !active.failed) {
+          // Refresh condition assignments without losing the mounted reference.
+          scope.set("$ref", active.scope.values.$ref);
+          active.scope.init(scope.values);
+          refreshChildren(first, boundary.end);
+          return;
+        }
+        active = undefined;
+        clearBoundary(boundary);
         if (!match || boundary.disposed) return;
-        const previous = this.interpreter.scope;
-        this.interpreter.scope = scope;
+        const branch = scope.keyed ? { match: match, scope: scope } : undefined;
         try {
-          match[0].accept(this, boundary as unknown as Node);
-        } finally {
-          this.interpreter.scope = previous;
+          this.renderIn(scope, branch, () => match[0].accept(this, boundary as unknown as Node));
+          active = branch;
+        } catch (error) {
+          // A fragment may already have mounted siblings before a child failed.
+          clearBoundary(boundary);
+          throw error;
         }
       });
     }));
@@ -327,15 +359,9 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     const instance = originalScope.get("$instance");
     const mounted = keyAttr && new Map<unknown, Row>();
 
-    const render = (scope: Scope, target: Boundary) => {
-      const previous = this.interpreter.scope;
-      this.interpreter.scope = scope;
-      try {
-        return this.createElement(node, target as unknown as Node);
-      } finally {
-        this.interpreter.scope = previous;
-      }
-    };
+    const branch = this.branch;
+    const render = (scope: Scope, target: Boundary) =>
+      this.renderIn(scope, branch, () => this.createElement(node, target as unknown as Node));
 
     trackBoundary(boundary, () => this.scopedEffect(each, () => {
       const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
@@ -362,8 +388,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       } else {
         task = () => {
           if (boundary.disposed) return;
-          for (const child of boundary.nodes()) destroyNode(child);
-          boundary.clear();
+          clearBoundary(boundary);
           for (const item of iterable) {
             if (boundary.disposed) break;
             render(rowScope(item), boundary);
@@ -523,6 +548,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
         if (this.registry[node.name]?.lazy) {
           const entry = this.registry[node.name];
+          const branch = this.branch;
 
           let active = true;
           let unsubscribe: (() => void) | undefined;
@@ -539,7 +565,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           const mount = (cls: ComponentClass, nodes: KNode.KNode[], props: Record<string, unknown>) => {
             const instance = this.createInstance(cls, element, props);
             if (!attached()) return;
-            this.renderComponentInstance(instance, nodes, element as HTMLElement, restoreScope, slots);
+            this.renderComponentInstance(instance, nodes, element as HTMLElement, restoreScope, slots, branch);
             attached();
           };
           if (entry.fallback) {
@@ -552,7 +578,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
               report: error => {
                 // Mount failures already disposed their host. For import
                 // failures also check for removal outside framework teardown.
-                if (!active || attached()) handleError(error, "render", restoreScope.get("$instance"));
+                if (active && !attached()) return;
+                // Retry partial branches, including imports that left a fallback.
+                if (branch) branch.failed = true;
+                handleError(error, "render", restoreScope.get("$instance"));
               },
               mount: cls => {
                 if (!attached()) return;

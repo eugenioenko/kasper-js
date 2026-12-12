@@ -75,11 +75,12 @@ describe("Lazy loading", () => {
     const rows = signal([""]);
     const onError = vi.fn();
     const root = mount({ component: async () => Row, lazy: true },
-      '<x-lazy @each="r of rows.value" @key="1" @:label="r"/>', { rows, onError });
+      '<x-lazy @each="r of rows.value" @key="1" @:label="r"/>' +
+      '<void @each="r of rows.value" @key="1"><div @if="true"><x-lazy @:label="r"/></div></void>', { rows, onError });
     await nextTick();
-    expect(onError).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledTimes(2);
     rows.value = ["ok"];
     await nextTick();
-    expect(root.textContent).toBe("ok");
+    expect(root.textContent).toBe("okok");
   });
 });

@@ -5,6 +5,7 @@ import { KErrorCodeType } from "./types/error";
 import { type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
 export declare class Transpiler implements KNode.KNodeVisitor<void> {
+    private branch?;
     private templateParser;
     private interpreter;
     registry: ComponentRegistry;
@@ -26,6 +27,7 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     visitAttributeKNode(node: KNode.Attribute, parent?: Node): void;
     visitCommentKNode(_node: KNode.Comment, _parent?: Node): void;
     private queueStructure;
+    private renderIn;
     private doIf;
     private doEach;
     private createSiblings;

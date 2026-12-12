@@ -66,6 +66,11 @@ export function destroyInstance(node: BoundNode) {
   }
 }
 
+export function clearBoundary(boundary: Boundary) {
+  for (const child of boundary.nodes()) destroyNode(child);
+  boundary.clear();
+}
+
 export function destroyNode(node: BoundNode) {
   const effects = node.$kasperEffects;
   if (effects === null) return;

@@ -1,13 +1,19 @@
 import { Boundary } from "./boundary";
-import { destroyNode, refreshNode, refreshChildren } from "./dom-lifecycle";
+import { clearBoundary, destroyNode, refreshNode, refreshChildren } from "./dom-lifecycle";
 import type { Scope } from "./scope";
 
 export type Row = { scope: Scope; content: Node | Boundary };
 
+// Native moves preserve live input focus and iframe state on reorder.
+function move(parent: Node, node: Node, before: Node) {
+  if (node.parentNode === parent && "moveBefore" in parent && typeof parent.moveBefore === "function") {
+    parent.moveBefore(node, before);
+  } else parent.insertBefore(node, before);
+}
+
 function remove(content: Row["content"]) {
   if (content instanceof Boundary) {
-    for (const child of content.nodes()) destroyNode(child);
-    content.clear();
+    clearBoundary(content);
     content.start.remove();
     content.end.remove();
   } else {
@@ -61,12 +67,13 @@ export function reconcile(
     if (content instanceof Boundary) {
       if (before !== content.start) {
         for (const node of [content.start, ...content.nodes(), content.end]) {
-          boundary.parent.insertBefore(node, before);
+          if (boundary.disposed) return;
+          move(boundary.parent, node, before);
         }
       }
       cursor = content.end;
     } else {
-      if (before !== content) boundary.parent.insertBefore(content, before);
+      if (before !== content) move(boundary.parent, content, before);
       cursor = content;
     }
   }
