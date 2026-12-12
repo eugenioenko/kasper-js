@@ -22,7 +22,7 @@ directory over HTTP. In a bundled project, import from `kasper-js`.
 
     class Quantity extends Component {
       static template = `
-        <button @on:click="add()">Add {{args.product.value ?? 'item'}}</button>
+        <button @on:click="add()">Add {{args.product ?? 'item'}}</button>
       `;
       count = signal(0);
       add() {

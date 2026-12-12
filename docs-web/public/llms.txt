@@ -136,7 +136,7 @@ App({
 <!-- Counter.kasper -->
 <template>
   <div>
-    <p>{{count.value}}</p>
+    <p>{{count}}</p>
     <button @on:click="increment()">+</button>
   </div>
 </template>
@@ -261,13 +261,13 @@ user.value.name = 'Alice';                       // does NOT trigger ✗
 <!-- @if and @each are independent directives; they cannot be on the same element -->
 
 <!-- Lists — unkeyed (destroy/recreate) -->
-<li @each="item of items.value">{{item.name}}</li>
+<li @each="item of items">{{item.name}}</li>
 
 <!-- Lists — with index -->
-<li @each="item with i of items.value">{{i}}: {{item.name}}</li>
+<li @each="item with i of items">{{i}}: {{item.name}}</li>
 
 <!-- Lists — keyed reconciliation (reuses DOM nodes, use for dynamic lists) -->
-<li @each="item of items.value" @key="item.id">{{item.name}}</li>
+<li @each="item of items" @key="item.id">{{item.name}}</li>
 
 <!-- Local variable — sets a variable in the current scope -->
 <!-- Available to the element's children AND all subsequent siblings at the same level -->
@@ -283,19 +283,19 @@ user.value.name = 'Alice';                       // does NOT trigger ✗
 <!-- Pattern: @on:input/@on:change writes to signal; @attr-name reflects it back -->
 
 <!-- text input -->
-<input type="text" @value="name.value" @on:input="name.value = $event.target.value" />
+<input type="text" @value="name" @on:input="name = $event.target.value" />
 
 <!-- checkbox -->
-<input type="checkbox" @checked="agreed.value" @on:change="agreed.value = $event.target.checked" />
+<input type="checkbox" @checked="agreed" @on:change="agreed = $event.target.checked" />
 
 <!-- select -->
-<select @value="color.value" @on:change="color.value = $event.target.value">
+<select @value="color" @on:change="color = $event.target.value">
   <option value="red">Red</option>
   <option value="blue">Blue</option>
 </select>
 
 <!-- textarea -->
-<textarea @value="bio.value" @on:input="bio.value = $event.target.value"></textarea>
+<textarea @value="bio" @on:input="bio = $event.target.value"></textarea>
 
 <!-- Events -->
 <button @on:click="handler()">click</button>
@@ -314,7 +314,7 @@ user.value.name = 'Alice';                       // does NOT trigger ✗
 
 <!-- Attribute binding shorthand — @attr-name="expr" works for ANY valid HTML attribute -->
 <!-- This is a general mechanism, not a list of special directives -->
-<input @value="name.value" @placeholder="hint" />
+<input @value="name" @placeholder="hint" />
 <a @href="url" @aria-label="linkLabel">link</a>
 <button @disabled="isLoading">Submit</button>
 
@@ -326,7 +326,7 @@ user.value.name = 'Alice';                       // does NOT trigger ✗
 <!-- Both forms use setAttribute — reliable for most attributes -->
 <!-- Exception: boolean DOM properties (checked, selected) diverge from their attribute after user interaction -->
 <!-- For checkboxes, drive state through the signal and let @each recreate the element, or set .checked via @ref -->
-<input type="checkbox" @on:change="todo.done.value = $event.target.checked" @checked="todo.done.value" />
+<input type="checkbox" @on:change="todo.done = $event.target.checked" @checked="todo.done" />
 
 <!-- DOM ref — assigns the HTMLElement to a component property -->
 <!-- Available by onMount (set during DOM creation, before onMount fires) -->
@@ -494,7 +494,7 @@ import { Component } from 'kasper-js';
 import { currentUser, isLoggedIn } from '../store/user';
 
 export class Navbar extends Component {
-  user = currentUser;       // template reads user.value
+  user = currentUser;       // template reads {{user}}
   loggedIn = isLoggedIn;
 
   onMount() {

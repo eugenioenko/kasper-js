@@ -2,7 +2,7 @@
   <div class="kanban-page">
     <div class="kanban-header">
       <h1>Kanban Board</h1>
-      <ui-button @:onClick="() => isDialogOpen.value = true" @:variant="'success'">+ New Task</ui-button>
+      <ui-button @:onClick="() => isDialogOpen = true" @:variant="'success'">+ New Task</ui-button>
     </div>
 
     <div class="board-layout">

@@ -1,6 +1,6 @@
 <template>
   <div class="tc-wrap">
-    <div @each="toast of toasts.value" @key="toast.id" @class="'tc-toast tc-toast--' + toast.type">
+    <div @each="toast of toasts" @key="toast.id" @class="'tc-toast tc-toast--' + toast.type">
       <span class="tc-icon">{{icon(toast.type)}}</span>
       <span class="tc-message">{{toast.message}}</span>
       <button @on:click="removeToast(toast.id)" class="tc-close">✕</button>

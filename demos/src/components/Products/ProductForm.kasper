@@ -3,23 +3,23 @@
     <div class="form-grid">
       <div class="form-group">
         <label>Product Name</label>
-        <input type="text" @value="name.value" @on:input="name.value = $event.target.value" placeholder="e.g. Steel Chair" />
+        <input type="text" @value="name" @on:input="name = $event.target.value" placeholder="e.g. Steel Chair" />
       </div>
       <div class="form-group">
         <label>Price</label>
-        <input type="number" step="0.01" @value="price.value" @on:input="price.value = $event.target.value" placeholder="0.00" />
+        <input type="number" step="0.01" @value="price" @on:input="price = $event.target.value" placeholder="0.00" />
       </div>
       <div class="form-group wide">
         <label>Description</label>
-        <textarea @value="description.value" @on:input="description.value = $event.target.value" placeholder="Details..."></textarea>
+        <textarea @value="description" @on:input="description = $event.target.value" placeholder="Details..."></textarea>
       </div>
       <div class="form-group">
         <label>Department</label>
-        <input type="text" @value="department.value" @on:input="department.value = $event.target.value" />
+        <input type="text" @value="department" @on:input="department = $event.target.value" />
       </div>
       <div class="form-group">
         <label>Company</label>
-        <input type="text" @value="company.value" @on:input="company.value = $event.target.value" />
+        <input type="text" @value="company" @on:input="company = $event.target.value" />
       </div>
     </div>
     

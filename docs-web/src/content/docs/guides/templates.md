@@ -17,7 +17,9 @@ Kasper updates the text node when a signal in the expression changes.
 
 ## Signals in templates
 
-Use the signal name to read its current value. With `count = signal(0)`, the first click changes the count to 1 and reveals the list.
+Use the signal name to read its current value. The [playground](/playground/) and its ZIP exports support this shorthand. On earlier npm builds, use explicit `.value` for signal reads and writes.
+
+With `count = signal(0)`, the first click changes the count to 1 and reveals the list.
 
 ```html
 <button @on:click="count++">Count {{ count }}</button>

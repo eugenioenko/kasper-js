@@ -20,7 +20,7 @@ The simplest setup is a single HTML file:
   <todo-app></todo-app>
 
   <script type="module">
-    import { App, Component, signal } from 'https://cdn.jsdelivr.net/npm/kasper-js/dist/kasper.min.js';
+    import { App, Component, signal } from 'https://cdn.jsdelivr.net/gh/eugenioenko/kasper-js@90926a74795b/dist/kasper.min.js';
 
     class TodoApp extends Component {
       newTodo = signal('');
@@ -42,10 +42,10 @@ The simplest setup is a single HTML file:
 
     TodoApp.template = `
       <div>
-        <input @value="newTodo.value" @on:input="newTodo.value = $event.target.value" @on:keydown.enter="add()" />
+        <input @value="newTodo" @on:input="newTodo = $event.target.value" @on:keydown.enter="add()" />
         <button @on:click="add()">Add</button>
         <ul>
-          <li @each="todo of todos.value" @key="todo.id">
+          <li @each="todo of todos" @key="todo.id">
             <input type="checkbox" @checked="todo.done" @on:change="toggle(todo)" />
             {{todo.text}}
           </li>
@@ -81,7 +81,7 @@ my-project/
 
 **`store/todos.js`**
 ```js
-import { signal, computed } from 'https://cdn.jsdelivr.net/npm/kasper-js/dist/kasper.min.js';
+import { signal, computed } from 'https://cdn.jsdelivr.net/gh/eugenioenko/kasper-js@90926a74795b/dist/kasper.min.js';
 
 export const todos = signal([]);
 export const doneCount = computed(() => todos.value.filter(t => t.done).length);
@@ -97,7 +97,7 @@ export function toggleTodo(id) {
 
 **`components/TodoItem.js`**
 ```js
-import { Component } from 'https://cdn.jsdelivr.net/npm/kasper-js/dist/kasper.min.js';
+import { Component } from 'https://cdn.jsdelivr.net/gh/eugenioenko/kasper-js@90926a74795b/dist/kasper.min.js';
 import { toggleTodo } from '../store/todos.js';
 
 export class TodoItem extends Component {
@@ -115,7 +115,7 @@ TodoItem.template = `
 
 **`components/TodoApp.js`**
 ```js
-import { Component, signal } from 'https://cdn.jsdelivr.net/npm/kasper-js/dist/kasper.min.js';
+import { Component, signal } from 'https://cdn.jsdelivr.net/gh/eugenioenko/kasper-js@90926a74795b/dist/kasper.min.js';
 import { todos, addTodo } from '../store/todos.js';
 import { TodoItem } from './TodoItem.js';
 
@@ -133,10 +133,10 @@ export class TodoApp extends Component {
 
 TodoApp.template = `
   <div>
-    <input @value="newTodo.value" @on:input="newTodo.value = $event.target.value" @on:keydown.enter="add()" />
+    <input @value="newTodo" @on:input="newTodo = $event.target.value" @on:keydown.enter="add()" />
     <button @on:click="add()">Add</button>
     <ul>
-      <todo-item @each="todo of todos.value" @key="todo.id" @:todo="todo"></todo-item>
+      <todo-item @each="todo of todos" @key="todo.id" @:todo="todo"></todo-item>
     </ul>
   </div>
 `;
@@ -151,7 +151,7 @@ TodoApp.$imports = { TodoItem };
 <body>
   <todo-app></todo-app>
   <script type="module">
-    import { App } from 'https://cdn.jsdelivr.net/npm/kasper-js/dist/kasper.min.js';
+    import { App } from 'https://cdn.jsdelivr.net/gh/eugenioenko/kasper-js@90926a74795b/dist/kasper.min.js';
     import { TodoApp } from './components/TodoApp.js';
     import { TodoItem } from './components/TodoItem.js';
 

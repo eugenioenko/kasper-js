@@ -1,9 +1,9 @@
 ---
 const source = `<section>
   <small>COFFEE CLUB</small>
-  <h2>{{cups.value}} cups</h2>
-  <p>Total · ${"$"}{{cups.value * 4}}</p>
-  <button @on:click="cups.value++">
+  <h2>{{cups}} cups</h2>
+  <p>Total · ${"$"}{{cups * 4}}</p>
+  <button @on:click="cups++">
     Add a cup
   </button>
 </section>`;

@@ -83,7 +83,7 @@ Any name imported in the `<script>` block is automatically available in the temp
 
 ```html
 <template>
-  <p>{{formatDate(createdAt.value)}}</p>
+  <p>{{formatDate(createdAt)}}</p>
   <user-card @:user="currentUser.value" />
 </template>
 
@@ -94,6 +94,7 @@ import { formatDate } from '../utils/date';
 
 export class ProfilePage extends Component {
   createdAt = signal(new Date());
+  currentUser = signal({ name: 'Ada' });
 }
 </script>
 ```

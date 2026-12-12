@@ -9,7 +9,7 @@ Check the project's installed runtime and plugin first. Features on main can pre
 
 ```html
 <template>
-  <button @on:click="add()">Total {{total.value}}</button>
+  <button @on:click="add()">Total {{total}}</button>
 </template>
 <script>
 import { Component, signal } from 'kasper-js';
@@ -24,9 +24,9 @@ export class Basket extends Component {
 ## Make the change
 
 - Register each child tag in the App registry as `'order-row': { component: OrderRow }`. Import route classes in the script owning the router. Template expressions can access runtime imports.
-- Read `.value` inside a reactive binding. Replace signal arrays and objects on edit. Use `@each="row of rows.value" @key="row.id"` and place a second structural directive on a wrapping `<void>`.
-- Bind native events with `@on:click="save()"`. Pass a callback with `@:onSave="save"`. Use `@:count="count"` to share a signal with a child, which reads `args.count.value`.
-- On supporting builds, pass a writable signal directly to `@bind="name"`. For custom conversions use `@value="name.value"` and `@on:input="name.value = $event.target.value"`.
+- Templates unwrap signals in expressions on current builds. Use `{{total}}` and `@on:click="qty++"`. Keep `.value` in scripts and in templates targeting older runtimes. Replace signal arrays and objects on edit. Use `@each="row of rows" @key="row.id"` and place a second structural directive on a wrapping `<void>`.
+- Bind native events with `@on:click="save()"`. Pass a callback with `@:onSave="save"`. Use `@:count="count"` to share a signal with a child, which reads `{{args.count}}` in its template and `this.args.count.value` in JavaScript.
+- On supporting builds, pass a writable signal directly to `@bind="name"`. For custom conversions use `@value="name"` and `@on:input="name = $event.target.value"`.
 - Use component-bound computed values, watchers and effects. Read dependencies before the first await in `this.resource(abort => ...)` and forward abort to fetch. Release external subscriptions and timers in onDestroy.
 
 ## Diagnose and verify

@@ -4,8 +4,8 @@
     <div class="md-header">
       <h2 class="md-title">Markdown Editor</h2>
       <div class="md-stats">
-        <span>{{wordCount.value}} words</span>
-        <span>{{charCount.value}} chars</span>
+        <span>{{wordCount}} words</span>
+        <span>{{charCount}} chars</span>
       </div>
     </div>
 
@@ -14,9 +14,9 @@
       <div class="md-pane">
         <div class="md-pane-label">Markdown</div>
         <textarea class="md-editor"
-          @on:input="source.value = $event.target.value"
+          @on:input="source = $event.target.value"
           placeholder="Start writing..."
-        >{{source.value}}</textarea>
+        >{{source}}</textarea>
       </div>
 
       <div class="md-divider"></div>

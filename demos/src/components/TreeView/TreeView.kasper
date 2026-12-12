@@ -18,13 +18,13 @@
       </aside>
 
       <div class="tv-detail">
-        <div @if="selected.value" class="tv-file-card">
-          <div class="tv-file-icon">{{ selected.value.type === 'folder' ? '📁' : '📄' }}</div>
-          <h3 class="tv-file-name">{{ selected.value.name }}</h3>
-          <p class="tv-file-meta">{{ selected.value.type === 'folder' ? 'Directory' : 'File' }}</p>
-          <div @if="selected.value.type === 'folder' && selected.value.children" class="tv-children-list">
+        <div @if="selected" class="tv-file-card">
+          <div class="tv-file-icon">{{ selected.type === 'folder' ? '📁' : '📄' }}</div>
+          <h3 class="tv-file-name">{{ selected.name }}</h3>
+          <p class="tv-file-meta">{{ selected.type === 'folder' ? 'Directory' : 'File' }}</p>
+          <div @if="selected.type === 'folder' && selected.children" class="tv-children-list">
             <p class="tv-children-label">Contents</p>
-            <div @each="child of selected.value.children" class="tv-child-row">
+            <div @each="child of selected.children" class="tv-child-row">
               <span>{{ child.type === 'folder' ? '📁' : '📄' }}</span>
               <span>{{ child.name }}</span>
             </div>

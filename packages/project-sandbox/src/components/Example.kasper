@@ -4,22 +4,22 @@
 
     <section>
       <h3>Signal</h3>
-      <p>Count: <strong>{{count.value}}</strong></p>
+      <p>Count: <strong>{{count}}</strong></p>
       <button @on:click="increment()">Increment</button>
       <button @on:click="reset()">Reset</button>
     </section>
 
     <section>
       <h3>If / Else</h3>
-      <p @if="count.value > 5" class="badge badge--high">Count is greater than 5</p>
-      <p @elseif="count.value > 0" class="badge badge--mid">Count is between 1 and 5</p>
+      <p @if="count > 5" class="badge badge--high">Count is greater than 5</p>
+      <p @elseif="count > 0" class="badge badge--mid">Count is between 1 and 5</p>
       <p @else class="badge badge--zero">Count is zero</p>
     </section>
 
     <section>
       <h3>Each</h3>
       <ul>
-        <li @each="item of items.value">{{item}}</li>
+        <li @each="item of items">{{item}}</li>
       </ul>
       <button @on:click="addItem()">Add Item</button>
     </section>

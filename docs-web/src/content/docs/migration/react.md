@@ -18,7 +18,7 @@ function Quantity() {
 
 ```html
 <template>
-  <button @on:click="qty.value++">Total {{total.value}}</button>
+  <button @on:click="qty++">Total {{total}}</button>
 </template>
 <script>
 import { Component, signal } from 'kasper-js';
@@ -31,7 +31,7 @@ export class Quantity extends Component {
 
 - Move props to `this.args`. Pass a writable signal if both sides need to observe the same changing value. Pass callbacks as references with `@:onSave="save"`.
 - Replace a memoized calculation with `this.computed`. Move external subscriptions to `onMount` and unsubscribe in `onDestroy`. A component effect runs immediately and tracks its signal reads.
-- Replace JSX map keys with `@each="item of items.value" @key="item.id"`. Preserve IDs across refetches.
+- Replace JSX map keys with `@each="item of items" @key="item.id"`. Preserve IDs across refetches.
 
 ## Cut over
 

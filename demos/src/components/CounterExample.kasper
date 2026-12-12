@@ -5,7 +5,7 @@
     
     <div class="controls">
       <ui-button @:onClick="decrement" @:variant="'outline'">-</ui-button>
-      <span class="value">{{count.value}}</span>
+      <span class="value">{{count}}</span>
       <ui-button @:onClick="increment" @:variant="'outline'">+</ui-button>
     </div>
 

@@ -20,7 +20,7 @@ Keep a stable container. Remove the old button initialization and let Kasper own
 import { App, Component, signal } from 'kasper-js';
 
 class Vote extends Component {
-  static template = '<button @on:click="votes.value++">{{votes.value}}</button>';
+  static template = '<button @on:click="votes++">{{votes}}</button>';
   votes = signal(0);
 }
 

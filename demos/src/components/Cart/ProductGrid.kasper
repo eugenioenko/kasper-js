@@ -2,8 +2,8 @@
   <div class="pg-wrap">
     <div class="pg-heading">
       <h1>Products</h1>
-      <span @if="cartCount.value > 0" class="pg-cart-hint">
-        {{ cartCount.value }} item{{ cartCount.value !== 1 ? 's' : '' }} in your cart
+      <span @if="cartCount > 0" class="pg-cart-hint">
+        {{ cartCount }} item{{ cartCount !== 1 ? 's' : '' }} in your cart
       </span>
     </div>
 

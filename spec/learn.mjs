@@ -36,11 +36,11 @@ try {
   }
   console.log("Cookbook and documentation examples mounted");
   const solutions = [
-    ["–", "{{score.value}}"],
-    ["<button>", '<button @on:click="score.value++">'],
+    ["–", "{{score}}"],
+    ["<button>", '<button @on:click="score++">'],
     ["this.qty.value", "this.qty.value * 4"],
     ["<input />", '<input @bind="name" />'],
-    ["<li>–", '<li @each="fruit of fruits.value">{{fruit}}'],
+    ["<li>–", '<li @each="fruit of fruits">{{fruit}}'],
   ];
   for (const [index, lesson] of lessons.entries()) {
     await page.goto(url + "lesson=" + (index + 1));

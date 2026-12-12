@@ -15,7 +15,7 @@ add() { this.count.update(n => n + 1); }
 ```
 
 ```html
-<template><button @on:click="add()">{{count.value}}</button></template>
+<template><button @on:click="add()">{{count}}</button></template>
 <script>
 import { Component, signal } from 'kasper-js';
 export class Counter extends Component {

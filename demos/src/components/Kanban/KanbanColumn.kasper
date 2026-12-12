@@ -6,11 +6,11 @@
   >
     <div class="column-header">
       <h3>{{ args.title }}</h3>
-      <span class="count">{{ tasks.value.length }}</span>
+      <span class="count">{{ tasks.length }}</span>
     </div>
     <div class="column-tasks">
-      <task-card @each="task of tasks.value" @:task="task" @key="task.id"></task-card>
-      <div @if="!tasks.value.length" class="empty-state">No tasks</div>
+      <task-card @each="task of tasks" @:task="task" @key="task.id"></task-card>
+      <div @if="!tasks.length" class="empty-state">No tasks</div>
     </div>
   </div>
 </template>

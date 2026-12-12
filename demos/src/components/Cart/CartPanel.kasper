@@ -2,17 +2,17 @@
   <div class="cp-panel">
     <div class="cp-header">
       <h2 class="cp-title">Cart</h2>
-      <span @if="cartCount.value > 0" class="cp-badge">{{ cartCount.value }}</span>
+      <span @if="cartCount > 0" class="cp-badge">{{ cartCount }}</span>
     </div>
 
-    <div @if="cartItems.value.length === 0" class="cp-empty">
+    <div @if="cartItems.length === 0" class="cp-empty">
       <span class="cp-empty__icon">🛒</span>
-      <p role="status">{{ receipt.value || 'Your cart is empty' }}</p>
+      <p role="status">{{ receipt || 'Your cart is empty' }}</p>
     </div>
 
-    <div @if="cartItems.value.length > 0">
+    <div @if="cartItems.length > 0">
       <div class="cp-items">
-        <div @each="item of cartItems.value" @key="item.id" class="cp-item">
+        <div @each="item of cartItems" @key="item.id" class="cp-item">
           <span class="cp-item__emoji">{{ item.emoji }}</span>
 
           <div class="cp-item__info">
@@ -32,7 +32,7 @@
 
       <div class="cp-total">
         <span>Total</span>
-        <strong>${{ cartTotal.value.toFixed(2) }}</strong>
+        <strong>${{ cartTotal.toFixed(2) }}</strong>
       </div>
 
       <div class="cp-actions">

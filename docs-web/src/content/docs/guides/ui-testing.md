@@ -22,7 +22,7 @@ Use a signal for editable data. A submit handler receives FormData, including na
   <k-form @:label="'Profile'" @:submitLabel="'Save'" @:onSubmit="save">
     <k-field @:name="'name'" @:label="'Name'" @:value="name" @:required="true" />
   </k-form>
-  <p role="status">{{message.value}}</p>
+  <p role="status">{{message}}</p>
 </template>
 <script>
 import { Component, signal } from 'kasper-js';

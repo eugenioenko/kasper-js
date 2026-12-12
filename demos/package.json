@@ -8,12 +8,12 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "kasper-js": "^0.3.24",
     "typescript": "^5.4.5",
     "vite": "^6.0.0",
     "vite-plugin-kasper": "latest"
   },
   "dependencies": {
-    "kasper-js": "^0.3.24",
     "marked": "^17.0.4",
     "zod": "^4.3.6"
   }

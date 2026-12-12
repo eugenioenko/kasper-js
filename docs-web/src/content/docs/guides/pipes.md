@@ -22,8 +22,8 @@ Any method defined on the component class is available as a pipe:
 ```html
 <!-- PriceTag.kasper -->
 <template>
-  <p>{{ price.value |> formatCurrency }}</p>
-  <p>{{ items.value |> pluralize('item') }}</p>
+  <p>{{ price |> formatCurrency }}</p>
+  <p>{{ items |> pluralize('item') }}</p>
 </template>
 
 <script>
@@ -53,7 +53,7 @@ All imports in the `<script>` block are automatically available in the template 
 ```html
 <!-- UserList.kasper -->
 <template>
-  <li @each="user of users.value |> sortBy('name')">
+  <li @each="user of users |> sortBy('name')">
     {{ user.name |> capitalize }}
   </li>
 </template>
@@ -84,12 +84,12 @@ Pipes chain left-to-right — each result feeds into the next:
 
 ```html
 <!-- "  hello world  " → "Hello World" -->
-<p>{{ label.value |> trim |> capitalize }}</p>
+<p>{{ label |> trim |> capitalize }}</p>
 ```
 
 ```html
 <!-- filter then count -->
-<span>{{ tasks.value |> filterActive |> count }} active</span>
+<span>{{ tasks |> filterActive |> count }} active</span>
 ```
 
 ## With @each
@@ -98,7 +98,7 @@ Pipes are especially useful on the iterable in `@each`:
 
 ```html
 <!-- only show active items, sorted by priority -->
-<li @each="task of tasks.value |> filterActive |> sortByPriority" @key="task.id">
+<li @each="task of tasks |> filterActive |> sortByPriority" @key="task.id">
   {{ task.title }}
 </li>
 ```
@@ -110,5 +110,5 @@ This keeps the template declarative and avoids exposing filtered/sorted computed
 For one-off transforms, use an arrow function directly:
 
 ```html
-<p>{{ items.value |> (arr => arr.filter(x => x.done).length) }} completed</p>
+<p>{{ items |> (arr => arr.filter(x => x.done).length) }} completed</p>
 ```

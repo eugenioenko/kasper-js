@@ -1,8 +1,8 @@
 <template>
   <div class="display-box">
     <strong>{{args.label}}</strong>
-    <p>Value: {{displayValue.value}}</p>
-    <p class="status">{{message.value}}</p>
+    <p>Value: {{displayValue}}</p>
+    <p class="status">{{message}}</p>
   </div>
 </template>
 

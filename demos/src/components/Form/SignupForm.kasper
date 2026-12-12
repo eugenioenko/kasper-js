@@ -2,10 +2,10 @@
   <div class="sf-wrap">
     <div class="sf-card">
 
-      <div @if="form.submitted.value" class="sf-success">
+      <div @if="form.submitted" class="sf-success">
         <div class="sf-check">✓</div>
         <h3>Account created!</h3>
-        <p>Welcome, <strong>{{form.values.value.name}}</strong>. You're all set.</p>
+        <p>Welcome, <strong>{{form.values.name}}</strong>. You're all set.</p>
         <button @on:click="reset()" class="sf-btn sf-btn--full">Start over</button>
       </div>
 
@@ -18,51 +18,51 @@
         <form @on:submit.prevent="submit()" class="sf-form">
 
           <div class="sf-row">
-            <div @class="'sf-field' + (form.errors.value.name && form.touched.value.name ? ' sf-field--error' : '')">
+            <div @class="'sf-field' + (form.errors.name && form.touched.name ? ' sf-field--error' : '')">
               <label>Full Name</label>
               <input type="text" class="sf-input"
-                @value="form.values.value.name"
+                @value="form.values.name"
                 placeholder="Jane Doe"
                 @on:input="form.set('name', $event.target.value)"
                 @on:blur="form.touch('name')"
               />
-              <span @if="form.errors.value.name && form.touched.value.name" class="sf-err">{{form.errors.value.name}}</span>
+              <span @if="form.errors.name && form.touched.name" class="sf-err">{{form.errors.name}}</span>
             </div>
 
-            <div @class="'sf-field' + (form.errors.value.age && form.touched.value.age ? ' sf-field--error' : '')">
+            <div @class="'sf-field' + (form.errors.age && form.touched.age ? ' sf-field--error' : '')">
               <label>Age</label>
               <input type="number" class="sf-input"
-                @value="form.values.value.age"
+                @value="form.values.age"
                 placeholder="25"
                 @on:input="form.set('age', $event.target.value)"
                 @on:blur="form.touch('age')"
               />
-              <span @if="form.errors.value.age && form.touched.value.age" class="sf-err">{{form.errors.value.age}}</span>
+              <span @if="form.errors.age && form.touched.age" class="sf-err">{{form.errors.age}}</span>
             </div>
           </div>
 
-          <div @class="'sf-field' + (form.errors.value.email && form.touched.value.email ? ' sf-field--error' : '')">
+          <div @class="'sf-field' + (form.errors.email && form.touched.email ? ' sf-field--error' : '')">
             <label>Email</label>
             <input type="email" class="sf-input"
-              @value="form.values.value.email"
+              @value="form.values.email"
               placeholder="jane@example.com"
               @on:input="form.set('email', $event.target.value)"
               @on:blur="form.touch('email')"
             />
-            <span @if="form.errors.value.email && form.touched.value.email" class="sf-err">{{form.errors.value.email}}</span>
+            <span @if="form.errors.email && form.touched.email" class="sf-err">{{form.errors.email}}</span>
           </div>
 
-          <div @class="'sf-field' + (form.errors.value.password && form.touched.value.password ? ' sf-field--error' : '')">
+          <div @class="'sf-field' + (form.errors.password && form.touched.password ? ' sf-field--error' : '')">
             <label>Password</label>
             <input type="password" class="sf-input"
               placeholder="Min. 8 characters"
               @on:input="form.set('password', $event.target.value)"
               @on:blur="form.touch('password')"
             />
-            <span @if="form.errors.value.password && form.touched.value.password" class="sf-err">{{form.errors.value.password}}</span>
+            <span @if="form.errors.password && form.touched.password" class="sf-err">{{form.errors.password}}</span>
           </div>
 
-          <div @class="'sf-field' + (form.errors.value.role && form.touched.value.role ? ' sf-field--error' : '')">
+          <div @class="'sf-field' + (form.errors.role && form.touched.role ? ' sf-field--error' : '')">
             <label>Role</label>
             <select class="sf-input"
               @on:change="form.set('role', $event.target.value)"
@@ -74,19 +74,19 @@
               <option value="manager">Manager</option>
               <option value="other">Other</option>
             </select>
-            <span @if="form.errors.value.role && form.touched.value.role" class="sf-err">{{form.errors.value.role}}</span>
+            <span @if="form.errors.role && form.touched.role" class="sf-err">{{form.errors.role}}</span>
           </div>
 
-          <div @class="'sf-field sf-field--check' + (form.errors.value.terms && form.touched.value.terms ? ' sf-field--error' : '')">
+          <div @class="'sf-field sf-field--check' + (form.errors.terms && form.touched.terms ? ' sf-field--error' : '')">
             <label class="sf-check-label">
               <input type="checkbox" @on:change="setTerms($event.target.checked)" />
               <span>I agree to the Terms of Service and Privacy Policy</span>
             </label>
-            <span @if="form.errors.value.terms && form.touched.value.terms" class="sf-err">{{form.errors.value.terms}}</span>
+            <span @if="form.errors.terms && form.touched.terms" class="sf-err">{{form.errors.terms}}</span>
           </div>
 
-          <button type="submit" class="sf-btn sf-btn--full" @disabled="form.submitting.value">
-            {{form.submitting.value ? 'Creating account...' : 'Create Account'}}
+          <button type="submit" class="sf-btn sf-btn--full" @disabled="form.submitting">
+            {{form.submitting ? 'Creating account...' : 'Create Account'}}
           </button>
 
         </form>

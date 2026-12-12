@@ -105,7 +105,7 @@ void sideEffect()
 Expressions evaluate in the component's scope. `this` is not used — component properties are accessed directly:
 
 ```html
-<p>{{count.value}}</p>   <!-- not this.count.value -->
+<p>{{count}}</p>   <!-- omit this in the template -->
 ```
 
 Inside `@each`, the loop variable is added to scope:
