@@ -23,6 +23,7 @@
     "cli": "node dist/@script",
     "test": "vitest run",
     "test:browser": "node spec/browser.cjs",
+    "bench": "node packages/benchmarks/run.js",
     "test:watch": "vitest",
     "sandbox": "pnpm --filter project-sandbox dev",
     "demo": "pnpm --filter create-kasper-app --filter sandbox dev",
