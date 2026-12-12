@@ -144,7 +144,11 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
   // Capture scope and branch for queued effects and direct keyed refreshes.
   // Passing a template node installs an effect with source diagnostics.
-  private binding(node: KNode.KNode | undefined, fn: () => void): () => void {
+  // Pass the target alongside the existing diagnostic node so repeated
+  // text bindings can share one callback instead of closing over both.
+  private binding<N extends KNode.KNode, T = void>(
+    node: N, fn: (node: N, target: T) => void, target?: T,
+  ): () => void {
     const scope = this.interpreter.scope;
     const mount = syncMount;
     const branch = this.branch;
@@ -154,7 +158,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       if (syncMount && syncMount !== mount) return inMount(refresh, null);
       if (node && branch?.boundary.blocker) return retainDependencies();
       try {
-        this.renderIn(scope, branch, fn);
+        this.renderIn(scope, branch, fn, node, target);
       } catch (cause) {
         const instance = scope.get("$instance");
         const error = node ? bindingError(cause, instance, node, this.mode) : cause;
@@ -206,25 +210,27 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   }
 
   private bindText(node: KNode.Text, text: Text & BoundNode) {
-    const boundary = this.branch?.boundary;
-    const stop = this.binding(node, () => {
-      const newValue = this.interpreter.render(node);
-      const instance = this.interpreter.scope.get("$instance");
-      // Structural refresh must re-read mutable rows, but unchanged text
-      // needs no new commit. Always supersede an earlier pending write.
-      if (updating && updating === instance && text.data === newValue && !isPending(instance, text)) return;
-      queueUpdate(instance, () => {
-        if (text.$kasperEffects !== null && !boundary?.blocker && text.data !== newValue) {
-          text.data = newValue;
-          optionsChanged(text.parentNode, instance);
-        }
-      }, text);
-    });
+    const stop = this.binding(node, this.updateText, text);
     // Text cannot have named form controls and owns only this binding.
     // Evaluation itself can unmount the text before the disposer is ready.
     if (text.$kasperEffects === null) stop();
     else text.$kasperEffects = [stop];
   }
+
+  private updateText = (node: KNode.Text, text: Text & BoundNode) => {
+    const boundary = this.branch?.boundary;
+    const newValue = this.interpreter.render(node);
+    const instance = this.interpreter.scope.get("$instance");
+    // Structural refresh must re-read mutable rows, but unchanged text
+    // needs no new commit. Always supersede an earlier pending write.
+    if (updating && updating === instance && text.data === newValue && !isPending(instance, text)) return;
+    queueUpdate(instance, () => {
+      if (text.$kasperEffects !== null && !boundary?.blocker && text.data !== newValue) {
+        text.data = newValue;
+        optionsChanged(text.parentNode, instance);
+      }
+    }, text);
+  };
 
   public visitAttributeKNode(node: KNode.Attribute, parent?: Node): void {
     if (!parent) return;
@@ -246,13 +252,16 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
   // Slot contents have the caller's lexical scope but belong to the branch
   // that rendered them. Carry both through nested structural updates.
-  private renderIn<T>(scope: Scope, branch: ReuseOwner | undefined, render: () => T): T {
+  private renderIn<T, N = void, V = void>(
+    scope: Scope, branch: ReuseOwner | undefined,
+    render: (node: N, target: V) => T, node?: N, target?: V,
+  ): T {
     const previous = this.interpreter.scope;
     const enclosing = this.branch;
     this.interpreter.scope = scope;
     this.branch = branch;
     try {
-      return render();
+      return render(node, target);
     } finally {
       this.branch = enclosing;
       this.interpreter.scope = previous;
