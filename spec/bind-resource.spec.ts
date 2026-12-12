@@ -101,11 +101,29 @@ it("honors disposal during the first load and while replacing a request", async 
 
 it("keeps a single live request when an abort handler retries", () => {
   const jobs: AbortSignal[] = [];
-  const request = resource(abort => jobs.push(abort));
+  const id = signal(0);
+  const request = resource(abort => { jobs.push(abort); return id.value; });
   jobs[0].addEventListener("abort", request.retry);
   request.refetch();
   expect(jobs.filter(job => !job.aborted)).toEqual([jobs.at(-1)]);
+  jobs.at(-1)!.addEventListener("abort", request.cancel);
+  id.value++;
+  id.value++;
+  expect(request.loading).toBe(true);
+  expect(jobs.at(-1)!.aborted).toBe(false);
   request.dispose();
+});
+
+it("reports a failing resource observer without changing the result", async () => {
+  const owner = new Component();
+  owner.onError = vi.fn();
+  const request = owner.resource(() => 42);
+  owner.computed(() => { if (request.value) throw Error("observer"); });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(owner.onError).toHaveBeenCalledWith(expect.objectContaining({ message: "observer" }), "watcher");
+  expect([request.value, request.error]).toEqual([42, undefined]);
+  owner.$abortController.abort();
 });
 
 it("recovers from failure, cancels and stops", async () => {
