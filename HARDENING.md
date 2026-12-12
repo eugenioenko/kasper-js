@@ -817,8 +817,9 @@ Only the intended empty-comment cases changed. No new default tests.
   invalidate a component even when its own text is unchanged. Refresh
   source offsets on the style-only path without remounting. Keep drafts
   for plain controls, including multiple selections, and let bindings
-  supply their new values. Dev tooling treats @attr as potentially
-  controlling a field, since its keys can change at runtime.
+  supply their new values. For @attr, inspect the rendered value or
+  checked attribute so unrelated attributes do not discard drafts.
+  A missing attribute cannot distinguish explicit removal from omission.
 - The extended test initially lost the second selected option. It now
   passes production startup, changed imports, new selection, moved
   template, recovery and rollback with one additional save. Plugin build,

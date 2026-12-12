@@ -12,7 +12,7 @@ const config = {
 };
 const write = (file, data) => writeFileSync(resolve(root, file), data);
 const child = (text = "Add", step = 1, color = "red", initial = 0) =>
-  `<template><button @on:click="add()">${text} {{format(count.value)}}</button><input />
+  `<template><button @on:click="add()">${text} {{format(count.value)}}</button><input @attr="{title: count.value}" />
 <select multiple @bind="choices"><option>a</option><option>b</option><option>c</option></select></template>
 <script>
 import { Component, signal } from 'kasper-js';

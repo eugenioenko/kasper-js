@@ -6,6 +6,10 @@ const instrumented = new WeakSet();
 const edited = new WeakSet();
 const controlled = new WeakSet();
 
+function checkable(element) {
+  return element.type === "checkbox" || element.type === "radio";
+}
+
 function observe(transpiler) {
   if (instrumented.has(transpiler)) return;
   instrumented.add(transpiler);
@@ -14,8 +18,10 @@ function observe(transpiler) {
   const create = transpiler.createElement;
   transpiler.createElement = function (node, parent) {
     const element = create.call(this, node, parent);
-    if (element && node.attributes.some(a => ["@bind", "@value", "@checked", "@attr"].includes(a.name))) {
-      controlled.add(element);
+    if (element && ["input", "textarea", "select"].includes(node.name)) {
+      const field = checkable(element) ? "checked" : "value";
+      if (node.attributes.some(a => a.name === "@bind" || a.name === "@" + field ||
+          (a.name === "@attr" && element.hasAttribute(field)))) controlled.add(element);
     }
     return element;
   };
@@ -73,13 +79,13 @@ function remember(host) {
       if (!field || el.type === "file" || field.key !== [el.tagName, el.type, el.name, el.id].join("/")) return;
       if (!controlled.has(el)) {
         // Assigning a scalar value to a multiple select clears other selections.
-        if (field.options) {
+        if (checkable(el)) el.checked = field.checked;
+        else if (field.options) {
           field.options.forEach(([value, selected], index) => {
             const option = el.options[index];
             if (option?.value === value) option.selected = selected;
           });
         } else el.value = field.value;
-        if (el.type === "checkbox" || el.type === "radio") el.checked = field.checked;
       }
       if (field.active) {
         el.focus({ preventScroll: true });
