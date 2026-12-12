@@ -1320,3 +1320,20 @@ Only the intended empty-comment cases changed. No new default tests.
   controls, rollback, direct imports, arguments and throwing getters in
   Chromium and Firefox. Reused existing Vite saves and verified the
   playground and all 12 checker tests. No production runtime changes.
+
+### Selection during component replacement
+
+- #166 passed in 67 s. An implicit option value tracks rendered text.
+  Reapply selection after manual or lazy child renders, clearing a
+  failed render and direct retranspilation. Skip redundant work during
+  the original shared mount. Changing @multiple now also resynchronizes
+  the model. The select writer applies its value once after option updates.
+- Independent review caught a duplicate setter call and stale restoration
+  when @attr releases a static value. Explicit @value wins when combined
+  with an overlapping @attr on a select. Normal text inputs still update
+  immediately. Tested both modes in Chromium and Firefox with nested labels,
+  lazy failure, manual recovery, same-label replacement, setter counts and
+  static fallback. One unit regression covers label and mode changes.
+- 758 tests in 1.99 s. Gzip 19,455 B. Churn timings varied upward on
+  the last run (43.5 → 46.1 ms). Retained heap stayed near 3 KiB with
+  no retained owners, nodes or listeners. Recheck under lighter load.

@@ -102,6 +102,8 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           // only while that original render is still in progress.
           const mount = createdIn && createdIn === syncMount ? createdIn : undefined;
           inMount(() => this.createSiblings(nodes, element), mount);
+          // A lazy or manual render can change the text of an option.
+          if (!mount) optionsChanged(element);
           if (initial && !pass && !signal?.aborted) observeResult(instance.onMount?.(), instance);
           if (!pending && !signal?.aborted && updating !== instance) observeResult(instance.onRender?.(), instance);
           if (!pending) return;
@@ -174,6 +176,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const scope = instanceScope(entity);
     try {
       this.renderIn(scope, undefined, () => inMount(() => this.createSiblings(nodes, container, mount), mount));
+      optionsChanged(container);
       return container;
     } catch (error) {
       if (mounts.get(container) === mount) clear(this, container);
@@ -547,7 +550,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       const binding = attrs.directives["@bind"];
       if (binding) {
         bindControl(element, () => this.interpreter.execute(binding.value), fn => this.binding(binding, fn));
-      } else if (element instanceof HTMLSelectElement) syncControl(element);
+      } else syncControl(element);
       return element;
     } catch (e) {
       // Attribute bindings may already exist before the element is inserted.
