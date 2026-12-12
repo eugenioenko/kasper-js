@@ -105,6 +105,24 @@ it("keeps failed keyed declarations from redirecting input to a parent", async (
   expect(input.value).toBe("next");
 });
 
+it("retires a keyed control when a sibling argument fails, then retries", async () => {
+  class Field extends Component { static template = '<input @bind="args.name"/>'; }
+  const root = document.createElement("div"), old = signal("old"), next = signal("next");
+  const rows = signal([{ name: old, info: { id: 1 } }]), onError = vi.fn();
+  transpile('<x-field @each="r of rows.value" @key="1" @:name="r.name" @:id="r.info.id"/>',
+    { rows, onError }, root, { "x-field": { component: Field } });
+  const input = root.querySelector("input")!;
+  rows.value = [{ name: next, info: null }];
+  await nextTick();
+  input.value = "stale";
+  input.dispatchEvent(new Event("input"));
+  expect([old.value, next.value]).toEqual(["old", "next"]);
+  expect(onError).toHaveBeenCalledOnce();
+  rows.value = [{ name: next, info: { id: 2 } }];
+  await nextTick();
+  expect(root.querySelector("input")!.value).toBe("next");
+});
+
 it("resolves alternate branch declarations before binding a reused control", async () => {
   const root = document.createElement("div"), name = signal("outer"), first = signal("A"), next = signal("B");
   const rows = signal([first]);

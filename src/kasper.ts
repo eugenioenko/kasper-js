@@ -71,7 +71,7 @@ export function bootstrap(config: KasperConfig) {
     );
   }
 
-  const transpiler = new Transpiler({ registry: config.registry, onError: config.onError });
+  const transpiler = new Transpiler(config);
 
   if (config.mode) {
     transpiler.mode = config.mode;
