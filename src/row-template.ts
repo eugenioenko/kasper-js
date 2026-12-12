@@ -11,6 +11,7 @@ const simple = /^(?:div|span|p|b|i|small|strong|em|li|ul|ol|section|article|head
 
 interface RowTemplate {
   base: HTMLElement;
+  inner: boolean;
   events: ReturnType<typeof bindings>["events"];
   children: RowTemplate[];
   text?: KNode.Text;
@@ -40,7 +41,15 @@ function prepare(node: KNode.Element, registry: ComponentRegistry, root = true):
       children.push(plan);
     } else return;
   }
-  return { base: base, events: attrs.events, children: children, text: text };
+  // The first leaf can be cloned along with its parent. No user code
+  // runs between the two insertions, and its later siblings still wait.
+  const first = children[0];
+  if (!attrs.events.length && first && !first.inner && !first.children.length) {
+    base.appendChild(first.base);
+    children.shift();
+    return { base: base, inner: true, events: first.events, children: children, text: first.text };
+  }
+  return { base: base, inner: false, events: attrs.events, children: children, text: text };
 }
 
 export function rowTemplate(
@@ -53,11 +62,12 @@ export function rowTemplate(
 
   function mount(part: RowTemplate, parent: RenderParent) {
     const el = part.base.cloneNode(true) as HTMLElement & BoundNode;
+    const target = part.inner ? el.firstChild : el;
     try {
-      interpreter.scope.set("$ref", el);
-      for (const listen of part.events) listen(el, interpreter, renderer);
+      interpreter.scope.set("$ref", target);
+      for (const listen of part.events) listen(target, interpreter, renderer);
       append(parent, el);
-      if (part.text && !signal?.aborted) bind(part.text, el.firstChild as Text);
+      if (part.text && !signal?.aborted) bind(part.text, target.firstChild as Text);
       for (const child of part.children) {
         if (signal?.aborted || el.$kasperEffects === null || mounts.has(el)) break;
         mount(child, el);
@@ -65,7 +75,7 @@ export function rowTemplate(
       return el;
     } catch (error) {
       removeNode(el);
-      throw elementError(error, part.base.localName);
+      throw elementError(error, (target as Element).localName);
     }
   }
 }

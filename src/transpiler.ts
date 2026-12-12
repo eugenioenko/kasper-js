@@ -367,7 +367,8 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
                   ? rowTemplate(node, this, this.interpreter, this.bindText.bind(this), boundary.owner?.$abortController?.signal)
                   : null;
               }
-              return template ? template(target) : this.createElement(node, target);
+              return template && !boundary.owner?.$abortController?.signal.aborted
+                ? template(target) : this.createElement(node, target);
             });
           if (pending) return reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
           boundary.clear();
