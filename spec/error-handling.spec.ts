@@ -272,6 +272,26 @@ describe("Error message format", () => {
 });
 
 describe("Runtime binding diagnostics", () => {
+  it("keeps unprintable binding failures with the reader when another app writes", () => {
+    const shared = signal(false), failure = Object.create(null), handler = vi.fn();
+    class Reader extends Component {
+      static template = "{{read()}}";
+      read() { if (shared.value) throw failure; }
+    }
+    class Writer extends Component {
+      static template = '<button @on:click="write()"/>';
+      write() { shared.value = true; }
+    }
+    const root = document.createElement("div");
+    const reader = App({ root, registry: { "kasper-app": { component: Reader } }, onError: handler });
+    const writer = App({ root: document.createElement("div"), registry: { "kasper-app": { component: Writer } }, onError: handler });
+    writer.ref!.firstChild!.dispatchEvent(new Event("click"));
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0][0]).toMatchObject({ directive: "{{ }}", line: 1 });
+    expect(handler.mock.calls[0][0].cause).toBe(failure);
+    expect(handler.mock.calls[0][1]).toEqual({ component: reader, phase: "render" });
+  });
+
   it("suggests a method, reports the original SFC location and recovers", () => {
     const handler = vi.fn();
     const increment = vi.fn();
