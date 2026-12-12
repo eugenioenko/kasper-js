@@ -41,3 +41,18 @@ node -e '
   assert.equal(issue.code, "K004-3");
   assert.ok(issue.hint);
 '
+
+# Check all named templates against the same packed packages without six installs.
+for kind in dashboard saas shop spa widget landing; do
+  dest="$work/examples/starter-$kind"
+  node "$work/package/index.js" "$dest" --template "$kind"
+  (
+    cd "$dest"
+    test ! -d src/components
+    ln -s "$work/examples/widget/node_modules" node_modules
+    node_modules/.bin/kasper-check src
+    npm run type-check
+    npm run build
+    test -s dist/index.html
+  )
+done

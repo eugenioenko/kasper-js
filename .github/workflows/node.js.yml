@@ -89,3 +89,6 @@ jobs:
 
       - name: Verify UI control keyboard and focus behavior
         run: node spec/ui.mjs
+
+      - name: Exercise every starter in the playground
+        run: node spec/starters.mjs

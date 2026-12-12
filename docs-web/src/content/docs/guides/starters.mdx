@@ -1,0 +1,28 @@
+---
+title: Starter gallery
+description: Six Kasper Vite starter templates for dashboards, SaaS, shopping carts, single-page apps, widgets and landing pages.
+---
+import { starters } from '../../../../../packages/create-kasper-app/starters.js';
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+Open a starter, change the source and use **Export ZIP**. Extract the files, run `npm install`, then `npm run dev`. Each ZIP includes matching builds of the runtime and plugin. These examples run locally with sample data. Connect a backend before accepting payments, registrations or feedback.
+
+<CardGrid>
+{Object.entries(starters).map(([id,project]) =>
+  <Card title={project.title}>
+    <p>{project.description}</p>
+    <a href={"/playground/?starter="+id}>Open starter →</a>
+    <p><code>--template {id}</code></p>
+  </Card>)}
+</CardGrid>
+
+## Scaffold from this checkout
+
+```sh
+node packages/create-kasper-app/index.js my-app --template dashboard
+cd my-app
+npm install
+npm run dev
+```
+
+The CLI uses npm releases by default. Until the matching packages are published, use the playground ZIP for features on main. Omit the template flag to start with the basic counter project.
