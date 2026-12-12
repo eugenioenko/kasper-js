@@ -27,7 +27,7 @@ export function demo(
 </template>
 
 <script>
-import { Component, signal } from 'kasper-js';
+import { Component${script.includes("signal") ? ", signal" : ""} } from 'kasper-js';
 
 export class Demo extends Component {
   ${script}
@@ -41,7 +41,9 @@ export class Demo extends Component {
 
 export const gallery = {
   binding: demo(
-    "Profile form", "Basics", "Bind form fields to writable signals.",
+    "Profile form",
+    "Basics",
+    "Bind form fields to writable signals.",
     `<section><label>Name <input @bind="name" /></label>
     <label><input type="checkbox" @bind="subscribed" /> Subscribe</label>
     <p>Hello {{name.value}}</p>
@@ -50,7 +52,9 @@ export const gallery = {
   subscribed = signal(false);`,
   ),
   request: demo(
-    "Async resources", "Patterns", "The first attempt fails. Retry or cancel it.",
+    "Async resources",
+    "Patterns",
+    "The first attempt fails. Retry or cancel it.",
     `<section><h2>Today's menu</h2>
     <button @if="menu.loading" @on:click="menu.cancel()">Cancel</button>
     <p @if="menu.error">Offline. Try again.</p>
@@ -265,3 +269,51 @@ export async function download(files) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(href), 5000);
 }
+
+import { recipes } from "./recipes.js";
+export const cookbook = Object.fromEntries(
+  Object.entries(recipes).flatMap(([level, entries]) =>
+    entries.map(([id, title, description, template, script, style]) => [
+      id,
+      demo(title, level, description, template, script, style),
+    ]),
+  ),
+);
+
+export const lessons = [
+  demo(
+    "Read a signal",
+    "1",
+    "Replace the dash with {{score.value}} so the output displays 7.",
+    "<output>–</output>",
+    "score = signal(7);",
+  ),
+  demo(
+    "Handle an event",
+    "2",
+    'Add @on:click="score.value++" to the button. Click it twice in the preview.',
+    "<button>{{score.value}}</button>",
+    "score = signal(0);",
+  ),
+  demo(
+    "Derive a total",
+    "3",
+    "Change the computed expression to multiply quantity by 4. Then click Add once.",
+    '<button @on:click="qty.value++">Add</button><output>{{total.value}}</output>',
+    "qty = signal(2);\n  total = this.computed(() => this.qty.value);",
+  ),
+  demo(
+    "Bind an input",
+    "4",
+    'Add @bind="name" to the input, then type Ada.',
+    "<label>Name <input /></label><output>{{name.value}}</output>",
+    "name = signal('');",
+  ),
+  demo(
+    "Render a list",
+    "5",
+    'Put @each="fruit of fruits.value" on the li and replace the dash with {{fruit}}.',
+    "<ul><li>–</li></ul>",
+    "fruits = signal(['Pear', 'Fig', 'Plum']);",
+  ),
+];

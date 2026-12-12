@@ -149,7 +149,7 @@ export function inspect(source: string, file: string, checkScript = false) {
         const offset = Math.max(start, source.indexOf(value, start));
         const name = part.name ?? "";
         if (name.startsWith("@") && !["@ref", "@name", "@slot", "@path"].includes(name)) {
-          if (name === "@bind" && (/\.value\s*$/.test(value) || attrs.some(a => ["@value", "@checked"].includes(a.name!)))) {
+          if (name === "@bind" && (/\.value\s*$/.test(value) || attrs.some(a => a.name === "@checked" || a.name === "@value" && !attrs.some(t => t.name === "type" && t.value === "radio")))) {
             report(offset, "W003", "Conflicting or read-only binding", 'Use @bind="field" alone and pass a writable signal.', warnings);
           }
           expression(value, offset, names, name === "@each");

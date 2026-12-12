@@ -1,3 +1,4 @@
+import { snippets } from "./snippets.mjs";
 import { build } from "esbuild";
 import { mkdirSync, copyFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -10,7 +11,7 @@ const options = {
   minify: true,
   platform: "browser",
   target: "es2022",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: { __snippets__: JSON.stringify(snippets), "process.env.NODE_ENV": '"production"' },
   alias: { "kasper-js": resolve("../dist/kasper.min.js") },
 };
 await build({
