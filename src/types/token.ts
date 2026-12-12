@@ -147,8 +147,6 @@ export class Token {
   }
 }
 
-export const WhiteSpaces = [" ", "\n", "\t", "\r"] as const;
-
 export const SelfClosingTags = [
   "area",
   "base",
