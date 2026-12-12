@@ -20,17 +20,19 @@ function transpile(
 }
 
 describe("Keyboard Modifiers", () => {
-  it("consumes .once on the first matching key before reentrant dispatch", () => {
+  it("consumes .once per row on the first matching key before reentrant dispatch", () => {
     let calls = 0;
-    const press = (key: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key: key }));
-    const input = transpile('<input @on:keydown.enter.once="hit()" />', {
+    const press = (key: string, row = 0) => inputs[row].dispatchEvent(new KeyboardEvent("keydown", { key: key }));
+    const inputs = transpile('<input @each="i of [1, 2]" @on:keydown.enter.once="hit()" />', {
       hit() { if (++calls === 1) press("Enter"); },
-    }).firstElementChild!;
+    }).querySelectorAll("input");
     press("a");
     expect(calls).toBe(0);
     press("Enter");
     press("Enter");
     expect(calls).toBe(1);
+    press("Enter", 1);
+    expect(calls).toBe(2);
   });
 
   it("should support .escape modifier", () => {

@@ -31,8 +31,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void, RenderParent
     private createInstance;
     private createElement;
     private createComponentArgs;
-    private eventReporter;
-    private createEventListener;
     private destroyInstance;
     destroy(container: Element): void;
     mountRoot(container: Element, tag: string, args?: Record<string, unknown>): Component<Record<string, any>>;

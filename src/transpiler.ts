@@ -4,8 +4,7 @@ import { type BoundNode, bindingsFor, replaceChildren, firstChild, childNodes, d
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
-import { Scope, CallbackScope, LocalScope } from "./scope";
-import { bindEvent } from "./events";
+import { Scope, LocalScope } from "./scope";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl, valueChanged } from "./controls";
 import { effect, retainDependencies, untracked } from "./signal";
@@ -545,7 +544,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         return element;
       }
 
-      for (const event of attrs.events) this.createEventListener(element, event);
+      for (const listen of attrs.events) listen(element, this.interpreter, this);
       for (const attr of attrs.plain) attr.accept(this, element);
       for (const attr of attrs.shorthand) {
         const instance = restoreScope.get("$instance");
@@ -607,25 +606,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       result[key] = this.interpreter.execute(arg.value);
     }
     return result;
-  }
-
-  // A pending result must not hold the event's row scope after removal.
-  private eventReporter(instance: Component, attr: KNode.Attribute) {
-    return (error: unknown) => handleError(bindingError(error, instance, attr, this.mode), "event", instance);
-  }
-
-  private createEventListener(element: Node, attr: KNode.Attribute): void {
-    const owner = this.interpreter.scope;
-    const instance = owner.get("$instance");
-    bindEvent(element, attr.name, instance?.$abortController?.signal, event => {
-      const listenerScope = new CallbackScope(owner, { $event: event });
-      const report = this.eventReporter(instance, attr);
-      try {
-        this.interpreter.execute(attr.value, listenerScope, false, result => observeResult(result, instance, report));
-      } catch (error) {
-        report(error);
-      }
-    });
   }
 
   // The development hot-replacement engine disposes a host independently.

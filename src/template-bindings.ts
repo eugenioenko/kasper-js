@@ -1,3 +1,4 @@
+import { eventBinding } from "./events";
 import type { Attribute, Element, KNode } from "./types/nodes";
 
 class Bindings {
@@ -21,7 +22,7 @@ class Bindings {
 
   plain: Attribute[] = [];
   shorthand: Attribute[] = [];
-  events: Attribute[] = [];
+  events: ReturnType<typeof eventBinding>[] = [];
   args: Attribute[] = [];
   directives: Record<string, Attribute> = Object.create(null);
 }
@@ -40,7 +41,7 @@ export function bindings(node: Element) {
   for (const attr of node.attributes as Attribute[]) {
     const name = attr.name;
     if (!name.startsWith("@")) result.plain.push(attr);
-    else if (name.startsWith("@on:")) result.events.push(attr);
+    else if (name.startsWith("@on:")) result.events.push(eventBinding(attr));
     else if (name.startsWith("@:")) result.args.push(attr);
     else if (reserved.has(name) || (node.name === "slot" && name === "@name")) {
       result.directives[name] ??= attr;
