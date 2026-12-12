@@ -82,15 +82,13 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const createdIn = parent && syncMount;
     const render = (initial: boolean) => untracked(() => this.renderIn(this.interpreter.scope, branch, () => {
       const signal = instance.$abortController?.signal;
-      if (signal?.aborted) return;
       if (rendering) {
         pending = true;
         return;
       }
       rendering = true;
       try {
-        let pass = 0;
-        do {
+        for (let pass = 0; !signal?.aborted; pass++) {
           if (pass === 100) throw Error("Recursive component update limit exceeded");
           if ((!initial || pass) && !clear(this, element, signal)) return;
           // Requests from onDestroy are satisfied by the render about to run.
@@ -103,8 +101,8 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           inMount(() => this.createSiblings(nodes, element), mount);
           if (initial && !pass && !signal?.aborted) observeResult(instance.onMount?.(), instance);
           if (!pending && !signal?.aborted && updating !== instance) observeResult(instance.onRender?.(), instance);
-          pass++;
-        } while (pending && !signal?.aborted);
+          if (!pending) return;
+        }
       } catch (error) {
         if (bindingsFor(element).$kasperInstance === instance) {
           // The caller owns the host. Hot replacement can reuse it after
@@ -294,8 +292,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     }));
   }
 
-  private doEach(each: KNode.Attribute, node: KNode.Element, parent: RenderParent) {
-    const keyAttr = bindings(node).directives["@key"];
+  private doEach(each: KNode.Attribute, node: KNode.Element, parent: RenderParent, keyAttr?: KNode.Attribute) {
     const originalScope = this.interpreter.scope;
     const boundary = new Boundary(parent, "each", this.branch?.boundary, originalScope.get("$instance"));
     const mounted = keyAttr && new Map<unknown, Row>();
@@ -359,9 +356,14 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       if (node.type === "element") {
         const el = node as KNode.Element;
 
-        // 1. Process @let (leaks to siblings and available to other directives on this node)
-        const directives = bindings(el).directives;
-        const $let = directives["@let"];
+        const attrs = bindings(el, this);
+        const attr = attrs.structures[0];
+        if (attr?.name.startsWith("@else")) {
+          this.error(KErrorCode.MISPLACED_CONDITIONAL, { name: attr.name.slice(1) }, el.name);
+        }
+
+        // @let applies to this element and later siblings.
+        const $let = attrs.directives["@let"];
         if ($let) {
           const scope = this.interpreter.scope = new LocalScope(this.interpreter.scope);
           if (initialScope.keyed) {
@@ -385,47 +387,23 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           } else this.interpreter.execute($let.value);
         }
 
-        // 2. Validation: Structural directives are mutually exclusive
-        const ifAttr = directives["@if"];
-        const elseifAttr = directives["@elseif"];
-        const elseAttr = directives["@else"];
-        const $each = directives["@each"];
-
-        if (this.mode === "development") {
-          const structuralCount = [ifAttr, elseifAttr, elseAttr, $each].filter(a => a).length;
-          if (structuralCount > 1) {
-            this.error(KErrorCode.MULTIPLE_STRUCTURAL_DIRECTIVES, {}, el.name);
-          }
-        }
-
-        // 3. Process structural directives (one will match and continue)
-        if ($each) {
-          this.doEach($each, el, parent!);
+        if (attr?.name === "@each") {
+          this.doEach(attr, el, parent, attrs.directives["@key"]);
           continue;
         }
-
-        if (ifAttr) {
-          const expressions: IfElseNode[] = [[el, ifAttr]];
-
-          while (current < nodes.length) {
-            const next = nodes[current];
-            if (next.type !== "element") break;
-            const attrs = bindings(next as KNode.Element).directives;
-            const attr = attrs["@elseif"] ?? attrs["@else"];
-            if (attr) {
-              expressions.push([next as KNode.Element, attr, attrs["@let"]]);
-              current += 1;
-            } else {
-              break;
-            }
+        if (attr) {
+          const expressions: IfElseNode[] = [[el, attr]];
+          while (nodes[current]?.type === "element") {
+            const next = nodes[current] as KNode.Element;
+            const plan = bindings(next, this);
+            const branch = plan.structures[0];
+            if (!branch?.name.startsWith("@else")) break;
+            expressions.push([next, branch, plan.directives["@let"]]);
+            current++;
+            if (branch.name === "@else") break;
           }
-
-          this.doIf(expressions, parent!);
+          this.doIf(expressions, parent);
           continue;
-        }
-        const misplaced = elseifAttr ?? elseAttr;
-        if (misplaced) {
-          this.error(KErrorCode.MISPLACED_CONDITIONAL, { name: misplaced.name.slice(1) }, el.name);
         }
       }
       node.accept(this, parent);

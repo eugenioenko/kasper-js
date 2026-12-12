@@ -84,15 +84,14 @@ describe("Error System (New Checks)", () => {
       expect(thrown!.message).not.toMatch(/\[K007-1\]/);
     });
 
-    it("K003-9: throws if multiple structural directives on same element", () => {
-      const parser = new TemplateParser();
-      const transpiler = new Transpiler();
-      const container = document.createElement("div");
-      
-      const nodes = parser.parse('<div @if="true" @else></div>');
-      expect(() => {
-        transpiler.transpile(nodes, {}, container);
-      }).toThrow(/\[K003-9\] Multiple structural directives/);
+    it("validates every sibling in a conditional chain", () => {
+      const render = (html: string) => new Transpiler().transpile(
+        new TemplateParser().parse(html), {}, document.createElement("div")
+      );
+      expect(() => render('<i @if="true" @else/>')).toThrow(/K003-9.*Multiple structural directives/);
+      expect(() => render('<i @if="true"/><b @else @each="x of []"/>')).toThrow("K003-9");
+      expect(() => render('<i @if="true"/><b @elseif="true" @elseif="false"/>')).toThrow("K003-9");
+      expect(() => render('<i @if="false"/><b @else/><b @elseif="true" @let="x = missing()"/>')).toThrow("K003-7");
     });
   });
 });
