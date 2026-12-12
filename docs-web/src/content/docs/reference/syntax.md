@@ -119,7 +119,7 @@ Benefits:
 ></todo-item>
 ```
 
-> **Note:** Keyed reconciliation does not automatically propagate new item data to existing nodes when items are plain objects — only the DOM position updates. For per-item reactivity, use signals as item values.
+> When the list signal changes, Kasper refreshes template bindings on reused rows with the new item and index. For a single field that changes independently of the list, use a signal on the item.
 
 ```html
 <!-- Iterating a signal -->
@@ -212,18 +212,19 @@ Evaluates the expression and sets it as the attribute value. The binding is reac
 ### @class
 
 ```html
-<div class="card" @class="isActive ? 'active' : ''"></div>
+<div @class="isActive ? 'card active' : 'card'"></div>
 <li @class="index === selected.value ? 'selected' : ''">{{item}}</li>
 ```
 
 **Syntax:** `@class="<expr>"`
 
-Evaluates the expression and **merges** the result with any existing static `class` attribute. The dynamic class replaces only the previously set dynamic class on re-runs — static classes are never removed.
+The expression replaces the full class attribute. Include any permanent classes in the expression. To keep a static class and add dynamic classes, use the object form.
 
 ```html
-<!-- Both 'card' (static) and 'active' (dynamic) apply when condition is true -->
-<div class="card" @class="active ? 'active' : ''"></div>
+<div class="card" @attr="{ class: active ? 'active' : '' }"></div>
 ```
+
+Give each dynamic attribute a single binding. Use `@on:` for events.
 
 ---
 
@@ -236,7 +237,7 @@ Evaluates the expression and **merges** the result with any existing static `cla
 
 **Syntax:** `@style="<expr>"`
 
-Evaluates the expression and merges it with any existing static `style` attribute.
+Use a CSS string or an object such as `{ fontSize: size.value + 'px' }`. Each update replaces the previous dynamic styles and preserves the static style. A null value restores the static style.
 
 ---
 

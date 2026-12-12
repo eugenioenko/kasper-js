@@ -5,7 +5,8 @@ import { Interpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scanner } from "./scanner";
 import { Scope } from "./scope";
-import { bindControl, optionsChanged, controlValue, watchControl, syncControl } from "./controls";
+import { attributeWriter } from "./attributes";
+import { bindControl, optionsChanged, syncControl } from "./controls";
 import { effect, untracked } from "./signal";
 import { subscribe } from "./lazy";
 import { reconcile, type Row } from "./keyed";
@@ -584,75 +585,13 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         for (const event of attrs.events) this.createEventListener(element, event);
         for (const attr of attrs.plain) attr.accept(this, element);
         for (const attr of attrs.shorthand) {
-          const realName = attr.name.slice(1);
-          const token = {};
-          let selected: unknown;
-          if (realName === "value" && element instanceof HTMLSelectElement) {
-            const select = element;
-            watchControl(select, () => controlValue(select, selected));
-          }
-
-          if (realName === "class") {
-            const stop = this.scopedEffect(attr, () => {
-              const value = this.execute(attr.value);
-              const instance = this.interpreter.scope.get("$instance");
-              const task = () => {
-                (element as HTMLElement).setAttribute("class", value);
-              };
-
-              if (instance) {
-                queueUpdate(instance, task, token);
-              } else {
-                task();
-              }
-            });
-            trackEffect(element, stop);
-          } else {
-            const stop = this.scopedEffect(attr, () => {
-              const value = this.execute(attr.value);
-              const instance = this.interpreter.scope.get("$instance");
-              const task = () => {
-                if (realName === "checked" && element instanceof HTMLInputElement) {
-                  element.checked = value != null && value !== false;
-                }
-                if (realName === "value" && (
-                  element instanceof HTMLInputElement ||
-                  element instanceof HTMLTextAreaElement ||
-                  element instanceof HTMLSelectElement
-                )) {
-                  const next = value === false ? "" : value;
-                  if (element instanceof HTMLSelectElement) selected = next;
-                  controlValue(element, next);
-                }
-                if (value === false || value === null || value === undefined) {
-                  if (realName !== "style") {
-                    (element as HTMLElement).removeAttribute(realName);
-                  }
-                } else {
-                  if (realName === "style") {
-                    const existing = (element as HTMLElement).getAttribute("style");
-                    const newValue = existing && !existing.includes(value)
-                      ? `${existing.endsWith(";") ? existing : existing + ";"} ${value}`
-                      : value;
-                    (element as HTMLElement).setAttribute("style", newValue);
-                  } else {
-                    (element as HTMLElement).setAttribute(realName, value);
-                  }
-                }
-                if (realName === "value") {
-                  if (element instanceof HTMLOptionElement) optionsChanged(element.parentNode, instance);
-                  else if (element instanceof HTMLInputElement) syncControl(element);
-                }
-              };
-
-              if (instance) {
-                queueUpdate(instance, task, token);
-              } else {
-                task();
-              }
-            });
-            trackEffect(element, stop);
-          }
+          const instance = restoreScope.get("$instance");
+          const write = attributeWriter(element as HTMLElement, attr.name.slice(1), instance);
+          trackEffect(element, this.scopedEffect(attr, () => {
+            const value = this.execute(attr.value);
+            if (instance) queueUpdate(instance, () => write(value), write);
+            else write(value);
+          }));
         }
       }
 

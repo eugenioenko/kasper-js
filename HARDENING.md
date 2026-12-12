@@ -181,3 +181,14 @@ small amount of retained memory per distinct template.
 | Replace one | 12.56 ms | 2.76 ms | 2.33 ms |
 | Reverse | 13.67 ms | 3.43 ms | 2.73 ms |
 | Clear | 5.7 ms | 6.6 ms | 5.2 ms |
+
+### Dynamic attributes
+
+- A mounted writer now owns the static base for `@style` and documented
+  object-form `@attr` bindings. Replacing styles and removing object keys
+  restores the original markup. Keep `@class` replacement semantics and
+  use object bindings for merging. Keep one owner for each dynamic name.
+- The two regression cases failed on #93. Chromium and Firefox probes covered
+  1,000 separate style updates, option replacement and restoration of static
+  attributes. The suite took 1.45 s for 731 cases. The last five successful
+  PR runs through #93 took a median 84 s including queue time.

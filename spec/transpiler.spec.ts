@@ -191,10 +191,25 @@ describe("Transpiler", () => {
       expect(div.getAttribute("class")).not.toContain("disabled");
     });
 
-    it("merges static style and shorthand @style", () => {
-      const container = transpile('<div style="color: red" @style="\'display: block\'"></div>');
-      const div = container.querySelector("div")!;
-      expect(div.getAttribute("style")).toMatch(/color:\s*red;?\s*display:\s*block/);
+    it("replaces dynamic styles while preserving the static base", async () => {
+      const styles = signal<unknown>("display: block");
+      const div = transpile('<div style="color: red" @style="styles.value"/>', { styles }).querySelector("div")!;
+      expect(div.style.display).toBe("block");
+      styles.value = { fontSize: "12px", color: "blue" };
+      await nextTick();
+      expect([div.style.display, div.style.fontSize, div.style.color]).toEqual(["", "12px", "blue"]);
+      styles.value = null;
+      await nextTick();
+      expect([div.style.fontSize, div.style.color]).toEqual(["", "red"]);
+    });
+
+    it("restores attributes when keys leave an @attr object", async () => {
+      const attrs = signal<Record<string, unknown>>({ class: "active", disabled: true, title: "hello" });
+      const button = transpile('<button class="base" @attr="attrs.value"/>', { attrs }).querySelector("button")!;
+      expect([button.className, button.disabled, button.title]).toEqual(["base active", true, "hello"]);
+      attrs.value = { disabled: false };
+      await nextTick();
+      expect([button.className, button.disabled, button.title]).toEqual(["base", false, ""]);
     });
   });
 
