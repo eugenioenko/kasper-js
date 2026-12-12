@@ -1,6 +1,13 @@
 import * as Utils from "./utils";
-import { Token, TokenType, type TokenName } from "./types/token";
+import { Token, TokenType } from "./types/token";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
+
+function keywordTable() {
+  const words: Record<string, TokenType> = Object.create(null);
+  for (let i = TokenType.And; TokenType[i]; i++) words[TokenType[i].toLowerCase()] = i;
+  return words;
+}
+const keywords = /* @__PURE__ */ keywordTable();
 
 export class Scanner {
   /** scripts source code */
@@ -37,13 +44,12 @@ export class Scanner {
   }
 
   private advance(): string {
-    if (this.peek() === "\n") {
+    const char = this.source[this.current++];
+    if (char === "\n") {
       this.line++;
-      this.col = 0;
-    }
-    this.current++;
-    this.col++;
-    return this.source.charAt(this.current - 1);
+      this.col = 1;
+    } else this.col++;
+    return char;
   }
 
   private addToken(tokenType: TokenType, literal: any): void {
@@ -52,30 +58,13 @@ export class Scanner {
   }
 
   private match(expected: string): boolean {
-    if (this.eof()) {
-      return false;
-    }
-
-    if (this.source.charAt(this.current) !== expected) {
-      return false;
-    }
-
-    this.current++;
+    if (this.source[this.current] !== expected) return false;
+    this.advance();
     return true;
   }
 
-  private peek(): string {
-    if (this.eof()) {
-      return "\0";
-    }
-    return this.source.charAt(this.current);
-  }
-
-  private peekNext(): string {
-    if (this.current + 1 >= this.source.length) {
-      return "\0";
-    }
-    return this.source.charAt(this.current + 1);
+  private peek(offset = 0): string {
+    return this.source.charAt(this.current + offset);
   }
 
   private comment(): void {
@@ -85,16 +74,12 @@ export class Scanner {
   }
 
   private multilineComment(): void {
-    while (!this.eof() && !(this.peek() === "*" && this.peekNext() === "/")) {
+    while (!this.eof() && !(this.peek() === "*" && this.peek(1) === "/")) {
       this.advance();
     }
-    if (this.eof()) {
-      this.error(KErrorCode.UNTERMINATED_COMMENT);
-    } else {
-      // the closing slash '*/'
-      this.advance();
-      this.advance();
-    }
+    if (this.eof()) this.error(KErrorCode.UNTERMINATED_COMMENT);
+    this.advance();
+    this.advance();
   }
 
   private string(quote: string): void {
@@ -102,46 +87,22 @@ export class Scanner {
       this.advance();
     }
 
-    // Unterminated string.
-    if (this.eof()) {
-      this.error(KErrorCode.UNTERMINATED_STRING, { quote: quote });
-      return;
-    }
-
-    // The closing ".
+    if (this.eof()) this.error(KErrorCode.UNTERMINATED_STRING, { quote: quote });
     this.advance();
-
-    // Trim the surrounding quotes.
     const value = this.source.substring(this.start + 1, this.current - 1);
     this.addToken(quote !== "`" ? TokenType.String : TokenType.Template, value);
   }
 
   private number(): void {
-    // gets integer part
-    while (Utils.isDigit(this.peek())) {
+    while (Utils.isDigit(this.peek())) this.advance();
+    if (this.peek() === "." && Utils.isDigit(this.peek(1))) {
       this.advance();
+      while (Utils.isDigit(this.peek())) this.advance();
     }
-
-    // checks for fraction
-    if (this.peek() === "." && Utils.isDigit(this.peekNext())) {
+    if (this.peek() === "e" || this.peek() === "E") {
       this.advance();
-    }
-
-    // gets fraction part
-    while (Utils.isDigit(this.peek())) {
-      this.advance();
-    }
-
-    // checks for exponent
-    if (this.peek().toLowerCase() === "e") {
-      this.advance();
-      if (this.peek() === "-" || this.peek() === "+") {
-        this.advance();
-      }
-    }
-
-    while (Utils.isDigit(this.peek())) {
-      this.advance();
+      if (this.peek() === "-" || this.peek() === "+") this.advance();
+      while (Utils.isDigit(this.peek())) this.advance();
     }
 
     const value = this.source.substring(this.start, this.current);
@@ -154,199 +115,73 @@ export class Scanner {
     }
 
     const value = this.source.substring(this.start, this.current);
-    const capitalized = Utils.capitalize(value) as TokenName;
-    if (Utils.isKeyword(capitalized)) {
-      this.addToken(TokenType[capitalized], value);
-    } else {
-      this.addToken(TokenType.Identifier, value);
-    }
+    this.addToken(keywords[value.toLowerCase()] ?? TokenType.Identifier, value);
   }
 
   private getToken(): void {
     const char = this.advance();
+    if (char === " " || char === "\n" || char === "\t" || char === "\r") return;
+    if (Utils.isAlpha(char)) return this.identifier();
+    if (Utils.isDigit(char)) return this.number();
+    if (char === "'" || char === '"' || char === "`") return this.string(char);
+    if (char === "/") {
+      if (this.match("/")) return this.comment();
+      if (this.match("*")) return this.multilineComment();
+    }
+    this.addToken(this.operator(char), null);
+  }
+
+  private operator(char: string): TokenType {
     switch (char) {
-      case "(":
-        this.addToken(TokenType.LeftParen, null);
-        break;
-      case ")":
-        this.addToken(TokenType.RightParen, null);
-        break;
-      case "[":
-        this.addToken(TokenType.LeftBracket, null);
-        break;
-      case "]":
-        this.addToken(TokenType.RightBracket, null);
-        break;
-      case "{":
-        this.addToken(TokenType.LeftBrace, null);
-        break;
-      case "}":
-        this.addToken(TokenType.RightBrace, null);
-        break;
-      case ",":
-        this.addToken(TokenType.Comma, null);
-        break;
-      case ";":
-        this.addToken(TokenType.Semicolon, null);
-        break;
-      case "~":
-        this.addToken(TokenType.Tilde, null);
-        break;
-      case "^":
-        this.addToken(TokenType.Caret, null);
-        break;
-      case "#":
-        this.addToken(TokenType.Hash, null);
-        break;
-      case ":":
-        this.addToken(
-          this.match("=") ? TokenType.Arrow : TokenType.Colon,
-          null
-        );
-        break;
-      case "*":
-        this.addToken(
-          this.match("=") ? TokenType.StarEqual : TokenType.Star,
-          null
-        );
-        break;
-      case "%":
-        this.addToken(
-          this.match("=") ? TokenType.PercentEqual : TokenType.Percent,
-          null
-        );
-        break;
+      case "(": return TokenType.LeftParen;
+      case ")": return TokenType.RightParen;
+      case "[": return TokenType.LeftBracket;
+      case "]": return TokenType.RightBracket;
+      case "{": return TokenType.LeftBrace;
+      case "}": return TokenType.RightBrace;
+      case ",": return TokenType.Comma;
+      case ";": return TokenType.Semicolon;
+      case "~": return TokenType.Tilde;
+      case "^": return TokenType.Caret;
+      case "#": return TokenType.Hash;
+      case ":": return this.match("=") ? TokenType.Arrow : TokenType.Colon;
+      case "*": return this.match("=") ? TokenType.StarEqual : TokenType.Star;
+      case "%": return this.match("=") ? TokenType.PercentEqual : TokenType.Percent;
+      case "/": return this.match("=") ? TokenType.SlashEqual : TokenType.Slash;
+      case "&": return this.match("&") ? TokenType.And : TokenType.Ampersand;
       case "|":
-        this.addToken(
-          this.match("|") ? TokenType.Or :
-          this.match(">") ? TokenType.Pipeline :
-          TokenType.Pipe,
-          null
-        );
-        break;
-      case "&":
-        this.addToken(
-          this.match("&") ? TokenType.And : TokenType.Ampersand,
-          null
-        );
-        break;
+        if (this.match("|")) return TokenType.Or;
+        return this.match(">") ? TokenType.Pipeline : TokenType.Pipe;
       case ">":
-        this.addToken(
-          this.match(">") ? TokenType.RightShift :
-          this.match("=") ? TokenType.GreaterEqual : TokenType.Greater,
-          null
-        );
-        break;
+        if (this.match(">")) return TokenType.RightShift;
+        return this.match("=") ? TokenType.GreaterEqual : TokenType.Greater;
       case "!":
-        this.addToken(
-          this.match("=")
-            ? this.match("=") ? TokenType.BangEqualEqual : TokenType.BangEqual
-            : TokenType.Bang,
-          null
-        );
-        break;
+        if (!this.match("=")) return TokenType.Bang;
+        return this.match("=") ? TokenType.BangEqualEqual : TokenType.BangEqual;
       case "?":
-        this.addToken(
-          this.match("?")
-            ? TokenType.QuestionQuestion
-            : this.match(".")
-            ? TokenType.QuestionDot
-            : TokenType.Question,
-          null
-        );
-        break;
+        if (this.match("?")) return TokenType.QuestionQuestion;
+        return this.match(".") ? TokenType.QuestionDot : TokenType.Question;
       case "=":
-        if (this.match("=")) {
-          this.addToken(
-            this.match("=") ? TokenType.EqualEqualEqual : TokenType.EqualEqual,
-            null
-          );
-          break;
-        }
-        this.addToken(
-          this.match(">") ? TokenType.Arrow : TokenType.Equal,
-          null
-        );
-        break;
+        if (this.match("=")) return this.match("=") ? TokenType.EqualEqualEqual : TokenType.EqualEqual;
+        return this.match(">") ? TokenType.Arrow : TokenType.Equal;
       case "+":
-        this.addToken(
-          this.match("+")
-            ? TokenType.PlusPlus
-            : this.match("=")
-            ? TokenType.PlusEqual
-            : TokenType.Plus,
-          null
-        );
-        break;
+        if (this.match("+")) return TokenType.PlusPlus;
+        return this.match("=") ? TokenType.PlusEqual : TokenType.Plus;
       case "-":
-        this.addToken(
-          this.match("-")
-            ? TokenType.MinusMinus
-            : this.match("=")
-            ? TokenType.MinusEqual
-            : TokenType.Minus,
-          null
-        );
-        break;
+        if (this.match("-")) return TokenType.MinusMinus;
+        return this.match("=") ? TokenType.MinusEqual : TokenType.Minus;
       case "<":
-        this.addToken(
-          this.match("<") ? TokenType.LeftShift :
-          this.match("=")
-            ? this.match(">")
-              ? TokenType.LessEqualGreater
-              : TokenType.LessEqual
-            : TokenType.Less,
-          null
-        );
-        break;
+        if (this.match("<")) return TokenType.LeftShift;
+        if (!this.match("=")) return TokenType.Less;
+        return this.match(">") ? TokenType.LessEqualGreater : TokenType.LessEqual;
       case ".":
-        if (this.match(".")) {
-          if (this.match(".")) {
-            this.addToken(TokenType.DotDotDot, null);
-          } else {
-            this.addToken(TokenType.DotDot, null);
-          }
-        } else {
-          this.addToken(TokenType.Dot, null);
-        }
-        break;
-      case "/":
-        if (this.match("/")) {
-          this.comment();
-        } else if (this.match("*")) {
-          this.multilineComment();
-        } else {
-          this.addToken(
-            this.match("=") ? TokenType.SlashEqual : TokenType.Slash,
-            null
-          );
-        }
-        break;
-      case `'`:
-      case `"`:
-      case "`":
-        this.string(char);
-        break;
-      // ignore cases
-      case "\n":
-      case " ":
-      case "\r":
-      case "\t":
-        break;
-      // complex cases
-      default:
-        if (Utils.isDigit(char)) {
-          this.number();
-        } else if (Utils.isAlpha(char)) {
-          this.identifier();
-        } else {
-          this.error(KErrorCode.UNEXPECTED_CHARACTER, { char: char });
-        }
-        break;
+        if (!this.match(".")) return TokenType.Dot;
+        return this.match(".") ? TokenType.DotDotDot : TokenType.DotDot;
+      default: return this.error(KErrorCode.UNEXPECTED_CHARACTER, { char: char });
     }
   }
 
-  private error(code: KErrorCodeType, args: any = {}): void {
+  private error(code: KErrorCodeType, args: any = {}): never {
     throw new KasperError(code, args, { line: this.line, col: this.col, source: this.source });
   }
 }

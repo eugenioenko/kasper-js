@@ -324,3 +324,13 @@ Only the intended empty-comment cases changed. No new default tests.
   existing optional constructor syntax and malformed key diagnostics.
   In Node 24 a 50,000-iteration parse of a pre-scanned conditional took
   171 → 133 ms. Verified the table drops out of signal-only builds.
+
+### Scanner
+
+- #103 passed in 73 s. Centralized token emission and column tracking,
+  including multi-character operators and comment delimiters. Replaced
+  repeated keyword capitalization with one lookup in a case-folded table.
+- 90,000 scans of mixed expressions in Node 24 took 111 → 75 ms. Matched
+  29,169 differential inputs apart from corrected columns. Independent
+  review verified offsets and token data across 832,950 combinations.
+  Verified signal-only package consumers drop the scanner tables.
