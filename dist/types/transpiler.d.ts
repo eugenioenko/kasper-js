@@ -50,7 +50,7 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private destroyNode;
     destroy(container: Element): void;
     mountRoot(container: Element, tag: string, args?: Record<string, unknown>): Component<Record<string, any>>;
-    mountComponent(Class: ComponentClass, container: HTMLElement, params?: Record<string, string>): void;
+    mountComponent(Class: ComponentClass, container: HTMLElement, params?: Record<string, string>, current?: () => boolean): void;
     private mountHost;
     extractRoutes(children: KNode.KNode[], parentGuard?: () => Promise<boolean>, scope?: Scope): RouteConfig[];
     visitDoctypeKNode(_node: KNode.Doctype): void;

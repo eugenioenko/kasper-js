@@ -1,10 +1,45 @@
 import { Component, ComponentClass } from "./component";
 import { handleError } from "./error-handler";
+import { KasperError, KErrorCode } from "./types/error";
+import type { KNode, Element, Attribute } from "./types/nodes";
+
+type Guard = () => Promise<boolean>;
 
 export interface RouteConfig {
   path: string;
   component: ComponentClass;
-  guard?: () => Promise<boolean>;
+  guard?: Guard;
+  parentGuards?: readonly Guard[];
+}
+
+export function templateRoutes(children: KNode[], resolve: (source: string) => any, parents: Guard[] = []): RouteConfig[] {
+  const routes: RouteConfig[] = [];
+  const guardFor = (attr: Attribute): Guard => {
+    const guard = resolve(attr.value);
+    if (typeof guard !== "function") {
+      throw new KasperError(KErrorCode.RUNTIME_ERROR, { message: `Expected a function for ${attr.name}="${attr.value}"` });
+    }
+    return guard;
+  };
+  for (const child of children) {
+    if (child.type !== "element") continue;
+    const node = child as Element;
+    const attr = (name: string) => (node.attributes as Attribute[]).find(a => a.name === name);
+    if (node.name === "guard") {
+      const check = attr("@check");
+      if (!check) throw new KasperError(KErrorCode.MISSING_REQUIRED_ATTR, { message: "<guard> requires @check attribute." });
+      routes.push(...templateRoutes(node.children, resolve, [...parents, guardFor(check)]));
+    } else if (node.name === "route") {
+      const path = attr("@path"), component = attr("@component"), guard = attr("@guard");
+      if (!path || !component) throw new KasperError(KErrorCode.MISSING_REQUIRED_ATTR, { message: "<route> requires @path and @component attributes." });
+      routes.push({
+        path: path.value, component: resolve(component.value),
+        parentGuards: guard ? parents : parents.slice(0, -1),
+        guard: guard ? guardFor(guard) : parents[parents.length - 1],
+      });
+    }
+  }
+  return routes;
 }
 
 export function navigate(path: string): void {
@@ -44,30 +79,24 @@ export class Router extends Component {
   }
 
   private async _navigate(): Promise<void> {
-    const current = ++this.navigation;
+    const id = ++this.navigation;
+    const current = () => id === this.navigation && !this.$abortController.signal.aborted;
     const pathname = window.location.pathname;
     for (const route of this.routes) {
       const params = matchPath(route.path, pathname);
       if (params === null) continue;
-      if (route.guard) {
-        try {
-          if (!await route.guard()) return;
-        } catch (error) {
-          if (current === this.navigation && !this.$abortController.signal.aborted) {
-            handleError(error, "render", this);
-          }
-          return;
+      try {
+        for (const check of route.parentGuards ?? []) {
+          if (!await check() || !current()) return;
         }
-        if (current !== this.navigation || this.$abortController.signal.aborted) return;
+        if (route.guard && !await route.guard()) return;
+        if (current() && this.ref) {
+          this.transpiler?.mountComponent(route.component, this.ref as HTMLElement, params, current);
+        }
+      } catch (error) {
+        if (current()) handleError(error, "render", this);
       }
-      this._mount(route.component, params);
       return;
     }
-  }
-
-  private _mount(ComponentClass: ComponentClass, params: Record<string, string>): void {
-    const element = this.ref as HTMLElement;
-    if (!element || !this.transpiler) return;
-    this.transpiler.mountComponent(ComponentClass, element, params);
   }
 }

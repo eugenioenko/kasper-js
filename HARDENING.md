@@ -72,3 +72,7 @@ the correctness changes, slightly over the 17 KiB aim. Keep profiling.
   restoration. Failed constructors and mounts release subscriptions. Teardown
   tolerates sibling removal. The Vite check now exercises a throwing runtime
   edit followed by a successful edit, including child state recovery.
+- Routing. Run enclosing guards in order before the innermost guard. Recheck
+  navigation ownership between awaits and around teardown. Adversarial probes
+  covered missing checks, a denied redirect during destruction and redirects
+  from a child before later siblings mount. Replaced timer waits with microtasks.

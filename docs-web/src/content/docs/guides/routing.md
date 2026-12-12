@@ -109,7 +109,10 @@ Use `<guard>` to protect multiple routes with a single check:
 </router>
 ```
 
-Guards can be nested for different permission levels:
+Kasper checks nested guards from the outside in, then runs the route's own
+`@guard`. If a check denies navigation, throws or redirects, Kasper skips the
+remaining checks for that navigation. Each guard expression must resolve to a
+function. In this example, both checks must pass to render the admin page.
 
 ```html
 <guard @check="checkAuth">

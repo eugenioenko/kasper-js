@@ -1,7 +1,7 @@
 import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { ExpressionParser } from "./expression-parser";
 import { Interpreter } from "./interpreter";
-import { Router, RouteConfig } from "./router";
+import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scanner } from "./scanner";
 import { Scope } from "./scope";
 import { effect, Signal, untracked } from "./signal";
@@ -413,6 +413,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
         let index = 0;
         for (const item of iterable) {
+          if (boundary.disposed) break;
           const scopeValues: any = { [name]: item };
           if (key) scopeValues[key] = index;
 
@@ -508,6 +509,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         let lastInserted: Node = (boundary as any).start;
 
         for (const { item, idx, key } of newItems) {
+          if (boundary.disposed) break;
           const scopeValues: any = { [name]: item };
           if (indexKey) scopeValues[indexKey] = idx;
           this.interpreter.scope = new Scope(originalScope, scopeValues);
@@ -569,7 +571,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     const initialScope = this.interpreter.scope;
     let groupScope: Scope | null = null;
 
-    while (current < nodes.length) {
+    const owner = initialScope.get("$instance")?.$abortController?.signal;
+    while (current < nodes.length && !owner?.aborted) {
       const node = nodes[current++];
       if (node.type === "element") {
         const el = node as KNode.Element;
@@ -1095,16 +1098,27 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     return this.mountHost(container, tag, Class, args, nodes);
   }
 
-  public mountComponent(Class: ComponentClass, container: HTMLElement, params: Record<string, string> = {}): void {
+  public mountComponent(Class: ComponentClass, container: HTMLElement, params: Record<string, string> = {}, current?: () => boolean): void {
     const template = (Class as typeof Component).template;
     const nodes = this.templateParser.parse(template ?? "");
-    this.mountHost(container, "div", Class, { params: params }, nodes);
+    this.mountHost(container, "div", Class, { params: params }, nodes, current);
   }
 
-  private mountHost(container: Element, tag: string, Class: ComponentClass, args: Record<string, unknown>, nodes: KNode.KNode[]) {
+  private mountHost(container: Element, tag: string, Class: ComponentClass, args: Record<string, unknown>, nodes: KNode.KNode[], current?: () => boolean) {
     const host = document.createElement(tag);
     const instance = this.createInstance(Class, host, args);
+    // A constructor or onDestroy hook can synchronously navigate again.
+    if (current && !current()) {
+      this.destroyInstance(host);
+      return;
+    }
+    const previous = container.firstChild;
     this.destroy(container);
+    if (current && !current()) {
+      if (previous?.parentNode === container) previous.remove();
+      this.destroyInstance(host);
+      return;
+    }
     container.replaceChildren(host);
     try {
       this.renderComponentInstance(instance, nodes, host);
@@ -1116,38 +1130,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   public extractRoutes(children: KNode.KNode[], parentGuard?: () => Promise<boolean>, scope?: Scope): RouteConfig[] {
-    const routes: RouteConfig[] = [];
-    const prevScope = scope ? this.interpreter.scope : undefined;
-    if (scope) this.interpreter.scope = scope;
-    for (const child of children) {
-      if (child.type !== "element") continue;
-      const el = child as KNode.Element;
-      if (el.name === "route") {
-        const pathAttr = this.findAttr(el, ["@path"]);
-        const componentAttr = this.findAttr(el, ["@component"]);
-        const guardAttr = this.findAttr(el, ["@guard"]);
-
-        if (!pathAttr || !componentAttr) {
-          this.error(KErrorCode.MISSING_REQUIRED_ATTR, { message: "<route> requires @path and @component attributes." }, el.name);
-        }
-
-        const path = pathAttr!.value;
-        const component = this.execute(componentAttr!.value);
-        const guard = guardAttr ? this.execute(guardAttr.value) : parentGuard;
-        routes.push({ path: path, component: component, guard: guard });
-      } else if (el.name === "guard") {
-        const checkAttr = this.findAttr(el, ["@check"]);
-        if (!checkAttr) {
-          this.error(KErrorCode.MISSING_REQUIRED_ATTR, { message: "<guard> requires @check attribute." }, el.name);
-        }
-
-        if (!checkAttr) continue;
-        const check = this.execute(checkAttr.value);
-        routes.push(...this.extractRoutes(el.children, check));
-      }
-    }
-    if (scope) this.interpreter.scope = prevScope;
-    return routes;
+    return templateRoutes(children, source => this.execute(source, scope), parentGuard ? [parentGuard] : []);
   }
 
   public visitDoctypeKNode(_node: KNode.Doctype): void {
