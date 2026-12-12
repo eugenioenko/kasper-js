@@ -1,9 +1,24 @@
+import { handleError } from "./error-handler";
 import { resource } from "./resource";
-import { Signal, effect as rawEffect, computed as rawComputed } from "./signal";
+import { Signal, effect as rawEffect, computed as rawComputed, untracked } from "./signal";
 import { Transpiler } from "./transpiler";
 import { KNode } from "./types/nodes";
 
 type Watcher<T> = (newValue: T, oldValue: T) => void;
+
+// Shared signals can be written by another application. Report failures to
+// the observer's owner, including rejections after the initiating event ends.
+function ownedCallback<Args extends unknown[]>(owner: Component, fn: (...args: Args) => unknown) {
+  const report = (error: unknown) => untracked(() => handleError(error, "watcher", owner));
+  return (...args: Args) => {
+    try {
+      const result = fn(...args);
+      if (typeof (result as PromiseLike<unknown>)?.then === "function") Promise.resolve(result).catch(report);
+    } catch (error) {
+      report(error);
+    }
+  };
+}
 
 interface ComponentArgs<TArgs extends Record<string, any> = Record<string, any>> {
   args: TArgs;
@@ -42,7 +57,7 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
    * Runs immediately and re-runs when any signal dependency changes.
    */
   effect(fn: () => void): void {
-    rawEffect(fn, { signal: this.$abortController.signal });
+    rawEffect(ownedCallback(this, fn), { signal: this.$abortController.signal });
   }
 
   /**
@@ -50,7 +65,7 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
    * Does NOT run immediately.
    */
   watch<T>(sig: Signal<T>, fn: Watcher<T>): void {
-    sig.onChange(fn, { signal: this.$abortController.signal });
+    sig.onChange(ownedCallback(this, fn), { signal: this.$abortController.signal });
   }
 
   /**

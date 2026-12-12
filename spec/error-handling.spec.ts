@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { Component } from "../src/component";
 import { signal } from "../src/signal";
 import { queueUpdate, nextTick } from "../src/scheduler";
-import { setErrorHandler } from "../src/error-handler";
+import { setErrorHandler, type ErrorHandlerFn } from "../src/error-handler";
 import { Scanner } from "../src/scanner";
 import { TemplateParser } from "../src/template-parser";
 import { Transpiler } from "../src/transpiler";
@@ -79,28 +79,28 @@ describe("Error handling: global handler", () => {
     expect(consoleSpy.mock.calls[0][0]).toContain("[Kasper]");
   });
 
-  it("is registered via App() onError config option", async () => {
-    const handler = vi.fn();
-    const root = document.createElement("div");
-
+  it("routes events, render tasks and component watches to their own app", async () => {
+    const shared = signal(0);
     class Broken extends Component {
-      static template = "<span></span>";
+      static template = '<button @on:click="fail()">test</button>';
+      fail() { throw Error("boom"); }
+      onMount() { this.watch(shared, this.fail); }
     }
-
-    App({
-      root,
-      entry: "broken",
-      registry: { broken: { component: Broken as any } },
-      onError: handler,
-    });
-
-    const instance = new Component() as any;
-    instance.onChanges = () => { throw new Error("app-level error"); };
-    queueUpdate(instance, vi.fn());
+    const registry = { "kasper-app": { component: Broken } };
+    const mount = (onError: ErrorHandlerFn) =>
+      App({ root: document.createElement("div"), registry, onError });
+    const first = vi.fn(), second = vi.fn();
+    const a = mount(first), b = mount(second);
+    a.effect(() => { if (shared.value) throw Error("effect"); });
+    b.watch(shared, async () => { throw Error("async"); });
+    (a.ref as Element).querySelector("button")!.click();
+    shared.value++;
+    queueUpdate(b, () => { throw Error("render"); });
     await nextTick();
-
-    expect(handler).toHaveBeenCalledOnce();
-    expect(handler.mock.calls[0][0].message).toBe("app-level error");
+    expect(first.mock.calls.map(([, ctx]) => ctx.phase)).toEqual(["event", "watcher", "watcher"]);
+    expect(second.mock.calls.map(([, ctx]) => ctx.phase)).toEqual(["watcher", "watcher", "render"]);
+    expect(first.mock.calls[1][1].component).toBe(a);
+    expect(second.mock.calls[0][1].component).toBe(b);
   });
 });
 

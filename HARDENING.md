@@ -42,3 +42,7 @@ workflow time separately from test time.
   for 724 tests. In a local Node 24 probe against the baseline, 25,000 batched
   diamond updates fell from 44 to 32 ms, but 1,000 updates through a 100-node
   chain rose from 27 to 33 ms. Profile dependency tracking next.
+- Error ownership. A shared signal changed by a second app now reports component
+  effects and watches to their own app, including asynchronous failures. A bad
+  render task or hook no longer drops its siblings. Strengthened existing
+  scheduler and error tests without increasing the number of cases.

@@ -86,13 +86,11 @@ describe("Scheduler", () => {
     instance.onChanges = () => { throw new Error("hook error"); };
     const task = vi.fn();
     
+    queueUpdate(instance, () => { throw Error("task error"); });
     queueUpdate(instance, task);
     await nextTick();
-    
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining("[Kasper] Error during render:"), expect.any(Error));
-    // Even if hook fails, the scheduler should continue (though current implementation might skip tasks for that component)
-    // Actually, my current flush handles each component in a try-catch.
-    
+    expect(consoleSpy).toHaveBeenCalledTimes(2);
+    expect(task).toHaveBeenCalledOnce();
     consoleSpy.mockRestore();
   });
 
