@@ -9,8 +9,6 @@ export declare class ExpressionParser {
     private advance;
     private peek;
     private previous;
-    private check;
-    private eof;
     private consume;
     private error;
     foreach(tokens: Token[], source?: string): Expr.Expr;
