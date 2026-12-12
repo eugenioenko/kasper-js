@@ -39,18 +39,15 @@ export class TemplateParser {
   }
 
   private advance(eofError: string = ""): void {
-    if (!this.eof()) {
-      if (this.check("\n")) {
-        this.line += 1;
-        this.col = 0;
-      }
-      if (!this.eof()) {
-        this.current++;
-        this.col++;
-      } else {
-        this.error(KErrorCode.UNEXPECTED_EOF, { eofError: eofError });
-      }
+    if (this.eof()) {
+      this.error(KErrorCode.UNEXPECTED_EOF, { eofError: eofError });
     }
+    if (this.check("\n")) {
+      this.line += 1;
+      this.col = 0;
+    }
+    this.current++;
+    this.col++;
   }
 
   private peek(...chars: string[]): boolean {
@@ -67,7 +64,7 @@ export class TemplateParser {
   }
 
   private eof(): boolean {
-    return this.current > this.source.length;
+    return this.current >= this.source.length;
   }
 
   private error(code: KErrorCodeType, args: any = {}): any {
