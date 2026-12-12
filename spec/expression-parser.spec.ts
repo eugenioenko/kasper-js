@@ -504,7 +504,9 @@ describe("ExpressionParser", () => {
 
   describe("error handling", () => {
     it("throws on unexpected token", () => {
-      expect(() => new ExpressionParser().parse(tokens(")"))).toThrow("unexpected token");
+      for (const source of [")", "items[]", "items?.[] = 1"]) {
+        expect(() => parseOne(source)).toThrow(/K004-3.*unexpected token/);
+      }
     });
 
     it("throws on invalid l-value assignment", () => {
