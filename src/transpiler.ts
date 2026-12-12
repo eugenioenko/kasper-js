@@ -233,8 +233,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       const instance = this.interpreter.scope.get("$instance");
       if (instance) {
         queueUpdate(instance, () => {
-          text.textContent = newValue;
-        });
+          if (text.data !== newValue) text.data = newValue;
+        }, text);
       } else {
         text.textContent = newValue;
       }
@@ -333,7 +333,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       };
 
       if (instance) {
-        queueUpdate(instance, task);
+        queueUpdate(instance, task, boundary);
       } else {
         task();
       }
@@ -382,7 +382,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       };
 
       if (instance) {
-        queueUpdate(instance, task);
+        queueUpdate(instance, task, boundary);
       } else {
         task();
       }
@@ -500,7 +500,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       };
 
       if (instance) {
-        queueUpdate(instance, task);
+        queueUpdate(instance, task, boundary);
       } else {
         task();
       }

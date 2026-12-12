@@ -106,3 +106,42 @@ describe("Scheduler", () => {
     expect(taskFinished).toBe(true);
   });
 });
+
+describe("Updates scheduled during a flush", () => {
+  it("drains writes from onRender before nextTick", async () => {
+    const instance = new Component();
+    const calls: string[] = [];
+    instance.onRender = () => {
+      if (calls.length === 1) queueUpdate(instance, () => calls.push("second"));
+    };
+    queueUpdate(instance, () => calls.push("first"));
+    nextTick(() => calls.push("tick"));
+    await nextTick();
+    expect(calls).toEqual(["first", "second", "tick"]);
+  });
+
+  it("coalesces writes to one binding and skips destroyed components", async () => {
+    const instance = new Component();
+    const doomed = new Component();
+    const binding = {};
+    const calls: number[] = [];
+    queueUpdate(instance, () => calls.push(1), binding);
+    queueUpdate(instance, () => calls.push(2), binding);
+    queueUpdate(doomed, () => calls.push(3));
+    doomed.$abortController.abort();
+    await nextTick();
+    expect(calls).toEqual([2]);
+  });
+
+  it("reports recursive updates without blocking other components", async () => {
+    const instance = new Component();
+    instance.onError = vi.fn();
+    const repeat = () => queueUpdate(instance, repeat);
+    const other = vi.fn();
+    repeat();
+    queueUpdate(new Component(), other);
+    await nextTick();
+    expect(instance.onError).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledOnce();
+  });
+});

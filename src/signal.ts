@@ -39,7 +39,11 @@ export class Signal<T> {
       this._value = newValue;
       if (batching) {
         for (const sub of this.subscribers) pendingSubscribers.add(sub);
-        for (const watcher of this.watchers) pendingWatchers.push(() => watcher(newValue, oldValue));
+        for (const watcher of this.watchers) {
+          pendingWatchers.push(() => {
+            if (this.watchers.has(watcher)) watcher(newValue, oldValue);
+          });
+        }
       } else {
         const subs = Array.from(this.subscribers);
         for (const sub of subs) {
@@ -108,8 +112,10 @@ class ComputedSignal<T> extends Signal<T> {
 
 export function effect(fn: Listener, options?: SignalOptions) {
   if (options?.signal?.aborted) return () => {};
+  let stopped = false;
   const effectObj = {
     fn: () => {
+      if (stopped) return;
       effectObj.deps.forEach(sig => sig.unsubscribe(effectObj.fn));
       effectObj.deps.clear();
 
@@ -127,6 +133,7 @@ export function effect(fn: Listener, options?: SignalOptions) {
 
   effectObj.fn();
   const stop: any = () => {
+    stopped = true;
     effectObj.deps.forEach(sig => sig.unsubscribe(effectObj.fn));
     effectObj.deps.clear();
   };
@@ -151,6 +158,10 @@ export function watch<T>(sig: Signal<T>, fn: Watcher<T>, options?: SignalOptions
 }
 
 export function batch(fn: () => void): void {
+  if (batching) {
+    fn();
+    return;
+  }
   batching = true;
   try {
     fn();
