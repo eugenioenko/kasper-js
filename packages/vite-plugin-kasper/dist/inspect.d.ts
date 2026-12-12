@@ -9,6 +9,7 @@ export interface Diagnostic {
 }
 export declare function inspect(source: string, file: string, checkScript?: boolean): {
     className: string;
+    exportOffset: number;
     imports: string[];
     diagnostics: Diagnostic[];
     origin: {

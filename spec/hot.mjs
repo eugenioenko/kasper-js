@@ -1,0 +1,83 @@
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { build, createServer } from "vite";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import kasper from "../packages/vite-plugin-kasper/dist/index.js";
+
+const root = mkdtempSync(resolve("spec", "hot-"));
+const config = {
+  root, configFile: false, logLevel: "silent", plugins: [kasper()],
+  resolve: { alias: { "kasper-js": resolve("dist/kasper.js") } },
+};
+const write = (file, data) => writeFileSync(resolve(root, file), data);
+const child = (text = "Add", step = 1, color = "red", initial = 0) =>
+  `<template><button @on:click="add()">${text} {{count.value}}</button><input /></template>
+<script>
+import { Component, signal } from 'kasper-js';
+export class Child extends Component {
+  count = signal(${initial});
+  add() { this.count.value += ${step}; }
+  onDestroy() { window.disposals++; }
+}
+</script>
+<style>button {color: ${color}}</style>`;
+const parent = title => `<template><h1>${title}</h1><child-foo /></template>
+<script>import { Component } from 'kasper-js'; export class Parent extends Component {}</script>`;
+write("index.html", '<main></main><script type="module" src="/main.js"></script>');
+write("Child.kasper", child());
+write("Parent.kasper", parent("Original"));
+write("main.js", `
+import { App } from 'kasper-js';
+import { Child } from './Child.kasper';
+import { Parent } from './Parent.kasper';
+window.disposals = 0;
+App({root:'main', registry:{'kasper-app':{component:Parent}, 'child-foo':{component:Child}}});`);
+const server = await createServer({ ...config, server: { host: "127.0.0.1", port: 0 } });
+const browser = await chromium.launch();
+try {
+  await server.listen();
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", e => console.error(e.message));
+  await page.goto(server.resolvedUrls.local[0]);
+  // Separate filesystem saves past the file watcher coalescing interval.
+  const save = async (...args) => { await new Promise(r => setTimeout(r, 150)); write(...args); };
+  const expectText = text => page.getByText(text, { exact: true }).waitFor().catch(async e=>{console.log(await page.locator("body").innerText());throw e});
+  await page.locator("button").click();
+  await page.locator("input").fill("preserved");
+  await page.evaluate(() => { window.original = document.querySelector("h1"); });
+  await save("Child.kasper", child("Add", 1, "blue"));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("button")).color === "rgb(0, 0, 255)");
+  assert.equal(await page.evaluate(() => window.disposals), 0);
+  await save("Child.kasper", child("Increase"));
+  await expectText("Increase 1");
+  assert.equal(await page.locator("input").inputValue(), "preserved");
+  await save("Child.kasper", child("More", 3, "green", 42));
+  await expectText("More 1");
+  await page.locator("button").click();
+  await expectText("More 4");
+  assert.ok(await page.evaluate(() => window.original === document.querySelector("h1")));
+  await save("Child.kasper", child().replace("add()", "count +"));
+  await page.locator("vite-error-overlay").waitFor();
+  assert.equal(await page.locator("button").textContent(), "More 4");
+  await save("Child.kasper", child("Fixed"));
+  await expectText("Fixed 4");
+  await page.locator("vite-error-overlay").waitFor({state:"detached"});
+  await save("Parent.kasper", parent("Edited"));
+  await expectText("Edited");
+  await expectText("Fixed 4");
+  assert.equal(await page.evaluate(() => window.disposals), 4);
+  await page.close();
+  process.env.NODE_ENV = "production";
+  await build({ ...config, plugins: [kasper()] });
+  for (const file of readdirSync(resolve(root, "dist/assets"))) {
+    const bundle = readFileSync(resolve(root, "dist/assets", file), "utf8");
+    assert.equal(bundle.match(/virtual:kasper-hot|dataset\.kasper|__register|\.hot\.accept|Child\.kasper/ )?.[0], undefined);
+  }
+  console.log("Vite HMR, recovery, teardown and production isolation passed");
+} finally {
+  await browser.close();
+  await server.close();
+  rmSync(root, { recursive:true, force:true });
+}

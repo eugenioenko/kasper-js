@@ -56,12 +56,14 @@ export function inspect(source: string, file: string, checkScript = false) {
   }
   const imports: string[] = [];
   let className = "";
+  let exportOffset = 0;
   for (const node of ast.statements) {
     if (ts.isClassDeclaration(node) && node.name &&
         node.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) &&
         !node.modifiers.some(m => m.kind === ts.SyntaxKind.DefaultKeyword)) {
       if (className) report(script.offset + node.getStart(), "SFC003", "Multiple exported component classes", "Keep one named component class per file.");
       className = node.name.text;
+      exportOffset = script.offset + node.modifiers.find(m => m.kind === ts.SyntaxKind.ExportKeyword)!.getStart(ast);
     }
     if (!ts.isImportDeclaration(node)) continue;
     const clause = node.importClause;
@@ -132,7 +134,7 @@ export function inspect(source: string, file: string, checkScript = false) {
   }
   const first = template.offset + template.text.length - template.text.trimStart().length;
   const origin = { file: file.split(/[\\/]/).pop(), offset: source.slice(0, first).split("\n").length - 1 };
-  return { className, imports, diagnostics, origin, template: template.text.trim(), style: style.text.trim(),
+  return { className, exportOffset, imports, diagnostics, origin, template: template.text.trim(), style: style.text.trim(),
     script: source.slice(0, script.offset).replace(/[^\r\n]/g, " ") + script.text };
 }
 
