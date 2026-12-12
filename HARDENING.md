@@ -1067,3 +1067,14 @@ Only the intended empty-comment cases changed. No new default tests.
   value for subsequent reads. A native Error with an unread V8 stack
   can retain its owner. Avoid touching user-defined stack accessors or
   silently discarding cached failures.
+
+### Module exports and keyboard events
+
+- Group direct exports by subsystem. All 23 runtime exports match. The
+  change in module order helps compression without a minifier change.
+  Keep key aliases indexed by the browser key and reuse the modifier
+  set. Check the literal key first, including legacy Esc and Del names.
+- Compared 141,032 combinations of names, keys and modifiers. No new CI
+  cases. 752 tests in 1.65 s. Standalone gzip 19,453 → 19,350 bytes
+  (raw +58). Local esbuild signal-only gzip 5,468 → 5,418 bytes. Neither
+  that probe nor a Component import included the scanner table.
