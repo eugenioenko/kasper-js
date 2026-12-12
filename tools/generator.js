@@ -115,3 +115,12 @@ export abstract class Expr {
 const { KErrorCode } = require("../src/types/error-codes.ts");
 emit("codes", "// Generated from error-codes.ts by pnpm generator.\n" +
   Object.entries(KErrorCode).map(([key, code]) => `export const ${key} = "${code}";\n`).join(""));
+
+// Resolve token references at build time while keeping names and spellings
+// available at runtime for the scanner.
+const { definitions } = require("../src/types/token.ts");
+emit("token-ids", [
+  "// Generated from token.ts by pnpm generator.",
+  ...definitions.map(([name], id) => `export const ${name} = ${id};`),
+  "",
+].join("\n"));

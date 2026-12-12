@@ -134,7 +134,7 @@ export class Token {
     line: number,
     col: number
   ) {
-    this.name = TokenType[type];
+    this.name = definitions[type]?.[0];
     this.type = type;
     this.lexeme = lexeme;
     this.literal = literal;
