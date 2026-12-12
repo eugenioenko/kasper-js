@@ -75,12 +75,30 @@ await compare(async (page, heap, cdp) => {
   const final = await cdp.send("Memory.getDOMCounters");
   // Holding an aborted child signal must not pin the unmounted app.
   await page.evaluate(() => {
+    // Keep a stalled guard and a manually cancelled request alive past
+    // teardown. Neither should keep its app reachable.
+    window.pending = new Promise(() => {});
+    class Waiting extends K.Component {
+      static template = '<router><route @path="*" @component="Page" @guard="wait"/></router>';
+      static $imports = { Page: K.Component };
+      wait() { return window.pending; }
+      request = this.resource(abort => {
+        window.signals.push(abort);
+        return window.pending;
+      });
+      onDestroy() { this.request.cancel(); }
+    }
+    const waiting = K.App({ root: document.body, registry: { "kasper-app": { component: Waiting } } });
+    window.waiting = new WeakRef(waiting);
     window.owner = new WeakRef(window.app);
     K.transpile("", {}, document.body);
     delete window.app;
   });
   await heap();
-  const retainedOwner = await page.evaluate(() => Number(!!window.owner.deref()));
-  return { ...timings, churnMs, churnHeapBytes, retainedOwner, nodes: final.nodes - initial.nodes,
+  const retained = await page.evaluate(() => ({
+    retainedOwner: Number(!!window.owner.deref()),
+    retainedWaiting: Number(!!window.waiting.deref()),
+  }));
+  return { ...timings, churnMs, churnHeapBytes, ...retained, nodes: final.nodes - initial.nodes,
     listeners: final.jsEventListeners - initial.jsEventListeners };
 });

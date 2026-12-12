@@ -48,24 +48,61 @@ export function navigate(path: string): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+function segments(path: string) {
+  return path.split("/").filter(Boolean);
+}
+
 export function matchPath(pattern: string, pathname: string): Record<string, string> | null {
   if (pattern === "*") return {};
-  const patternParts = pattern.split("/").filter(Boolean);
-  const pathParts = pathname.split("/").filter(Boolean);
+  const patternParts = segments(pattern);
+  const pathParts = segments(pathname);
   if (patternParts.length !== pathParts.length) return null;
   const params: Record<string, string> = {};
   for (let i = 0; i < patternParts.length; i++) {
-    if (patternParts[i].startsWith(":")) {
-      params[patternParts[i].slice(1)] = pathParts[i];
-    } else if (patternParts[i] !== pathParts[i]) {
-      return null;
-    }
+    const part = patternParts[i];
+    if (part[0] === ":") params[part.slice(1)] = pathParts[i];
+    else if (part !== pathParts[i]) return null;
   }
   return params;
 }
 
+// Stalled guards may outlive the router. Only this detached visit should
+// remain reachable from a guard's promise after cancellation.
+class Visit {
+  private route?: RouteConfig;
+  private parents?: readonly Guard[];
+
+  constructor(private router: Router, private routes: RouteConfig[]) {}
+
+  cancel() {
+    this.router = this.routes = this.route = this.parents = undefined;
+  }
+
+  async follow() {
+    const current = () => !!this.router && !this.router.$abortController.signal.aborted;
+    try {
+      const pathname = window.location.pathname;
+      let params: Record<string, string>;
+      this.route = this.routes.find(route => (params = matchPath(route.path, pathname)));
+      if (!this.route || !current()) return;
+      this.parents = this.route.parentGuards;
+      if (!current()) return;
+      for (let i = 0; i < (this.parents?.length ?? 0); i++) {
+        // Keep the guard itself out of the suspended frame, too.
+        if (!await Reflect.apply(this.parents[i], undefined, []) || !current()) return;
+      }
+      if (this.route?.guard && !await this.route.guard()) return;
+      if (current() && this.router.ref) {
+        this.router.transpiler?.mountComponent(this.route.component, this.router.ref as HTMLElement, params, current);
+      }
+    } catch (error) {
+      if (current()) handleError(error, "render", this.router);
+    } finally { this.cancel(); }
+  }
+}
+
 export class Router extends Component {
-  private navigation = 0;
+  private navigation?: Visit;
   private routes: RouteConfig[] = [];
 
   setRoutes(routes: RouteConfig[]): void {
@@ -73,31 +110,21 @@ export class Router extends Component {
   }
 
   onMount(): void {
-    window.addEventListener("popstate", () => this._navigate(), {
-      signal: this.$abortController.signal,
-    });
-    this._navigate();
+    const { signal } = this.$abortController;
+    if (signal.aborted) return;
+    const cancel = () => this.navigation?.cancel();
+    const go = () => {
+      cancel();
+      // Claim the visit before any route getter can redirect.
+      this.navigation = new Visit(this, this.routes);
+      void this.navigation.follow();
+    };
+    window.addEventListener("popstate", go, { signal: signal });
+    signal.addEventListener("abort", cancel, { once: true });
+    go();
   }
 
-  private async _navigate(): Promise<void> {
-    const id = ++this.navigation;
-    const current = () => id === this.navigation && !this.$abortController.signal.aborted;
-    const pathname = window.location.pathname;
-    for (const route of this.routes) {
-      const params = matchPath(route.path, pathname);
-      if (params === null) continue;
-      try {
-        for (const check of route.parentGuards ?? []) {
-          if (!await check() || !current()) return;
-        }
-        if (route.guard && !await route.guard()) return;
-        if (current() && this.ref) {
-          this.transpiler?.mountComponent(route.component, this.ref as HTMLElement, params, current);
-        }
-      } catch (error) {
-        if (current()) handleError(error, "render", this);
-      }
-      return;
-    }
+  onDestroy() {
+    this.navigation?.cancel();
   }
 }

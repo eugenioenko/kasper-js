@@ -713,3 +713,22 @@ Only the intended empty-comment cases changed. No new default tests.
   in 19,712 independent development and production comparisons. The 35
   error-lab cases, 747 tests and Node 24 generation check passed. Gzip
   19,448 → 19,351 bytes. A signal-only Rollup import dropped 30 bytes.
+
+### Stalled guards and resource cancellation
+
+- #130 passed in 75 s. A pending guard retained 25/25 discarded applications,
+  including sibling controls. Await inside a cancellable visit and release
+  route, guard and router references on navigation, destruction or abort.
+  Keep the initial parent guard list, guard receiver and microtask timing.
+  As declared, parentGuards uses indexed array order. An overridden custom
+  iterator on an array is no longer used.
+- Keeping manually canceled resource signals also retained 25/25 owners
+  via lazy exception stacks. Share cancellation handling with components.
+  The AbortError message is now "Operation aborted". Simplified the
+  render-time handler warning without removing the check.
+- Review caught redirects from route property getters, replaced parent
+  lists and suppressed abort events. Chromium now retains zero owners in
+  five routing and eight resource probes, including never-settling guards.
+  Added a combined check to the optional render benchmark and extended
+  two existing tests. Chromium and Firefox races, stress retention, type
+  checks, lint and 747 tests passed. Production gzip 19,435 bytes.

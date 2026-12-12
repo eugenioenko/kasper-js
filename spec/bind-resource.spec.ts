@@ -130,6 +130,7 @@ it("aborts stale requests and ignores late completion after teardown", async () 
   expect(request.loading).toBe(true);
   id.value++;
   expect(jobs[0].abort.aborted).toBe(true);
+  expect(jobs[0].abort.reason.name).toBe("AbortError");
   jobs[1].resolve(2);
   await Promise.resolve();
   jobs[0].resolve(1);

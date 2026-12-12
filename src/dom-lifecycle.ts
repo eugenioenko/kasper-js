@@ -1,3 +1,4 @@
+import { abortOwner } from "./abort";
 import { refreshComponent, type Component } from "./component";
 import type { Boundary } from "./boundary";
 import { observeResult, handleError } from "./error-handler";
@@ -50,14 +51,6 @@ export function refreshChildren(child: BoundNode | null, end?: Node) {
     refreshNode(child);
     child = next;
   }
-}
-
-// V8 may keep every receiver on the call stack reachable via signal.reason.
-// Resolve the lazy stack before sharing a fresh cancellation with listeners.
-export function abortOwner(owner?: AbortController) {
-  const reason = new DOMException("Component destroyed", "AbortError");
-  try { void reason.stack; } catch { /* custom stack formatter */ }
-  owner?.abort(reason);
 }
 
 export function destroyInstance(node: BoundNode) {
