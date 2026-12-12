@@ -1,75 +1,11 @@
-export declare enum TokenType {
-    Eof = 0,
-    Panic = 1,
-    Ampersand = 2,
-    AtSign = 3,
-    Caret = 4,
-    Comma = 5,
-    Dollar = 6,
-    Dot = 7,
-    Hash = 8,
-    LeftBrace = 9,
-    LeftBracket = 10,
-    LeftParen = 11,
-    Percent = 12,
-    Pipe = 13,
-    RightBrace = 14,
-    RightBracket = 15,
-    RightParen = 16,
-    Semicolon = 17,
-    Slash = 18,
-    Star = 19,
-    Arrow = 20,
-    Bang = 21,
-    BangEqual = 22,
-    BangEqualEqual = 23,
-    Colon = 24,
-    Equal = 25,
-    EqualEqual = 26,
-    EqualEqualEqual = 27,
-    Greater = 28,
-    GreaterEqual = 29,
-    Less = 30,
-    LessEqual = 31,
-    Minus = 32,
-    MinusEqual = 33,
-    MinusMinus = 34,
-    PercentEqual = 35,
-    Plus = 36,
-    PlusEqual = 37,
-    PlusPlus = 38,
-    Question = 39,
-    QuestionDot = 40,
-    QuestionQuestion = 41,
-    SlashEqual = 42,
-    StarEqual = 43,
-    DotDot = 44,
-    DotDotDot = 45,
-    LessEqualGreater = 46,
-    Identifier = 47,
-    Template = 48,
-    String = 49,
-    Number = 50,
-    LeftShift = 51,
-    RightShift = 52,
-    Pipeline = 53,
-    Tilde = 54,
-    And = 55,
-    Const = 56,
-    Debug = 57,
-    False = 58,
-    In = 59,
-    Instanceof = 60,
-    New = 61,
-    Null = 62,
-    Undefined = 63,
-    Of = 64,
-    Or = 65,
-    True = 66,
-    Typeof = 67,
-    Void = 68,
-    With = 69
-}
+declare const names: readonly ["Eof", "Panic", "Ampersand", "AtSign", "Caret", "Comma", "Dollar", "Dot", "Hash", "LeftBrace", "LeftBracket", "LeftParen", "Percent", "Pipe", "RightBrace", "RightBracket", "RightParen", "Semicolon", "Slash", "Star", "Arrow", "Bang", "BangEqual", "BangEqualEqual", "Colon", "Equal", "EqualEqual", "EqualEqualEqual", "Greater", "GreaterEqual", "Less", "LessEqual", "Minus", "MinusEqual", "MinusMinus", "PercentEqual", "Plus", "PlusEqual", "PlusPlus", "Question", "QuestionDot", "QuestionQuestion", "SlashEqual", "StarEqual", "DotDot", "DotDotDot", "LessEqualGreater", "Identifier", "Template", "String", "Number", "LeftShift", "RightShift", "Pipeline", "Tilde", "And", "Const", "Debug", "False", "In", "Instanceof", "New", "Null", "Undefined", "Of", "Or", "True", "Typeof", "Void", "With"];
+type Index = Extract<keyof typeof names, `${number}`>;
+type TokenIds = {
+    [I in Index as typeof names[I]]: I extends `${infer N extends number}` ? N : never;
+};
+export type TokenName = keyof TokenIds;
+export type TokenType = TokenIds[TokenName];
+export declare const TokenType: TokenIds & Record<number, "Eof" | "Panic" | "Ampersand" | "AtSign" | "Caret" | "Comma" | "Dollar" | "Dot" | "Hash" | "LeftBrace" | "LeftBracket" | "LeftParen" | "Percent" | "Pipe" | "RightBrace" | "RightBracket" | "RightParen" | "Semicolon" | "Slash" | "Star" | "Arrow" | "Bang" | "BangEqual" | "BangEqualEqual" | "Colon" | "Equal" | "EqualEqual" | "EqualEqualEqual" | "Greater" | "GreaterEqual" | "Less" | "LessEqual" | "Minus" | "MinusEqual" | "MinusMinus" | "PercentEqual" | "Plus" | "PlusEqual" | "PlusPlus" | "Question" | "QuestionDot" | "QuestionQuestion" | "SlashEqual" | "StarEqual" | "DotDot" | "DotDotDot" | "LessEqualGreater" | "Identifier" | "Template" | "String" | "Number" | "LeftShift" | "RightShift" | "Pipeline" | "Tilde" | "And" | "Const" | "Debug" | "False" | "In" | "Instanceof" | "New" | "Null" | "Undefined" | "Of" | "Or" | "True" | "Typeof" | "Void" | "With">;
 export declare class Token {
     name: string;
     line: number;
@@ -82,3 +18,4 @@ export declare class Token {
 }
 export declare const WhiteSpaces: readonly [" ", "\n", "\t", "\r"];
 export declare const SelfClosingTags: string[];
+export {};

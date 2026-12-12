@@ -1,4 +1,4 @@
-import { TokenType } from "./types/token";
+import { TokenType, type TokenName } from "./types/token";
 
 export function isDigit(char: string): boolean {
   return char >= "0" && char <= "9";
@@ -18,6 +18,6 @@ export function capitalize(word: string): string {
   return word.charAt(0).toUpperCase() + word.substring(1).toLowerCase();
 }
 
-export function isKeyword(word: keyof typeof TokenType): boolean {
+export function isKeyword(word: TokenName): boolean {
   return TokenType[word] >= TokenType.And;
 }

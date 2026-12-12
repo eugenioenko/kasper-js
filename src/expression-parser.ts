@@ -67,16 +67,6 @@ export class ExpressionParser {
     throw new KasperError(code, args, { line: token.line, col: token.col, source: this.source });
   }
 
-  private synchronize(): void {
-    do {
-      if (this.check(TokenType.Semicolon) || this.check(TokenType.RightBrace)) {
-        this.advance();
-        return;
-      }
-      this.advance();
-    } while (!this.eof());
-  }
-
   public foreach(tokens: Token[]): Expr.Expr {
     this.current = 0;
     this.tokens = tokens;

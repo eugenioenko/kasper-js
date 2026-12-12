@@ -1,86 +1,105 @@
-export enum TokenType {
+// Order defines the numeric IDs exposed by Scanner. Keep keywords last.
+const names = [
   // Parser Tokens
-  Eof,
-  Panic,
+  "Eof",
+  "Panic",
 
   // Single Character Tokens
-  Ampersand,
-  AtSign,
-  Caret,
-  Comma,
-  Dollar,
-  Dot,
-  Hash,
-  LeftBrace,
-  LeftBracket,
-  LeftParen,
-  Percent,
-  Pipe,
-  RightBrace,
-  RightBracket,
-  RightParen,
-  Semicolon,
-  Slash,
-  Star,
+  "Ampersand",
+  "AtSign",
+  "Caret",
+  "Comma",
+  "Dollar",
+  "Dot",
+  "Hash",
+  "LeftBrace",
+  "LeftBracket",
+  "LeftParen",
+  "Percent",
+  "Pipe",
+  "RightBrace",
+  "RightBracket",
+  "RightParen",
+  "Semicolon",
+  "Slash",
+  "Star",
 
   // One Or Two Character Tokens
-  Arrow,
-  Bang,
-  BangEqual,
-  BangEqualEqual,
-  Colon,
-  Equal,
-  EqualEqual,
-  EqualEqualEqual,
-  Greater,
-  GreaterEqual,
-  Less,
-  LessEqual,
-  Minus,
-  MinusEqual,
-  MinusMinus,
-  PercentEqual,
-  Plus,
-  PlusEqual,
-  PlusPlus,
-  Question,
-  QuestionDot,
-  QuestionQuestion,
-  SlashEqual,
-  StarEqual,
-  DotDot,
-  DotDotDot,
-  LessEqualGreater,
+  "Arrow",
+  "Bang",
+  "BangEqual",
+  "BangEqualEqual",
+  "Colon",
+  "Equal",
+  "EqualEqual",
+  "EqualEqualEqual",
+  "Greater",
+  "GreaterEqual",
+  "Less",
+  "LessEqual",
+  "Minus",
+  "MinusEqual",
+  "MinusMinus",
+  "PercentEqual",
+  "Plus",
+  "PlusEqual",
+  "PlusPlus",
+  "Question",
+  "QuestionDot",
+  "QuestionQuestion",
+  "SlashEqual",
+  "StarEqual",
+  "DotDot",
+  "DotDotDot",
+  "LessEqualGreater",
 
   // Literals
-  Identifier,
-  Template,
-  String,
-  Number,
+  "Identifier",
+  "Template",
+  "String",
+  "Number",
 
   // One Or Two Character Tokens (bitwise shifts)
-  LeftShift,
-  RightShift,
-  Pipeline,
-  Tilde,
+  "LeftShift",
+  "RightShift",
+  "Pipeline",
+  "Tilde",
 
   // Keywords
-  And,
-  Const,
-  Debug,
-  False,
-  In,
-  Instanceof,
-  New,
-  Null,
-  Undefined,
-  Of,
-  Or,
-  True,
-  Typeof,
-  Void,
-  With,
+  "And",
+  "Const",
+  "Debug",
+  "False",
+  "In",
+  "Instanceof",
+  "New",
+  "Null",
+  "Undefined",
+  "Of",
+  "Or",
+  "True",
+  "Typeof",
+  "Void",
+  "With",
+] as const;
+
+type Index = Extract<keyof typeof names, `${number}`>;
+type TokenIds = {
+  [I in Index as typeof names[I]]: I extends `${infer N extends number}` ? N : never;
+};
+export type TokenName = keyof TokenIds;
+export type TokenType = TokenIds[TokenName];
+
+// Keep both enum lookups without emitting a separate assignment per token.
+function tokenTable() {
+  const table: Record<string, string | number> = {};
+  names.forEach((name, i) => {
+    table[name] = i;
+    table[i] = name;
+  });
+  return table as TokenIds & Record<number, TokenName>;
 }
+export const TokenType = tokenTable();
 
 export class Token {
   public name: string;
