@@ -4,6 +4,7 @@ import { inspect } from "../../packages/vite-plugin-kasper/dist/inspect.js";
 export function compile(files) {
   const modules = {};
   const diagnostics = [];
+  const warnings = [];
   for (const [file, source] of Object.entries(files)) {
     const sfc = file.endsWith(".kasper");
     if (file.endsWith(".css")) {
@@ -12,6 +13,7 @@ export function compile(files) {
     }
     const info = sfc && inspect(source, file);
     if (info) diagnostics.push(...info.diagnostics);
+    if (info) warnings.push(...info.warnings);
     // Retain imports referenced exclusively from template expressions.
     const input = info
       ? info.script +
@@ -44,8 +46,9 @@ export function compile(files) {
       name: info?.className,
       template: info?.template,
       style: info?.style,
+      scope: info?.scope,
       origin: info?.origin,
     };
   }
-  return { modules, diagnostics };
+  return { modules, diagnostics, warnings };
 }

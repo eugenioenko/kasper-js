@@ -53,3 +53,26 @@ test("records template offset and filename for development runtime diagnostics",
   const { origin } = inspect("\n<template>\n  <div>Hello</div>\n</template>\n<script>export class MyApp {}</script>", "/app/src/MyApp.kasper");
   assert.deepEqual(origin, { file: "MyApp.kasper", offset: 2 });
 });
+
+test("keeps local names and template imports in scope, flags mistakes without errors", () => {
+  const info = inspect(`<template>
+    <p @each="item with i of items">{{i}} {{format(item)}} {{typo}}</p>
+    <input @bind="name.value" />
+  </template>
+  <script>
+    import { format, unused } from "./lib";
+    export class Form { items = []; name = null; }
+  </script>`, "Form.kasper");
+  assert.deepEqual(info.diagnostics, []);
+  assert.deepEqual(info.warnings.map(w => [w.code, w.line]), [["W001", 2],["W003",3],["W002",6]]);
+});
+
+test("scoping uses stable file identities and leaves regular styles alone", () => {
+  const source = '<script>export class Box {}</script><style scoped>.card {color:red}</style>';
+  const a = inspect(source,"a.kasper");
+  assert.ok(a.scope);
+  assert.match(a.style, /@scope .*card/s);
+  assert.equal(a.scope,inspect(source.replace("red","blue"),"a.kasper").scope);
+  assert.notEqual(a.scope,inspect(source,"b.kasper").scope);
+  assert.equal(inspect(source.replace(" scoped",""),"a.kasper").style, ".card {color:red}");
+});

@@ -16,6 +16,7 @@ function transformKasper(result, hotId) {
 })();`);
     }
     parts.push(`${className}.template = ${JSON.stringify(template)};`);
+    parts.push(`${className}.$scope = ${JSON.stringify(result.scope)};`);
     parts.push(`if (import.meta.env.DEV) ${className}.$source = ${JSON.stringify(result.origin)};`);
     if (imports.length > 0) {
         parts.push(`${className}.$imports = { ${imports.join(", ")} };`);
@@ -36,9 +37,11 @@ if (import.meta.hot) {
 }
 export default function kasper(options = {}) {
     let hot = false;
+    let development = false;
     return {
         name: "vite-plugin-kasper",
         configResolved(config) {
+            development = config.command === "serve";
             hot = config.command === "serve" && config.server.hmr !== false && options.hmr !== false;
         },
         resolveId(id) {
@@ -53,6 +56,9 @@ export default function kasper(options = {}) {
             if (!id.endsWith(".kasper"))
                 return;
             const result = inspect(source, id);
+            if (development)
+                for (const warning of result.warnings)
+                    this.warn(formatDiagnostic(warning));
             const issue = result.diagnostics[0];
             if (issue)
                 this.error(formatDiagnostic(issue), { line: issue.line, column: issue.column - 1 });

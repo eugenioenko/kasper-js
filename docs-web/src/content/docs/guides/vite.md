@@ -146,3 +146,13 @@ for external subscriptions and timers.
 Syntax errors leave the last working component visible under Vite's overlay.
 Save a correction to resume. To opt out, use `kasper({ hmr: false })` in
 the Vite plugin list. Production builds exclude the hot replacement engine.
+
+## Development warnings
+
+The dev server and playground surface possible mistakes without stopping the preview. Run `kasper-check --warnings --json src` for the same locations, source excerpts and suggestions in scripts. Only errors set a failing status. Omit `--warnings` to request errors alone.
+
+| Code | What to check |
+| --- | --- |
+| W001 | A template name has no matching local, field, method or import. Check spelling first. Inherited fields, parent scope and custom globals can still resolve at runtime. |
+| W002 | An imported value appears unused in both the script and template. Check registration and side effects before removing it. |
+| W003 | Pass a signal directly to @bind and remove overlapping @value or @checked bindings. |
