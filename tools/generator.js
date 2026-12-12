@@ -1,4 +1,4 @@
-let fs = require("fs");
+const fs = require("node:fs");
 
 const NodeAST = {
   Element: [
@@ -14,6 +14,7 @@ const NodeAST = {
 };
 
 const ExpressionAST = {
+  ArrowFunction: ["params: Token[]", "body: Expr"],
   Assign: ["name: Token", "value: Expr"],
   Binary: ["left: Expr", "operator: Token", "right: Expr"],
   Call: ["callee: Expr", "paren: Token", "args: Expr[]"],
@@ -26,10 +27,12 @@ const ExpressionAST = {
   Logical: ["left: Expr", "operator: Token", "right: Expr"],
   List: ["value: Expr[]"],
   Literal: ["value: any"],
-  New: ["clazz: Expr"],
+  New: ["clazz: Expr", "args: Expr[]"],
   NullCoalescing: ["left: Expr", "right: Expr"],
-  Postfix: ["name: Token", "increment: number"],
+  Postfix: ["entity: Expr", "increment: number"],
   Set: ["entity: Expr", "key: Expr", "value: Expr"],
+  Pipeline: ["left: Expr", "right: Expr"],
+  Spread: ["value: Expr"],
   Template: ["value: string"],
   Ternary: ["condition: Expr", "thenExpr: Expr", "elseExpr: Expr"],
   Typeof: ["value: Expr"],
@@ -38,107 +41,64 @@ const ExpressionAST = {
   Void: ["value: Expr"],
 };
 
-function generateNodeAST(baseClass, AST, filename, imports = "") {
-  let file =
-    imports +
-    `export abstract class ${baseClass} {
-    public line: number;
-    public type: string;
-    public abstract accept<R>(visitor: ${baseClass}Visitor<R>, parent?: Node): R;
-}\n\n`;
-
-  file += `export interface ${baseClass}Visitor<R> {\n`;
-  Object.keys(AST).forEach((name) => {
-    file += `    visit${name}${baseClass}(${baseClass.toLowerCase()}: ${name}, parent?: Node): R;\n`;
-  });
-  file += "}\n\n";
-
-  Object.keys(AST).forEach((name) => {
-    const syntax = AST[name];
-    file += `export class ${name} extends ${baseClass} {\n`;
-    syntax.forEach((member) => {
-      file += "    public " + member + ";\n";
-    });
-    file += `\n    constructor(${syntax.join(
-      ", "
-    )}, line: number = 0) {\n        super();\n`;
-    file += `        this.type = '${name.toLowerCase()}';\n`;
-    syntax.forEach((member) => {
-      const name = member.split(": ")[0];
-      file += "        this." + name + " = " + name + ";\n";
-    });
-    file += "        this.line = line;\n";
-    file += "    }\n";
-    file += `
-    public accept<R>(visitor: ${baseClass}Visitor<R>, parent?: Node): R {
-        return visitor.visit${name}${baseClass}(this, parent);
-    }\n`;
-    file += `
-    public toString(): string {
-        return '${baseClass}.${name}';
-    }\n`;
-    file += "}\n\n";
-  });
-
-  fs.writeFile(`src/types/${filename}.ts`, file, function (err, data) {
-    if (err) console.log(err);
-    console.log(`${filename}.ts generated`);
-  });
+// Keep public field order, including the trailing optional-call flag.
+function generateConstructor(name, fields, node) {
+  const args = [...fields, node ? "line: number = 0" : "line: number"];
+  const declarations = fields.map(field => "    public " + field + ";");
+  if (name === "Call") {
+    declarations.push("    public optional: boolean;");
+    args.push("optional = false");
+  }
+  const lines = [...declarations, "", `    constructor(${args.join(", ")}) {`, "        super();"];
+  if (node) lines.push(`        this.type = '${name.toLowerCase()}';`);
+  for (const arg of args) {
+    const field = arg.split(/[: ]/)[0];
+    lines.push(`        this.${field} = ${field};`);
+  }
+  return lines.join("\n") + "\n    }\n";
 }
 
-function generateExpressionAST(baseClass, AST, filename, imports = "") {
-  let file =
-    imports +
-    `export abstract class ${baseClass} {
+function generate(base, schema, filename, header) {
+  const node = base === "KNode";
+  const parent = node ? ", parent?: Node" : "";
+  const accept = `accept<R>(visitor: ${base}Visitor<R>${parent}): R`;
+  const indent = node ? "    " : "  ";
+  let file = header + `${indent}public abstract ${accept};\n}\n\n`;
+  if (!node) file += "// tslint:disable-next-line\n";
+  file += `export interface ${base}Visitor<R> {\n`;
+  for (const name of Object.keys(schema)) {
+    file += `    visit${name}${base}(${base.toLowerCase()}: ${name}${parent}): R;\n`;
+  }
+  file += "}\n\n";
+  for (const [name, fields] of Object.entries(schema)) {
+    file += `export class ${name} extends ${base} {\n${generateConstructor(name, fields, node)}
+${indent}public ${accept} {
+${indent}    return visitor.visit${name}${base}(this${node ? ", parent" : ""});
+${indent}}
+
+${indent}public toString(): string {
+${indent}    return '${base}.${name}';
+${indent}}
+}
+
+`;
+  }
+  const path = `src/types/${filename}.ts`;
+  if (process.argv.includes("--check")) {
+    if (file !== fs.readFileSync(path, "utf8").replaceAll("\r\n", "\n")) throw Error(`Run pnpm generator to update ${path}`);
+  } else fs.writeFileSync(path, file);
+}
+
+generate("KNode", NodeAST, "nodes", `export abstract class KNode {
+    public line: number;
+    public type: string;
+`);
+
+generate("Expr", ExpressionAST, "expressions", `import { Token, TokenType } from './token';
+
+export abstract class Expr {
   public result: any;
   public line: number;
   // tslint:disable-next-line
   constructor() { }
-  public abstract accept<R>(visitor: ${baseClass}Visitor<R>): R;
-}\n\n`;
-
-  file += `// tslint:disable-next-line\nexport interface ${baseClass}Visitor<R> {\n`;
-  Object.keys(AST).forEach((name) => {
-    file += `    visit${name}${baseClass}(${baseClass.toLowerCase()}: ${name}): R;\n`;
-  });
-  file += "}\n\n";
-
-  Object.keys(AST).forEach((name) => {
-    const syntax = AST[name];
-    file += `export class ${name} extends ${baseClass} {\n`;
-    syntax.forEach((member) => {
-      file += "    public " + member + ";\n";
-    });
-    file += `\n    constructor(${syntax.join(
-      ", "
-    )}, line: number) {\n        super();\n`;
-    syntax.forEach((member) => {
-      const name = member.split(": ")[0];
-      file += "        this." + name + " = " + name + ";\n";
-    });
-    file += "        this.line = line;\n";
-    file += "    }\n";
-    file += `
-  public accept<R>(visitor: ${baseClass}Visitor<R>): R {
-      return visitor.visit${name}${baseClass}(this);
-  }\n`;
-    file += `
-  public toString(): string {
-      return '${baseClass}.${name}';
-  }\n`;
-    file += "}\n\n";
-  });
-
-  fs.writeFile(`src/types/${filename}.ts`, file, function (err, data) {
-    if (err) console.log(err);
-    console.log(`${filename}.ts generated`);
-  });
-}
-
-generateNodeAST("KNode", NodeAST, "nodes");
-generateExpressionAST(
-  "Expr",
-  ExpressionAST,
-  "expressions",
-  `import { Token, TokenType } from './token';\n\n`
-);
+`);

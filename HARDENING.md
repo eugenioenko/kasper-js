@@ -584,3 +584,13 @@ Only the intended empty-comment cases changed. No new default tests.
 - A pending loader retained its first detached host through the inlined
   unsubscribe closure in the production bundle. Binding Set.delete directly
   released all 400 tracked references before settlement, previously 3 held.
+
+### Syntax tree generation
+
+- #121 passed in 62 s. Running the old generator would drop arrow,
+  pipeline and spread nodes plus constructor arguments and the optional
+  call flag, and revert postfix targets to names. Generate both visitor
+  families together and fail CI on drift. The check took 23 ms locally.
+  Regeneration leaves both sources and all compiled files byte-identical.
+- Review rejected a first attempt to generalize the parent parameter of
+  accept. Existing custom nodes must still type-check.

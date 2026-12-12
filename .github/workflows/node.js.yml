@@ -34,6 +34,7 @@ jobs:
         run: |
           pnpm exec playwright install --only-shell chromium &
           browsers=$!
+          node tools/generator.js --check
           pnpm build
           # Browser checks run in parallel against this tracked distribution.
           git diff --exit-code --stat -- dist/kasper.min.js
