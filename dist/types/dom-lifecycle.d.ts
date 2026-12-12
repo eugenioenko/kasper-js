@@ -23,6 +23,8 @@ export declare function refreshChildren(child: BoundNode | null, end?: Node): vo
 export declare function destroyInstance(node: BoundNode, bindings?: Bindings): void;
 export declare function detach(node: Node, expected?: Node): void;
 export declare function removeNode(node: Node): void;
+export declare const retiring: Node[];
+export declare function destroyNodes(nodes: BoundNode[]): void;
 export declare function destroyNode(node: BoundNode): void;
 export declare function parentMethods(node: Node): ParentNode & {
     moveBefore?(child: Node, before: Node | null): void;

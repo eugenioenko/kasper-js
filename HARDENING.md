@@ -1078,3 +1078,21 @@ Only the intended empty-comment cases changed. No new default tests.
   cases. 752 tests in 1.65 s. Standalone gzip 19,453 → 19,350 bytes
   (raw +58). Local esbuild signal-only gzip 5,468 → 5,418 bytes. Neither
   that probe nor a Component import included the scanner table.
+
+### Retiring containers and replacement ownership
+
+- #152 passed both jobs in 86 s overall. Preserve the latest mount before
+  and after teardown, including a native disconnection during replacement.
+  Share that check across template, manual and lazy rendering. A failed
+  root disposes the host too. Reserve visited nodes until sibling hooks
+  finish, then allow explicit reuse. A custom element moved during that
+  window retries its connection in a microtask.
+- One regression exercises an exiting child, its previous sibling and
+  their live parent. Chromium and Firefox probes reduced escaped watchers
+  from three to zero. Checked first connection, reconnect, failure rollback,
+  lazy fallback, detached reuse and mixed runtime forms. A widget moved
+  during its own initial onMount remains a separate case.
+- 753 tests in 1.76 s. Sampled 1k keyed clear 7.9 → 8.3 ms, churn
+  39.8 → 41 ms. No retained owners, nodes or listeners. The temporary
+  array costs one reference per visited node during teardown. Gzip
+  19,452 bytes. Keep the existing 19 KiB gate.

@@ -1,4 +1,5 @@
 import type { Component, ComponentClass, ComponentRegistry } from "./component";
+import { retiring } from "./dom-lifecycle";
 import { bootstrap } from "./kasper";
 import { signal, type Signal } from "./signal";
 
@@ -10,7 +11,7 @@ export interface ElementOptions {
 
 /** Adapt a component to the native Custom Elements registry in a browser. */
 export function kasperElement(component: ComponentClass, options: ElementOptions = {}): typeof HTMLElement {
-  const names = [...new Set(options.attributes ?? [])];
+  const names = [...new Set(options.attributes)];
   return class extends HTMLElement {
     static observedAttributes = names;
     private app?: Component;
@@ -19,6 +20,7 @@ export function kasperElement(component: ComponentClass, options: ElementOptions
 
     connectedCallback() {
       if (this.mounting || !this.isConnected) return;
+      if (retiring.includes(this)) return queueMicrotask(() => this.connectedCallback());
       // An enclosing app can tear down our host before disconnect settles.
       if (this.app && !this.app.$abortController.signal.aborted) return;
       this.mounting = true;

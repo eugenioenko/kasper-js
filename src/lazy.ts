@@ -1,4 +1,5 @@
-import { type BoundNode, bindingsFor, parentNode, replaceChildren, destroyInstance, destroyNode, removeNode, trackEffect } from "./dom-lifecycle";
+import { type BoundNode, bindingsFor, parentNode, destroyNode, removeNode, trackEffect } from "./dom-lifecycle";
+import { clear } from "./mount";
 import { weak, handleError } from "./error-handler";
 import type { ReuseOwner } from "./keyed";
 import type { Scope } from "./scope";
@@ -92,10 +93,7 @@ export function mountLazy(
     }
     if (cls) {
       try {
-        destroyInstance(element);
-        owner.destroy(element);
-        replaceChildren(element);
-        if (!attached()) return;
+        if (!clear(owner, element, undefined, true) || !attached()) return;
         render(cls, false, attached);
         attached();
         return;

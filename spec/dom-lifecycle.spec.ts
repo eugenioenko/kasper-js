@@ -243,6 +243,29 @@ it("keeps the latest root mounted from a teardown hook", () => {
   expect([root.textContent, ...calls]).toEqual(["last", "last"]);
 });
 
+it("allows a takeover of a live parent without reviving retiring hosts", () => {
+  const root = document.createElement("div"), tick = signal(0), seen = vi.fn();
+  class Next extends Component {
+    static template = "new";
+    onMount() { this.watch(tick, seen); }
+  }
+  class Child extends Component {
+    onDestroy() {
+      for (const target of [this.ref, this.ref.previousSibling, this.ref.parentNode]) {
+        App({ root: target as HTMLElement, registry: { "kasper-app": { component: Next } } });
+      }
+    }
+  }
+  class Parent extends Component { static template = "<i/><x-child/>old"; }
+  const registry = { "kasper-app": { component: Parent }, "x-child": { component: Child } };
+  App({ root, registry }).render();
+  expect(root.textContent).toBe("new");
+  App({ root, registry });
+  transpile("", {}, root);
+  tick.value++;
+  expect(seen).not.toHaveBeenCalled();
+});
+
 it("keeps pending DOM writes and failures in their own app during another mount", async () => {
   const n = signal(0), failed = vi.fn();
   class Reader extends Component {
