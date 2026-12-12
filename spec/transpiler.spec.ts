@@ -1,3 +1,4 @@
+import type { Element, Attribute } from "../src/types/nodes";
 import { Component } from "../src/component";
 import { TemplateParser } from "../src/template-parser";
 import { Transpiler } from "../src/transpiler";
@@ -23,19 +24,21 @@ function transpile(
 
 describe("Transpiler", () => {
   describe("transpile()", () => {
-    it("returns the container element", () => {
-      const container = makeContainer();
-      const parser = new TemplateParser();
-      const transpiler = new Transpiler();
-      const result = transpiler.transpile(parser.parse("<div></div>"), {}, container);
-      expect(result).toBe(container);
-    });
-
-    it("clears container before rendering", () => {
-      const container = makeContainer();
-      container.innerHTML = "<span>old</span>";
-      transpile("<div></div>", {}, container);
-      expect(container.querySelector("span")).toBeNull();
+    it("revisits edited template nodes and replaces the old children", () => {
+      const container = makeContainer(), parser = new TemplateParser();
+      const renderer = new Transpiler();
+      const visit = vi.spyOn(renderer, "visitElementKNode");
+      const nodes = parser.parse('<div title="old"/>') as Element[];
+      expect(renderer.transpile(nodes, {}, container)).toBe(container);
+      const attr = nodes[0].attributes[0] as Attribute;
+      attr.name = "@if";
+      attr.value = "false";
+      renderer.transpile(nodes, {}, container);
+      expect(container.querySelector("div")).toBeNull();
+      attr.value = "true";
+      renderer.transpile(nodes, {}, container);
+      expect(visit).toHaveBeenCalledTimes(2);
+      expect(container.firstElementChild?.hasAttribute("title")).toBe(false);
     });
   });
 
