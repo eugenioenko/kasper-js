@@ -125,7 +125,8 @@ async function check(engine) {
       }
       class AsyncHost extends Component {
         static template = '<my-async @if="visible.value"/>' +
-          '<form><input name="removeChild"/><x-lazy @:fail="true"/></form><x-lazy @:id="1"/>';
+          '<form><input name="appendChild"/><input name="insertBefore"/><input name="removeChild"/>' +
+          '<x-lazy @if="true" @:fail="true"/></form><x-lazy @:id="1"/>';
         visible = signal(true);
         onError(error) { mounted.push(error.message); }
       }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { Boundary } from "../src/boundary";
+import { append, Boundary } from "../src/boundary";
 
 describe("Boundary", () => {
   it("creates start and end markers in parent", () => {
@@ -16,7 +16,7 @@ describe("Boundary", () => {
     const parent = document.createElement("div");
     const b = new Boundary(parent, "test");
     const span = document.createElement("span");
-    b.insert(span);
+    append(b, span);
     
     expect(parent.childNodes).toHaveLength(3);
     expect(parent.childNodes[1]).toBe(span);
@@ -29,17 +29,11 @@ describe("Boundary", () => {
   });
 
   it("accepts another Boundary as parent (nested boundaries)", () => {
-    // Bug: Boundary constructor called parent.appendChild() assuming a real DOM node.
-    // When void+@if passes a Boundary as parent to a child @each, a nested Boundary
-    // was created with a Boundary parent — throwing "parent.appendChild is not a function".
     const dom = document.createElement("div");
     const outer = new Boundary(dom, "if");
-    // Should not throw — inner boundary must use outer.insert() instead of appendChild
-    expect(() => new Boundary(outer, "each")).not.toThrow();
-
     const inner = new Boundary(outer, "each");
     const span = document.createElement("span");
-    inner.insert(span);
+    append(inner, span);
 
     // span should be inside the outer boundary (before outer's end marker)
     const outerNodes = outer.nodes();
@@ -52,8 +46,8 @@ describe("Boundary", () => {
     parent.appendChild(before);
     
     const b = new Boundary(parent, "test");
-    b.insert(document.createElement("span"));
-    b.insert(document.createElement("div"));
+    append(b, document.createElement("span"));
+    append(b, document.createElement("div"));
     
     const after = document.createTextNode("after");
     parent.appendChild(after);

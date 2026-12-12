@@ -1,17 +1,36 @@
 import type { Component } from "./component";
 import { syncMount, isPending } from "./scheduler";
 import { isQueued } from "./signal";
-import { detach, destroyNode, type BoundNode } from "./dom-lifecycle";
+import { detach, destroyNode, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
 
 // Structural directives render into a range between comments, while
 // ordinary children render into a DOM node.
 export type RenderParent = Node | Boundary;
 
+// Named controls can shadow appendChild and insertBefore on a form.
+export function append(parent: RenderParent, node: Node) {
+  if (parent instanceof Boundary) {
+    const target = parent.parent;
+    if (target) Node.prototype.insertBefore.call(target, node, parent.end);
+  } else if (parent) Node.prototype.appendChild.call(parent, node);
+}
+
 export class Boundary {
   readonly start: Comment & BoundNode;
-  disposed = false;
+  private refresh?: () => void;
   private clearing = false;
   readonly end: Comment;
+
+  get disposed() { return this.start.$kasperEffects === null; }
+
+  // A child mount can tear down the entire range before setup returns.
+  // Use the marker's normal binding list for both refresh and disposal.
+  track(stop: Binding) {
+    if (this.disposed) return stop();
+    this.start.$kasperEnd = this.end;
+    this.refresh = stop.run;
+    trackEffect(this.start, stop);
+  }
 
   // A structural update may still be in the signal queue (including an
   // earlier write in the same batch) or waiting for its DOM commit.
@@ -20,17 +39,15 @@ export class Boundary {
     // update is already waiting to replace it.
     if (this.disposed || this.clearing) return this;
     if (syncMount) return;
-    if (isPending(this.owner, this) || isQueued(this.start.$kasperRefresh)) return this;
+    if (isPending(this.owner, this) || isQueued(this.refresh)) return this;
     return this.outer?.blocker;
   }
 
   constructor(parent: RenderParent, label: string = "boundary", readonly outer?: Boundary, readonly owner?: Component) {
     this.start = document.createComment(`${label}-start`);
     this.end = document.createComment(`${label}-end`);
-    for (const marker of [this.start, this.end]) {
-      if (parent instanceof Boundary) parent.insert(marker);
-      else parent.appendChild(marker);
-    }
+    append(parent, this.start);
+    append(parent, this.end);
   }
 
   // Hooks may write signals read by the subtree being removed. Keyed
@@ -48,10 +65,6 @@ export class Boundary {
       for (const child of nodes) destroyNode(child);
       for (const child of nodes) if (child.parentNode === parent) detach(child);
     });
-  }
-
-  public insert(node: Node): void {
-    this.end.parentNode?.insertBefore(node, this.end);
   }
 
   public nodes(): Node[] {

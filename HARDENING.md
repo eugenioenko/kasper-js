@@ -787,3 +787,22 @@ Only the intended empty-comment cases changed. No new default tests.
   live owners. Keeping raw thrown errors externally can still retain V8
   stacks. Chromium 5k events took 12.8 → 12.9 ms. Type checking, lint,
   748 tests and 35 error-lab cases passed. Gzip 19,447 bytes.
+
+### Structural binding storage and insertion
+
+- #134 passed in 66 s. Profiling showed a preallocated event reporter
+  cost ~64 KB per thousand listeners. Create it on dispatch again.
+  Start each node's disposal list with its first callback. Use that list
+  for structural effects too, deriving disposal from the marker instead
+  of installing a wrapper before setup. The range still checks for
+  teardown during setup.
+- Consolidate insertion for nodes and ranges using native methods.
+  Controls named appendChild or insertBefore broke the previous build.
+  Extended the browser check and simplified the nested range test.
+- Independent Chromium and Firefox review covered 260 keyed updates, 508
+  mounts and disposals, and 24 reentrant replacements per engine. All 748
+  tests passed. Heap for 1k rows fell 1.42 → 1.22 MB, conditional rows
+  2.16 → 1.85 MB. Timings varied across runs. The last conditional run
+  measured 26.4 ms mount on both builds, 4.63 → 4.47 ms update and
+  8.5 → 9.5 ms removal. Gzip 19,454 bytes. Follow up separately on named
+  controls shadowing DOM traversal properties during teardown.
