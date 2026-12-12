@@ -15,6 +15,7 @@ function transformKasper(result) {
 })();`);
     }
     parts.push(`${className}.template = ${JSON.stringify(template)};`);
+    parts.push(`if (import.meta.env.DEV) ${className}.$source = ${JSON.stringify(result.origin)};`);
     if (imports.length > 0) {
         parts.push(`${className}.$imports = { ${imports.join(", ")} };`);
     }

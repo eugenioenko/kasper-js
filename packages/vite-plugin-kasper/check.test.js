@@ -48,3 +48,8 @@ test("rejects incomplete blocks and preserves source lines", () => {
   assert.ok(diagnostics.some(d => d.code.startsWith("K003")));
   assert.equal(script.split("\n")[4], "export class A {}");
 });
+
+test("records template offset and filename for development runtime diagnostics", () => {
+  const { origin } = inspect("\n<template>\n  <div>Hello</div>\n</template>\n<script>export class MyApp {}</script>", "/app/src/MyApp.kasper");
+  assert.deepEqual(origin, { file: "MyApp.kasper", offset: 2 });
+});

@@ -168,3 +168,40 @@ When Kasper.js encounters an issue, it throws an error with a specific code. Thi
 **Fix:**
 - For `<route>`, ensure you provide `@path` and `@component`.
 - For `<guard>`, ensure you provide `@check`.
+
+## Reporting runtime errors
+
+An exception in a template event handler, including a rejected promise returned
+by the handler, goes to the component's `onError(error, phase)` with phase
+`event`. If the component has no handler or its handler throws, Kasper tries
+the global handler registered by `App` and finally logs to the console.
+Reactive updates use `render` and signal watchers use `watcher`. Initial
+template failures can throw synchronously from `App`.
+
+```ts
+import { App, KasperError } from 'kasper-js';
+
+App({
+  root: '#app',
+  entry: 'counter',
+  registry: { counter: { component: Counter } },
+  onError(error, { phase }) {
+    const issue = error instanceof KasperError
+      ? error.toJSON()
+      : { message: error.message };
+    console.error(JSON.stringify({ phase, ...issue }));
+  }
+});
+```
+
+A misspelled method such as `@on:click="incremnt()"` can produce
+`K005-5` with a hint like `Did you mean "increment"?` in development.
+Use `code` for programmatic decisions. The Vite development build supplies
+the component filename and the binding's one-based source line. Inline
+templates use their own line numbers. Production builds omit the Vite
+filename metadata. Other location fields are optional.
+
+The JSON representation excludes the component instance, arguments and
+original exception. Error messages can still contain application data.
+Review them before forwarding logs. When a binding wraps an exception,
+the original value is available locally through `error.cause`.

@@ -104,10 +104,27 @@ export interface KasperErrorOptions {
   source?: string;
 }
 
+export interface KasperDiagnostic {
+  code: KErrorCodeType;
+  message: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  component?: string;
+  tag?: string;
+  directive?: string;
+  hint?: string;
+}
+
 export class KasperError extends Error {
   public line?: number;
   public col?: number;
   public tagName?: string;
+  public file?: string;
+  public component?: string;
+  public directive?: string;
+  public hint?: string;
+  public cause?: unknown;
 
   constructor(
     public code: KErrorCodeType,
@@ -137,6 +154,13 @@ export class KasperError extends Error {
     this.line = line;
     this.col = col;
     this.tagName = tag;
+  }
+
+  public toJSON(): KasperDiagnostic {
+    const { code, message, file, line, col, component, tagName, directive, hint } = this;
+    // Do not serialize user arguments, DOM objects or circular error causes.
+    return { code: code, message: message, file: file, line: line, column: col,
+      component: component, tag: tagName, directive: directive, hint: hint };
   }
 
   public withTag(tagName: string): this {

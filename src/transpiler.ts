@@ -137,9 +137,39 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
   }
 
+  private bindingError(error: unknown, instance: any, node: KNode.KNode) {
+    const err = error instanceof KasperError ? error : new KasperError(
+      KErrorCode.RUNTIME_ERROR, { message: error instanceof Error ? error.message : String(error) }
+    );
+    if (err !== error) err.cause = error;
+    if (err.directive) return err;
+
+    const source = instance?.constructor?.$source;
+    err.component = instance?.constructor?.name;
+    err.file = source?.file;
+    err.line = (source?.offset ?? 0) + node.line;
+    err.directive = node.type === "attribute" ? (node as KNode.Attribute).name : "{{ }}";
+    err.message += `\n  at ${err.file ?? err.component ?? "template"}:${err.line} (${err.directive})`;
+
+    const name = err.code === KErrorCode.NOT_A_FUNCTION && err.args.name;
+    if (name && instance && this.mode === "development") {
+      // Suggest a method one insertion, deletion or substitution away.
+      const similar = Object.keys(instance).find(key => {
+        if (key === name || Math.abs(key.length - name.length) > 1 ||
+            typeof Object.getOwnPropertyDescriptor(instance, key)?.value !== "function") return false;
+        let i = 0;
+        while (key[i] === name[i]) i++;
+        return key.slice(i + Number(key.length >= name.length)) === name.slice(i + Number(name.length >= key.length));
+      });
+      err.hint = similar ? `Did you mean "${similar}"?` : "Check the method name and template imports.";
+      err.message += "\n  " + err.hint;
+    }
+    return err;
+  }
+
   // Creates an effect that restores the current scope on every re-run,
   // so effects set up inside @each always evaluate in their item scope.
-  private scopedEffect(fn: () => void): () => void {
+  private scopedEffect(node: KNode.KNode, fn: () => void): () => void {
     const scope = this.interpreter.scope;
     return effect(() => {
       const prev = this.interpreter.scope;
@@ -147,12 +177,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       try {
         fn();
       } catch (e) {
-        if (isBatching()) {
-          const instance = this.interpreter.scope.get("$instance");
-          handleError(e, "render", instance);
-        } else {
-          throw e;
-        }
+        const instance = scope.get("$instance");
+        const error = this.bindingError(e, instance, node);
+        if (!isBatching()) throw error;
+        handleError(error, "render", instance);
       } finally {
         this.interpreter.scope = prev;
       }
@@ -240,7 +268,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     }
 
-    const stop = this.scopedEffect(() => {
+    const stop = this.scopedEffect(node, () => {
       const newValue = this.evaluateTemplateString(node.value);
       const instance = this.interpreter.scope.get("$instance");
       if (instance) {
@@ -257,7 +285,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   public visitAttributeKNode(node: KNode.Attribute, parent?: Node): void {
     const attr = document.createAttribute(node.name);
 
-    const stop = this.scopedEffect(() => {
+    const stop = this.scopedEffect(node, () => {
       attr.value = this.evaluateTemplateString(node.value);
     });
     this.trackEffect(attr, stop);
@@ -354,7 +382,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
     (boundary as any).start.$kasperRefresh = this.scopedRefresh(run);
 
-    const stop = this.scopedEffect(run);
+    const stop = this.scopedEffect(expressions[0][1], run);
     this.trackEffect(boundary.start, () => {
       boundary.disposed = true;
       stop();
@@ -406,7 +434,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
     (boundary as any).start.$kasperRefresh = this.scopedRefresh(run);
 
-    const stop = this.scopedEffect(run);
+    const stop = this.scopedEffect(each, run);
     this.trackEffect(boundary.start, () => {
       boundary.disposed = true;
       stop();
@@ -530,7 +558,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
     (boundary as any).start.$kasperRefresh = this.scopedRefresh(run);
 
-    const stop = this.scopedEffect(run);
+    const stop = this.scopedEffect(each, run);
     this.trackEffect(boundary.start, () => {
       boundary.disposed = true;
       stop();
@@ -766,7 +794,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           const realName = (attr as KNode.Attribute).name.slice(1);
 
           if (realName === "class") {
-            const stop = this.scopedEffect(() => {
+            const stop = this.scopedEffect(attr, () => {
               const value = this.execute((attr as KNode.Attribute).value);
               const instance = this.interpreter.scope.get("$instance");
               const task = () => {
@@ -781,7 +809,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
             });
             this.trackEffect(element, stop);
           } else {
-            const stop = this.scopedEffect(() => {
+            const stop = this.scopedEffect(attr, () => {
               const value = this.execute((attr as KNode.Attribute).value);
               const instance = this.interpreter.scope.get("$instance");
               const task = () => {
@@ -927,7 +955,15 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         if (modifiers.includes("prevent")) event.preventDefault();
         if (modifiers.includes("stop")) event.stopPropagation();
         listenerScope.set("$event", event);
-        this.execute(attr.value, listenerScope);
+        const report = (error: unknown) => {
+          handleError(this.bindingError(error, instance, attr), "event", instance);
+        };
+        try {
+          const result = this.execute(attr.value, listenerScope);
+          if (typeof result?.then === "function") Promise.resolve(result).catch(report);
+        } catch (error) {
+          report(error);
+        }
       },
       options
     );
