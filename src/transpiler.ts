@@ -1,3 +1,4 @@
+import { type BoundNode, trackEffect, trackBoundary, refreshNode, destroyInstance, destroyNode } from "./dom-lifecycle";
 import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { ExpressionParser } from "./expression-parser";
 import { Interpreter } from "./interpreter";
@@ -79,7 +80,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         if (initial && !instance.$abortController?.signal.aborted) instance.onMount?.();
         if (!instance.$abortController?.signal.aborted) instance.onRender?.();
       } catch (error) {
-        if ((element as any).$kasperInstance === instance) {
+        if ((element as BoundNode).$kasperInstance === instance) {
           // The caller owns the host. Hot replacement can reuse it after
           // a failed edit; manual render() can retry with the same instance.
           if (initial) this.destroyInstance(element);
@@ -190,7 +191,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   // Wraps a refresh function so it restores the correct scope when called
-  // directly by triggerRefresh (outside of the signal effect machinery).
+  // directly by refreshNode (outside of the signal effect machinery).
   private scopedRefresh(fn: () => void): () => void {
     const scope = this.interpreter.scope;
     return () => {
@@ -257,7 +258,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   public visitTextKNode(node: KNode.Text, parent?: Node): void {
-    const text = document.createTextNode("");
+    const dynamic = node.value.includes("{{");
+    const text = document.createTextNode(dynamic ? "" : node.value);
     if (parent) {
       if ((parent as any).insert && typeof (parent as any).insert === "function") {
         (parent as any).insert(text);
@@ -266,6 +268,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     }
 
+    if (!dynamic) return;
     const stop = this.scopedEffect(node, () => {
       const newValue = this.evaluateTemplateString(node.value);
       const instance = this.interpreter.scope.get("$instance");
@@ -277,29 +280,24 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         text.textContent = newValue;
       }
     });
-    this.trackEffect(text, stop);
+    trackEffect(text, stop);
   }
 
   public visitAttributeKNode(node: KNode.Attribute, parent?: Node): void {
-    const attr = document.createAttribute(node.name);
-
-    const stop = this.scopedEffect(node, () => {
-      attr.value = this.evaluateTemplateString(node.value);
-    });
-    this.trackEffect(attr, stop);
-
-    if (parent) {
-      (parent as HTMLElement).setAttributeNode(attr);
+    if (!parent) return;
+    const element = parent as Element;
+    if (!node.value.includes("{{")) {
+      element.setAttribute(node.name, node.value);
+      return;
     }
+    // Attributes can be replaced independently of their element.
+    trackEffect(element, this.scopedEffect(node, () => {
+      Element.prototype.setAttribute.call(element, node.name, this.evaluateTemplateString(node.value));
+    }));
   }
 
   public visitCommentKNode(_node: KNode.Comment, _parent?: Node): void {
     // template comments are stripped from DOM output
-  }
-
-  private trackEffect(target: any, stop: any) {
-    if (!target.$kasperEffects) target.$kasperEffects = [];
-    target.$kasperEffects.push(stop);
   }
 
   private findAttr(
@@ -349,7 +347,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
       const task = () => {
         if (boundary.disposed) return;
-        boundary.nodes().forEach((n) => this.destroyNode(n));
+        boundary.nodes().forEach((n) => destroyNode(n));
         boundary.clear();
 
         const restoreScope = this.interpreter.scope;
@@ -378,13 +376,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     };
 
-    (boundary as any).start.$kasperRefresh = this.scopedRefresh(run);
-
-    const stop = this.scopedEffect(expressions[0][1], run);
-    this.trackEffect(boundary.start, () => {
-      boundary.disposed = true;
-      stop();
-    });
+    trackBoundary(boundary, this.scopedEffect(expressions[0][1], run));
   }
 
   private doEach(each: KNode.Attribute, node: KNode.Element, parent: Node) {
@@ -408,7 +400,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
       const task = () => {
         if (boundary.disposed) return;
-        boundary.nodes().forEach((n) => this.destroyNode(n));
+        boundary.nodes().forEach((n) => destroyNode(n));
         boundary.clear();
 
         let index = 0;
@@ -431,35 +423,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     };
 
-    (boundary as any).start.$kasperRefresh = this.scopedRefresh(run);
-
-    const stop = this.scopedEffect(each, run);
-    this.trackEffect(boundary.start, () => {
-      boundary.disposed = true;
-      stop();
-    });
-  }
-
-  private triggerRefresh(node: Node): void {
-    // 1. Re-run structural logic (if/each/while)
-    if ((node as any).$kasperRefresh) {
-      (node as any).$kasperRefresh();
-    }
-
-    // 2. Re-run all surgical effects (text interpolation, attributes, etc.)
-    if ((node as any).$kasperEffects) {
-      (node as any).$kasperEffects.forEach((stop: any) => {
-        if (typeof stop.run === "function") {
-          stop.run();
-        }
-      });
-    }
-
-    if (node instanceof Element) {
-      for (const attr of Array.from(node.attributes)) this.triggerRefresh(attr);
-    }
-    // 3. Recurse
-    node.childNodes?.forEach((child) => this.triggerRefresh(child));
+    trackBoundary(boundary, this.scopedEffect(each, run));
   }
 
   private doEachKeyed(each: KNode.Attribute, node: KNode.Element, parent: Node, keyAttr: KNode.Attribute) {
@@ -498,7 +462,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const newKeySet = new Set(newItems.map((i) => i.key));
         for (const [key, domNode] of keyedNodes) {
           if (!newKeySet.has(key)) {
-            this.destroyNode(domNode);
+            destroyNode(domNode);
             domNode.parentNode?.removeChild(domNode);
             keyedNodes.delete(key);
           }
@@ -524,13 +488,13 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
             lastInserted = domNode;
 
             // Update scope and trigger re-render of nested structural directives
-            const nodeScope = (domNode as any).$kasperScope;
+            const nodeScope = (domNode as BoundNode).$kasperScope;
             if (nodeScope) {
               nodeScope.set(name, item);
               if (indexKey) nodeScope.set(indexKey, idx);
 
               // If it has its own render logic (nested each/if), trigger it recursively
-              this.triggerRefresh(domNode);
+              refreshNode(domNode);
             }
           } else {
             const created = this.createElement(node, boundary as any);
@@ -542,7 +506,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
               lastInserted = created;
               keyedNodes.set(key, created);
               // Store the scope on the DOM node so we can update it later
-              (created as any).$kasperScope = this.interpreter.scope;
+              (created as BoundNode).$kasperScope = this.interpreter.scope;
             }
           }
         }
@@ -556,13 +520,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     };
 
-    (boundary as any).start.$kasperRefresh = this.scopedRefresh(run);
-
-    const stop = this.scopedEffect(each, run);
-    this.trackEffect(boundary.start, () => {
-      boundary.disposed = true;
-      stop();
-    });
+    trackBoundary(boundary, this.scopedEffect(each, run));
   }
 
 
@@ -643,7 +601,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         args: args, ref: host, transpiler: this, $abortController: owner,
       }));
       this.bindMethods(instance);
-      (host as any).$kasperInstance = instance;
+      (host as BoundNode).$kasperInstance = instance;
       return instance;
     } catch (error) {
       owner.abort();
@@ -710,7 +668,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         else parent?.appendChild(element);
 
         if (argsAttr.length) {
-          (element as any).$kasperRefresh = this.scopedRefresh(() => {
+          (element as BoundNode).$kasperRefresh = this.scopedRefresh(() => {
             Object.assign(args, this.createComponentArgs(argsAttr as KNode.Attribute[]));
           });
         }
@@ -735,7 +693,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
           let active = true;
           const report = (error: unknown) => handleError(error, "render", restoreScope.get("$instance"));
-          this.trackEffect(element, () => { active = false; });
+          trackEffect(element, () => { active = false; });
           (entry as any)._promise.then(() => {
             if (!active) return;
             this.destroyInstance(element);
@@ -746,7 +704,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
               const instance = this.createInstance(entry.component as ComponentClass, element, args);
               this.renderComponentInstance(instance, entry.nodes!, element as HTMLElement, restoreScope, slots);
             } catch (error) {
-              this.destroyNode(element);
+              destroyNode(element);
               element.parentNode?.removeChild(element);
               report(error);
             }
@@ -818,7 +776,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
                 task();
               }
             });
-            this.trackEffect(element, stop);
+            trackEffect(element, stop);
           } else {
             const stop = this.scopedEffect(attr, () => {
               const value = this.execute((attr as KNode.Attribute).value);
@@ -860,7 +818,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
                 task();
               }
             });
-            this.trackEffect(element, stop);
+            trackEffect(element, stop);
           }
         }
       }
@@ -879,6 +837,13 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const instance = this.interpreter.scope.get("$instance");
         if (instance) {
           instance[propName] = element;
+          trackEffect(element, () => {
+            try {
+              if (instance[propName] === element) instance[propName] = undefined;
+            } catch (error) {
+              handleError(error, "render", instance);
+            }
+          });
         } else {
           this.interpreter.scope.set(propName, element);
         }
@@ -895,7 +860,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     } catch (e: any) {
       // Attribute bindings may already exist before the element is inserted.
       if (element && element !== parent) {
-        this.destroyNode(element);
+        destroyNode(element);
         element.parentNode?.removeChild(element);
       }
       if (e instanceof KasperError) throw e.withTag(node.name);
@@ -928,7 +893,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         element.value = value ?? "";
       }
     });
-    this.trackEffect(element, stop);
+    trackEffect(element, stop);
     const update = (event: Event) => {
       if (event.type === "compositionstart") composing = true;
       if (event.type === "compositionend") composing = false;
@@ -943,7 +908,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       ? ["change"] : ["input", "compositionstart", "compositionend"];
     for (const name of events) {
       element.addEventListener(name, update);
-      this.trackEffect(element, () => element.removeEventListener(name, update));
+      trackEffect(element, () => element.removeEventListener(name, update));
     }
   }
 
@@ -973,10 +938,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
   private createEventListener(element: Node, attr: KNode.Attribute): void {
     const [eventName, ...modifiers] = attr.name.split(":")[1].split(".");
-    const listenerScope = new Scope(this.interpreter.scope);
+    const owner = this.interpreter.scope;
     const instance = this.interpreter.scope.get("$instance");
 
-    const options: any = {};
+    const options: AddEventListenerOptions = {};
     if (instance && instance.$abortController) {
       options.signal = instance.$abortController.signal;
     }
@@ -988,41 +953,39 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     const controlModifiers = ["prevent", "stop", "once", "passive", "capture", "ctrl", "shift", "alt", "meta"];
     const potentialKeyModifiers = modifiers.filter((m) => !controlModifiers.includes(m.toLowerCase()));
 
-    element.addEventListener(
-      eventName,
-      (event: any) => {
-        if (potentialKeyModifiers.length > 0) {
-          const matched = potentialKeyModifiers.some((m) => {
-            const lowerM = m.toLowerCase();
-            if (KEY_MAP[lowerM] && KEY_MAP[lowerM].includes(event.key)) return true;
-            if (lowerM === event.key?.toLowerCase()) return true;
-            return false;
-          });
-          if (!matched) {
-            return;
-          }
+    const listener = (event: Event & Partial<KeyboardEvent>) => {
+      if (potentialKeyModifiers.length > 0) {
+        const matched = potentialKeyModifiers.some((m) => {
+          const lowerM = m.toLowerCase();
+          if (KEY_MAP[lowerM] && KEY_MAP[lowerM].includes(event.key)) return true;
+          if (lowerM === event.key?.toLowerCase()) return true;
+          return false;
+        });
+        if (!matched) {
+          return;
         }
+      }
 
-        if (modifiers.includes("ctrl") && !event.ctrlKey) return;
-        if (modifiers.includes("shift") && !event.shiftKey) return;
-        if (modifiers.includes("alt") && !event.altKey) return;
-        if (modifiers.includes("meta") && !event.metaKey) return;
+      if (modifiers.includes("ctrl") && !event.ctrlKey) return;
+      if (modifiers.includes("shift") && !event.shiftKey) return;
+      if (modifiers.includes("alt") && !event.altKey) return;
+      if (modifiers.includes("meta") && !event.metaKey) return;
 
-        if (modifiers.includes("prevent")) event.preventDefault();
-        if (modifiers.includes("stop")) event.stopPropagation();
-        listenerScope.set("$event", event);
-        const report = (error: unknown) => {
-          handleError(this.bindingError(error, instance, attr), "event", instance);
-        };
-        try {
-          const result = this.execute(attr.value, listenerScope);
-          if (typeof result?.then === "function") Promise.resolve(result).catch(report);
-        } catch (error) {
-          report(error);
-        }
-      },
-      options
-    );
+      if (modifiers.includes("prevent")) event.preventDefault();
+      if (modifiers.includes("stop")) event.stopPropagation();
+      const listenerScope = new Scope(owner, { $event: event });
+      const report = (error: unknown) => {
+        handleError(this.bindingError(error, instance, attr), "event", instance);
+      };
+      try {
+        const result = this.execute(attr.value, listenerScope);
+        if (typeof result?.then === "function") Promise.resolve(result).catch(report);
+      } catch (error) {
+        report(error);
+      }
+    };
+    element.addEventListener(eventName, listener, options);
+    trackEffect(element, () => Node.prototype.removeEventListener.call(element, eventName, listener, options.capture));
   }
 
   private evaluateTemplateString(text: string): string {
@@ -1048,48 +1011,11 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     return result;
   }
 
-  private destroyInstance(node: any): void {
-    const instance = node.$kasperInstance;
-    if (!instance) return;
-    delete node.$kasperInstance;
-    instance.$render = undefined;
-    try {
-      instance.onDestroy?.();
-    } catch (error) {
-      handleError(error, "render", instance);
-    } finally {
-      instance.$abortController?.abort();
-    }
-  }
-
-  private destroyNode(node: any): void {
-    // Hooks can remove their host or siblings from a live NodeList.
-    const children = node.firstChild && Array.from(node.childNodes);
-    this.destroyInstance(node);
-
-    // 2. Cleanup effects attached to the node
-    if (node.$kasperEffects) {
-      node.$kasperEffects.forEach((stop: () => void) => stop());
-      node.$kasperEffects = [];
-    }
-
-    // 3. Cleanup effects on attributes
-    if (node.attributes) {
-      for (let i = 0; i < node.attributes.length; i++) {
-        const attr = node.attributes[i];
-        if (attr.$kasperEffects) {
-          attr.$kasperEffects.forEach((stop: () => void) => stop());
-          attr.$kasperEffects = [];
-        }
-      }
-    }
-
-    // 4. Recurse
-    children?.forEach(child => this.destroyNode(child));
-  }
+  // The development hot-replacement engine disposes a host independently.
+  private destroyInstance(node: Node) { destroyInstance(node); }
 
   public destroy(container: Element): void {
-    for (const child of Array.from(container.childNodes)) this.destroyNode(child);
+    for (const child of Array.from(container.childNodes)) destroyNode(child);
   }
 
   public mountRoot(container: Element, tag: string, args: Record<string, unknown> = {}) {
