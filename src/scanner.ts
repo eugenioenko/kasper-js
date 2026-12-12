@@ -58,6 +58,7 @@ export class Scanner {
       }
       if (char === " " || char === "\t" || char === "\r") continue;
 
+      const code = source.charCodeAt(start);
       const comment = char === "/" && commentEnd(source, start);
       let type: TokenId, text: string, literal: string | number | null = null;
       if (comment || char === "'" || char === '"' || char === "`") {
@@ -80,12 +81,12 @@ export class Scanner {
         current++;
         text = source.slice(start, current);
         literal = text.slice(1, -1);
-      } else if (isAlpha(char)) {
-        while (isAlphaNumeric(source.charAt(current))) current++;
+      } else if (isAlpha(code)) {
+        while (isAlphaNumeric(source.charCodeAt(current))) current++;
         text = source.slice(start, current);
         type = tables.words[text.toLowerCase()] ?? TokenType.Identifier;
         literal = text;
-      } else if (isDigit(char)) {
+      } else if (isDigit(code)) {
         number.lastIndex = start;
         number.test(source);
         current = number.lastIndex;
@@ -93,7 +94,7 @@ export class Scanner {
         type = TokenType.Number;
         literal = Number(text);
       } else {
-        let op = tables.operators[char.charCodeAt(0)];
+        let op = tables.operators[code];
         if (!op) {
           throw new KasperError(KErrorCode.UNEXPECTED_CHARACTER, { char: char },
             { source: source, line: line, col: current - lineStart + 1 });

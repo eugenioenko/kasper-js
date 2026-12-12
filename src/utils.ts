@@ -1,15 +1,14 @@
 export const descriptor = Object.getOwnPropertyDescriptor;
 
-export function isDigit(char: string): boolean {
-  return char >= "0" && char <= "9";
+export function isDigit(code: number): boolean {
+  return code >= 48 && code <= 57;
 }
 
-export function isAlpha(char: string): boolean {
-  return (
-    (char >= "a" && char <= "z") || (char >= "A" && char <= "Z") || char === "$" || char === "_"
-  );
+// ASCII letters, dollar sign and underscore are valid identifier starts.
+export function isAlpha(code: number): boolean {
+  return (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code === 36 || code === 95;
 }
 
-export function isAlphaNumeric(char: string): boolean {
-  return isAlpha(char) || isDigit(char);
+export function isAlphaNumeric(code: number): boolean {
+  return isAlpha(code) || isDigit(code);
 }
