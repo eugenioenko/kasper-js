@@ -1,0 +1,12 @@
+
+/* The playground and the exported Vite project share the same layout. */
+* { box-sizing: border-box; }
+body { display: block; }
+#app { max-width: 1100px; margin: auto; padding: clamp(12px, 3vw, 32px); }
+button { margin: 0; padding: 0; font: inherit; }
+
+@media (max-width: 680px) {
+  #app .tv-layout, #app .cartpage { grid-template-columns: 1fr; min-height: 0; gap: 1rem; }
+  #app cart-panel { grid-row: 1; }
+  #app .db-header, #app .mode-row { flex-wrap: wrap; }
+}

@@ -1,3 +1,4 @@
+import './theme.css';
 import { App as KasperApp } from './components/App.kasper';
 import { Home } from './components/Home.kasper';
 import { TodoApp } from './components/TodoApp.kasper';

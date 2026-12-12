@@ -7,7 +7,7 @@
 
     <div @if="cartItems.value.length === 0" class="cp-empty">
       <span class="cp-empty__icon">🛒</span>
-      <p>Your cart is empty</p>
+      <p role="status">{{ receipt.value || 'Your cart is empty' }}</p>
     </div>
 
     <div @if="cartItems.value.length > 0">
@@ -44,13 +44,18 @@
 </template>
 
 <script>
-import { Component } from 'kasper-js';
+import { Component, signal } from 'kasper-js';
 import { cartItems, cartCount, cartTotal, removeFromCart, updateQty, clearCart } from './cart-store';
 
 export class CartPanel extends Component {
+  receipt = signal('');
   cartItems = cartItems;
   cartCount = cartCount;
   cartTotal = cartTotal;
+
+  onMount() {
+    this.watch(cartCount, count => { if (count) this.receipt.value = ''; });
+  }
 
   decrement(id, qty) { updateQty(id, qty - 1); }
   increment(id, qty) { updateQty(id, qty + 1); }
@@ -58,7 +63,7 @@ export class CartPanel extends Component {
   clear()            { clearCart(); }
 
   checkout() {
-    alert(`Order placed! Total: $${this.cartTotal.value.toFixed(2)}`);
+    this.receipt.value = `Demo order placed for $${this.cartTotal.value.toFixed(2)}`;
     clearCart();
   }
 }
