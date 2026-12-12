@@ -77,9 +77,17 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   private invoke({ callee: target, args, optional }: Pick<Expr.Call, "callee" | "args" | "optional">, initial?: any[]) {
-    const ref: { receiver?: any } = {};
+    const ref: { receiver: unknown } = { receiver: undefined };
     const fn = this.read(this.chain(target, ref));
     if (fn === skipped || (optional && fn == null)) return skipped;
+    // Fixed argument lists can go straight to apply. Pipelines prepend a
+    // value, and even an invalid callee must evaluate its arguments first.
+    if (!initial && typeof fn === "function") {
+      if (!args.length) return Reflect.apply(fn, ref.receiver, []);
+      if (args.length === 1 && !(args[0] instanceof Expr.Spread)) {
+        return Reflect.apply(fn, ref.receiver, [this.evaluate(args[0])]);
+      }
+    }
     const values = this.values(args, initial);
     if (typeof fn !== "function") {
       const name = target instanceof Expr.Variable ? target.name.lexeme : undefined;

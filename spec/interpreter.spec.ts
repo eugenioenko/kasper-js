@@ -367,8 +367,10 @@ describe("Interpreter", () => {
       expect(evaluate("obj.get()", { obj: obj })).toBe(42);
     });
 
-    it("throws when callee is not a function", () => {
-      expect(() => evaluate("x()", { x: 42 })).toThrow("is not a function");
+    it("evaluates the argument once before reporting a non-function", () => {
+      const scope = { x: 42, i: 0 };
+      expect(() => evaluate("x(i++)", scope)).toThrow("is not a function");
+      expect(scope.i).toBe(1);
     });
   });
 
