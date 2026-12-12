@@ -40,6 +40,9 @@ jobs:
           node --test packages/vite-plugin-kasper/check.test.js
           node packages/vite-plugin-kasper/check.js packages/create-kasper-app/template/src packages/project-sandbox/src demos/src
 
+      - name: Test bundled VS Code providers
+        run: pnpm --filter kasper-vscode build && pnpm --filter kasper-vscode test
+
       - name: Check core and consumer types
         run: |
           pnpm type-check

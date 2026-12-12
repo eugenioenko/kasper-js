@@ -1,0 +1,70 @@
+{
+  "Kasper Component": {
+    "prefix": "kcomp",
+    "body": [
+      "<template>",
+      "  <div>",
+      "    $0",
+      "  </div>",
+      "</template>",
+      "",
+      "<script>",
+      "import { Component } from 'kasper-js';",
+      "",
+      "export class ${1:MyComponent} extends Component {",
+      "  onMount() {",
+      "    ",
+      "  }",
+      "}",
+      "</script>",
+      "",
+      "<style>",
+      "",
+      "</style>"
+    ],
+    "description": "Scaffold a new Kasper component"
+  },
+  "Kasper If": {
+    "prefix": "kif",
+    "body": [
+      "<div @if=\"${1:condition}\">",
+      "  $0",
+      "</div>"
+    ],
+    "description": "@if directive"
+  },
+  "Kasper On Click": {
+    "prefix": "kon",
+    "body": [
+      "@on:click=\"${1:handler}()\""
+    ],
+    "description": "@on:click event"
+  },
+  "Kasper component": {
+    "prefix": "ksfc",
+    "body": [
+      "<template>",
+      "  <button @on:click=\"count.value++\">{{count.value}}</button>",
+      "</template>",
+      "",
+      "<script>",
+      "import { Component, signal } from 'kasper-js';",
+      "export class ${1:Counter} extends Component {",
+      "  count = signal(${2:0});",
+      "}",
+      "</script>"
+    ]
+  },
+  "Signal field": {
+    "prefix": "ksignal",
+    "body": "${1:count} = signal(${2:0});"
+  },
+  "Keyed loop": {
+    "prefix": "keach",
+    "body": "<li @each=\"${1:item} of ${2:items}.value\" @key=\"$1.id\">{{ $1.${3:title} }}</li>"
+  },
+  "Two-way input": {
+    "prefix": "kbind",
+    "body": "<label>${1:Name} <input @bind=\"${2:name}\" /></label>"
+  }
+}

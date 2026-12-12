@@ -115,6 +115,18 @@ importers:
         specifier: workspace:*
         version: link:../../vite-plugin-kasper
 
+  packages/kasper-vscode:
+    devDependencies:
+      esbuild:
+        specifier: 0.25.12
+        version: 0.25.12
+      kasper-js:
+        specifier: workspace:*
+        version: link:../..
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/project-sandbox:
     dependencies:
       kasper-js:

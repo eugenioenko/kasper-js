@@ -1,0 +1,73 @@
+{
+  "name": "kasper-vscode",
+  "displayName": "Kasper.js",
+  "description": "Kasper single-file component editing, diagnostics and navigation",
+  "version": "0.1.0",
+  "publisher": "eugenioenko",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eugenioenko/kasper-js.git",
+    "directory": "packages/kasper-vscode"
+  },
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "main": "./out/extension.cjs",
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "activationEvents": [
+    "onLanguage:kasper"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "scripts": {
+    "build": "esbuild extension.js --bundle --platform=node --target=node18 --external:vscode --outfile=out/extension.cjs",
+    "test": "node --test extension.test.cjs",
+    "vscode:prepublish": "npm run build",
+    "package": "npm exec --yes --package=@vscode/vsce@3 -- vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3",
+    "kasper-js": "workspace:*"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "kasper",
+        "aliases": [
+          "Kasper",
+          "kasper"
+        ],
+        "extensions": [
+          ".kasper"
+        ],
+        "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "kasper",
+        "scopeName": "source.kasper",
+        "path": "./grammar.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.ts": "typescript",
+          "meta.embedded.block.css": "css"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "kasper",
+        "path": "./snippets.json"
+      }
+    ]
+  }
+}
