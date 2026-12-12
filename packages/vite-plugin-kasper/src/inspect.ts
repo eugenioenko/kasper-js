@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { blocks, paddedScript } from "./blocks.js";
 import { ExpressionParser, Interpreter, Scanner, TemplateParser } from "kasper-js";
 
 // Use the runtime delimiter rules without evaluating user expressions.
@@ -46,21 +47,8 @@ export function inspect(source: string, file: string, checkScript = false) {
     output.push({ file, line, column, code, message, hint, excerpt: lines[line - 1] });
   }
 
-  function block(tag: string) {
-    const open = "<" + tag + ">";
-    const start = source.indexOf(open);
-    if (start === -1) return { text: "", offset: 0 };
-    const offset = start + open.length;
-    tag = tag.split(" ")[0];
-    const end = source.indexOf("</" + tag + ">", offset);
-    if (end < 0) report(start, "SFC001", "Unclosed " + open, "Add </" + tag + ">.");
-    return { text: source.slice(offset, end < 0 ? undefined : end), offset };
-  }
-
-  const script = block("script");
-  const template = block("template");
-  const scoped = source.includes("<style scoped>");
-  const style = block(scoped ? "style scoped" : "style");
+  const { script, template, style, scoped } = blocks(source, (start, open, tag) =>
+    report(start, "SFC001", "Unclosed " + open, "Add </" + tag + ">."));
   let hash = 0;
   for (const char of file) hash = Math.imul(31, hash) + char.charCodeAt(0) | 0;
   const scope = scoped ? "k" + (hash >>> 0).toString(36) : "";
@@ -198,7 +186,7 @@ export function inspect(source: string, file: string, checkScript = false) {
   const origin = { file: file.split(/[\\/]/).pop(), offset: source.slice(0, first).split("\n").length - 1 };
   return { className, exportOffset, imports, diagnostics, warnings, origin, scope, template: template.text.trim(),
     style: scoped ? `@scope ([data-k-scope="${scope}"]) to (:scope [data-k-scope]) {\n${style.text}\n}` : style.text.trim(),
-    script: source.slice(0, script.offset).replace(/[^\r\n]/g, " ") + script.text };
+    script: paddedScript(source, script) };
 }
 
 export function formatDiagnostic(d: Diagnostic) {

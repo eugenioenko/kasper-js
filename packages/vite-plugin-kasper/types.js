@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { blocks, paddedScript } from "./dist/blocks.js";
 import { dirname, join, relative, resolve } from "node:path";
 
 // TypeScript rootDirs overlays these scripts onto src. Keep the original line
@@ -18,9 +19,9 @@ mkdirSync(cache, { recursive: true });
 const stale = new Set(files(cache, ".kasper.ts"));
 for (const path of files(src, ".kasper")) {
   const source = readFileSync(path, "utf8");
-  const block = /<script>([\s\S]*?)<\/script>/.exec(source);
-  if (!block) throw new Error(`${path} must contain a <script> block`);
-  const code = source.slice(0, block.index + "<script>".length).replace(/[^\r\n]/g, " ") + block[1];
+  const { script } = blocks(source);
+  if (!script.offset || script.unclosed) throw new Error(`${path} must contain a <script> block`);
+  const code = paddedScript(source, script);
   const output = join(cache, relative(src, path) + ".ts");
   mkdirSync(dirname(output), { recursive: true });
   if (!stale.delete(output) || readFileSync(output, "utf8") !== code) writeFileSync(output, code);

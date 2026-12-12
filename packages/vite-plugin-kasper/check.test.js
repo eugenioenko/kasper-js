@@ -83,3 +83,14 @@ test("checks nested interpolations without running their expressions", () => {
   assert.deepEqual(diagnostics, []);
   assert.deepEqual(warnings.map(w => [w.message, w.line, w.column]), [["Unknown template name missing", 2, 3]]);
 });
+
+test("reads only top-level component sections", () => {
+  const body = '<template title="</template>">{{"</template>"}}</template><!-- <style scoped> -->';
+  const file = '<!-- <script>example</script> --><template>' + body + '</template>' +
+    '<script>export class Demo { sample = "<template>old</template>" }</script><style>p {color:red}</style>';
+  const info = inspect(file, "Demo.kasper", true);
+  assert.deepEqual(info.diagnostics, []);
+  assert.equal(info.template, body);
+  assert.equal(info.style, "p {color:red}");
+  assert.equal(info.exportOffset, file.indexOf("export"));
+});
