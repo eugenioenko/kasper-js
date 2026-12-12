@@ -1096,3 +1096,17 @@ Only the intended empty-comment cases changed. No new default tests.
   39.8 → 41 ms. No retained owners, nodes or listeners. The temporary
   array costs one reference per visited node during teardown. Gzip
   19,452 bytes. Keep the existing 19 KiB gate.
+
+### Template diagnostic locations
+
+- #153 passed in 75 s. The checker now follows parsed nodes in source
+  order and maps decoded text and attributes to raw file positions.
+  Follow scanner tokens through comments, operators and multiline
+  expressions. Use the TypeScript import binding for unused import
+  warnings. Leave the browser runtime and dependencies unchanged.
+- Current runtime and 0.3.25 peer each passed 2,640 warning cases and
+  650 malformed expressions. Previously 1,108 warning positions were
+  wrong on the current runtime. Independent review covered 900 more
+  templates and 144 syntax errors. Checked Vite, CLI, VS Code, hot
+  reload and all 41 tracked components. Added one checker test and
+  extended the import test. Lexical name resolution is separate.

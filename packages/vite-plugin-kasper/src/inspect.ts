@@ -36,6 +36,47 @@ interface TemplateNode {
   children?: TemplateNode[];
 }
 
+type Position = (index: number) => number;
+
+function templateLocator(source: string, cursor: number) {
+  // Follow the parsed nodes in source order. Comments and closing tags
+  // are absent from the tree, so skip them between siblings.
+  const gap = /(?:\s|<!--[\s\S]*?-->|<\/[^>]*>)+/y;
+  const assignment = /\s*=\s*["']?/y;
+  const entity = /&(?:amp|lt|gt|apos|quot|nbsp);/y;
+  function consume(value: string, raw: boolean): Position {
+    const start = cursor;
+    if (raw || !source.slice(start, start + value.length).includes("&")) {
+      cursor += value.length;
+      return i => start + i;
+    }
+    // Each entity decoded by TemplateParser occupies one code unit.
+    // Only encoded values need a map from decoded indices back to the file.
+    const positions = [cursor];
+    for (let i = 0; i < value.length; i++) {
+      entity.lastIndex = cursor;
+      cursor = source[cursor] === "&" && entity.test(source) ? entity.lastIndex : cursor + 1;
+      positions.push(cursor);
+    }
+    return i => positions[i];
+  }
+  return (node: TemplateNode) => {
+    gap.lastIndex = cursor;
+    if (gap.test(source)) cursor = gap.lastIndex;
+    if (node.type === "element") cursor = source.indexOf(node.name!, cursor + 1) + node.name!.length;
+    if (node.type === "doctype") cursor = source.indexOf(node.value!, cursor + "<!doctype".length);
+    const parts = (node.attributes ?? [node]).map(({ name = "", value = "" }) => {
+      const start = name ? source.indexOf(name, cursor) : cursor;
+      cursor = start + name.length;
+      assignment.lastIndex = cursor;
+      if (name && assignment.test(source)) cursor = assignment.lastIndex;
+      return { name, value, start, at: consume(value, node.type === "doctype") };
+    });
+    if (node.type !== "text") cursor = source.indexOf(">", cursor) + 1;
+    return parts;
+  };
+}
+
 export function inspect(source: string, file: string, checkScript = false) {
   const warnings: Diagnostic[] = [];
   const diagnostics: Diagnostic[] = [];
@@ -72,7 +113,7 @@ export function inspect(source: string, file: string, checkScript = false) {
         ts.flattenDiagnosticMessageText(diagnostic.messageText, " "), "Check the TypeScript syntax here.");
     }
   }
-  const imports: string[] = [];
+  const importNames: ts.Identifier[] = [];
   let className = "";
   let exportOffset = 0;
   for (const node of ast.statements) {
@@ -87,11 +128,11 @@ export function inspect(source: string, file: string, checkScript = false) {
     if (!ts.isImportDeclaration(node)) continue;
     const clause = node.importClause;
     if (!clause || clause.isTypeOnly) continue;
-    if (clause.name) imports.push(clause.name.text);
+    if (clause.name) importNames.push(clause.name);
     const bindings = clause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) imports.push(bindings.name.text);
+    if (bindings && ts.isNamespaceImport(bindings)) importNames.push(bindings.name);
     else if (bindings) {
-      for (const item of bindings.elements) if (!item.isTypeOnly) imports.push(item.name.text);
+      for (const item of bindings.elements) if (!item.isTypeOnly) importNames.push(item.name);
     }
   }
   if (!className) report(script.offset, "SFC002", "Missing named component export",
@@ -106,80 +147,101 @@ export function inspect(source: string, file: string, checkScript = false) {
     const err = error as Error & { code?: string };
     report(offset, err.code ?? "SFC004", err.message.split("\n")[0].replace(/^\[.+?\] /, ""), hint);
   }
-  function placeholders(value: string, offset: number, names: Set<string>, literal = false) {
+
+  function placeholders(value: string, at: Position, names: Set<string>, literal = false) {
     try {
-      Placeholders.visit(value, literal, (source, start) => expression(source, offset + start, names));
+      Placeholders.visit(value, literal, (source, start) => expression(source, i => at(start + i), names));
     } catch (error) {
-      parserError(error, offset, "Check the interpolation delimiters.");
+      parserError(error, at(0), "Check the interpolation delimiters.");
     }
   }
 
-  function expression(value: string, offset: number, names: Set<string>, each = false) {
+  // Older scanners undercount columns after multi-character operators.
+  // Follow their emitted lexemes, skipping only whitespace and comments.
+  const trivia = /(?:[ \t\n\r]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+/y;
+  function expression(value: string, at: Position, names: Set<string>, each = false) {
+    const scanner = new Scanner();
+    function next(end: number) {
+      trivia.lastIndex = end;
+      return trivia.test(value) ? trivia.lastIndex : end;
+    }
     try {
-      const tokens = new Scanner().scan(value);
+      const tokens = scanner.scan(value);
       const parser = new ExpressionParser();
       if (each) parser.foreach(tokens);
       else parser.parse(tokens, value);
-      const starts = [0];
-      for (const m of value.matchAll(/\n/g)) starts.push(m.index! + 1);
+      let end = 0;
       for (const [i, token] of tokens.entries()) {
         const key = token.lexeme;
-        const start = offset + starts[token.line - 1] + token.col - 1 - key.length;
-        if (token.name === "Template") placeholders(token.literal, start + 1, names, true);
+        const start = next(end);
+        end = start + key.length;
+        if (token.name === "Template") placeholders(token.literal, i => at(start + 1 + i), names, true);
         if (token.name !== "Identifier" || [".", "?."].includes(tokens[i-1]?.lexeme) || tokens[i+1]?.lexeme === ":" || ["of","with"].includes(key)) continue;
         used.add(key);
-        if (!names.has(key) && !imports.includes(key) && !key.startsWith("$")) {
-          report(start, "W001",
+        if (!names.has(key) && !key.startsWith("$")) {
+          report(at(start), "W001",
             "Unknown template name " + key, "Check spelling or declare a field, method or import. Parent scope and custom globals are resolved at runtime.", warnings);
         }
       }
     } catch (e) {
+      const err = e as { line?: number; col?: number };
+      // Keep a malformed @each header anchored to its declaration.
+      let offset = at(0);
+      if (err.line && err.col !== undefined && (!each || err.line > 1)) {
+        // Parser errors carry the offending token's coordinates. A scanner
+        // failure leaves only the tokens preceding the invalid character.
+        let start = next(0);
+        for (const token of scanner.tokens) {
+          if (token.line === err.line && token.col === err.col) break;
+          start = next(start + token.lexeme.length);
+        }
+        offset = at(err.col ? start : value.trimEnd().length);
+      }
       parserError(e, offset, each ? 'Use @each="item of items.value".' : "Check this expression for missing operands or delimiters.");
     }
   }
 
+  const locate = templateLocator(source, template.offset);
   function walk(nodes: TemplateNode[], siblings = new Set(members)) {
     let conditional = false;
     for (const node of nodes) {
-      const attrs = node.attributes ?? [];
+      const attrs = locate(node);
       const local = attrs.find(a => a.name === "@let")?.value?.match(/^\s*([\w$]+)/);
       if (local) siblings.add(local[1]);
       const names = new Set(siblings);
       const loop = attrs.find(a => a.name === "@each")?.value?.match(/^\s*([\w$]+)(?:\s+with\s+([\w$]+))?\s+of/);
       if (loop) for (const key of loop.slice(1)) if (key) names.add(key);
-      const structural = attrs.filter(a => ["@if", "@elseif", "@else", "@each"].includes(a.name!));
+      const structural = attrs.filter(a => ["@if", "@elseif", "@else", "@each"].includes(a.name));
       const branch = structural[0];
       if (structural.length > 1) {
-        report(location(structural[1].line), "K003-9", "Multiple structural directives", "Move one directive to a wrapping <void>.");
+        report(structural[1].start, "K003-9", "Multiple structural directives", "Move one directive to a wrapping <void>.");
       }
       if ((branch?.name === "@else" || branch?.name === "@elseif") && !conditional) {
-        report(location(branch.line), "K003-7", "Orphaned " + branch.name, "Place this element immediately after @if or @elseif.");
+        report(branch.start, "K003-7", "Orphaned " + branch.name, "Place this element immediately after @if or @elseif.");
       }
       conditional = branch?.name === "@if" || branch?.name === "@elseif";
-      for (const part of [node, ...attrs]) {
-        const value = part.value ?? "";
+      for (const { name, value, at } of attrs) {
         if (!value) continue;
-        const start = location(part.line);
-        const offset = Math.max(start, source.indexOf(value, start));
-        const name = part.name ?? "";
         if (name.startsWith("@") && !["@ref", "@name", "@slot", "@path"].includes(name)) {
           if (name === "@bind" && (/\.value\s*$/.test(value) || attrs.some(a => a.name === "@checked" || a.name === "@value" && !attrs.some(t => t.name === "type" && t.value === "radio")))) {
-            report(offset, "W003", "Conflicting or read-only binding", 'Use @bind="field" alone and pass a writable signal.', warnings);
+            report(at(0), "W003", "Conflicting or read-only binding", 'Use @bind="field" alone and pass a writable signal.', warnings);
           }
-          expression(value, offset, names, name === "@each");
-        } else placeholders(value, offset, names);
+          expression(value, at, names, name === "@each");
+        } else placeholders(value, at, names);
       }
       if (node.children) walk(node.children, names);
     }
   }
+  const imports = importNames.map(id => id.text);
+  for (const name of imports) members.add(name);
   try {
     walk(new TemplateParser().parse(template.text));
   } catch (error) {
     const err = error as { line?: number; col?: number };
     parserError(error, location(err.line ?? 1, err.col), "Check the opening and closing tags near this location.");
   }
-  for (const name of imports) {
-    if (!used.has(name)) report(script.offset + script.text.indexOf(name), "W002", "Unused import " + name,
+  for (const id of importNames) {
+    if (!used.has(id.text)) report(script.offset + id.getStart(ast), "W002", "Unused import " + id.text,
       "Remove the binding or use it in the component or template.", warnings);
   }
   const first = template.offset + template.text.length - template.text.trimStart().length;
