@@ -8,7 +8,6 @@ export declare class TemplateParser {
     parse(source: string): Node.KNode[];
     private match;
     private advance;
-    private peek;
     private check;
     private eof;
     private error;

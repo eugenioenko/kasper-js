@@ -100,7 +100,7 @@ describe("TemplateParser", () => {
     });
 
     it("comment between elements does not appear in AST", () => {
-      const nodes = parse("<div></div><!-- note --><span></span>");
+      const nodes = parse("<div></div><!----><span></span><!-- note -->");
       expect(nodes).toHaveLength(2);
       expect(nodes[0].type).toBe("element");
       expect(nodes[1].type).toBe("element");

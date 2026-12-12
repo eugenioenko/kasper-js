@@ -192,3 +192,24 @@ small amount of retained memory per distinct template.
   1,000 separate style updates, option replacement and restoration of static
   attributes. The suite took 1.45 s for 731 cases. The last five successful
   PR runs through #93 took a median 84 s including queue time.
+
+### Parsing and render probes
+
+Run `node packages/benchmarks/render.mjs` with optional production module
+paths. Chromium medians, seven fresh pages per build after one warmup. Each
+page warms up with 2,000 child mount/teardown pairs before a second measured
+batch. No growth in DOM node or listener counts after GC. Heap deltas include
+JIT and caches. Follow up on retained abort signals from disposed children.
+
+| Workload | 5951bd0 | #94 | Avoid repeated delimiter slices and argument arrays |
+| --- | ---: | ---: | ---: |
+| Parse 100 copies of a 100-element template | 62.9 ms | 63.6 ms | 25.9 ms |
+| 100,000 evaluations of a parsed expression | 9.0 ms | 9.2 ms | 9.3 ms |
+| Render 150 nested sections 50 times | 12.9 ms | 12.8 ms | 12.7 ms |
+| Dispatch 5,000 clicks | 11.4 ms | 12.0 ms | 11.4 ms |
+| 2,000 child mounts and teardowns | 42.1 ms | 43.8 ms | 42.6 ms |
+| Heap change during measured churn | 840 B | 10,828 B | 10,900 B |
+
+The empty comment case lost the next element before the fix. Independent
+differential review compared 12,935 inputs, including 8,741 malformed cases.
+Only the intended empty-comment cases changed. No new default tests.
