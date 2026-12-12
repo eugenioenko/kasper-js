@@ -22,15 +22,17 @@ function normalize(error: unknown) {
 }
 
 type Report = (error: unknown) => void;
-const handlers = /* @__PURE__ */ new WeakMap<object, WeakMap<WeakRef<object>, Report>>();
+// Consumers targeting ES2020 need no ambient WeakRef declaration.
+type Reference<T> = { deref(): T | undefined };
+const handlers = /* @__PURE__ */ new WeakMap<object, WeakMap<Reference<object>, Report>>();
 
-export function weak<T extends object>(owner: T) {
+export function weak<T extends object>(owner: T): Reference<T> | false {
   return typeof WeakRef !== "undefined" && new WeakRef(owner);
 }
 
 // A pending promise can outlive an entire app. Keep the reporter alive only
 // while both its owner and this particular promise reaction are reachable.
-function reject(ref: WeakRef<object>, error: unknown) {
+function reject(ref: Reference<object>, error: unknown) {
   const owner = ref.deref();
   if (owner) handlers.get(owner)?.get(ref)?.(error);
 }

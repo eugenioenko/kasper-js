@@ -941,3 +941,7 @@ Only the intended empty-comment cases changed. No new default tests.
   lazy retry rounds each had 420 mounts and 420 destroys. GC checks
   released detached rows, event owners and lazy hosts. Types, lint,
   749 tests and both local browser suites passed. Gzip 19,282 bytes.
+- The first verify job caught an inferred WeakRef type in generated
+  declarations. Reproduced with the plugin's ES2020 build. Declare only
+  the deref method used by the renderer and the feature-test fallback.
+  The plugin and both starter type checks then passed locally.
