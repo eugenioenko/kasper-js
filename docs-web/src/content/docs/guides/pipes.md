@@ -44,6 +44,8 @@ export class PriceTag extends Component {
 </script>
 ```
 
+[Run this component in the playground →](/playground/?guide=pipes)
+
 ## Using imported functions
 
 All imports in the `<script>` block are automatically available in the template — no need to assign them to class properties:

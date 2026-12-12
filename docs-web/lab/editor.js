@@ -26,6 +26,8 @@ import {
 } from "lucide";
 import {
   gallery,
+  cookbook,
+  lessons,
   encode,
   decode,
   download,
@@ -208,7 +210,7 @@ function resetFrame(script) {
   $("logs").replaceChildren();
   $("signals").replaceChildren();
 }
-let started;
+let started, lesson;
 function send() {
   frame.contentWindow.postMessage(
     { ...pending, flashes: $("flash").checked },
@@ -228,7 +230,8 @@ async function run(reset) {
     started = performance.now();
     const { diagnostics, modules, warnings } = compile(validate(files));
     display([...diagnostics, ...warnings]);
-    if (!diagnostics.length && warnings.length) status("Live · " + warnings.length + " warnings");
+    if (!diagnostics.length && warnings.length)
+      status("Live · " + warnings.length + " warnings");
     if (diagnostics.length) return;
     const full =
       reset ||
@@ -238,7 +241,7 @@ async function run(reset) {
       Object.keys(files).some(
         (key) => files[key] !== previous[key] && !/\.(kasper|css)$/.test(key),
       );
-    pending = { modules, version: id };
+    pending = { modules, version: id, lesson };
     previous = { ...files };
     if (full) resetFrame(script);
     else send();
@@ -249,6 +252,19 @@ async function run(reset) {
 window.addEventListener("message", (e) => {
   if (!frame || e.source !== frame.contentWindow || !e.data) return;
   const { type, data } = e.data;
+  if (type === "solved" && lesson && data === version) {
+    const next = $("lesson").querySelector("a");
+    $("lesson").querySelector("b").textContent = "Passed!";
+    next.hidden = false;
+    next.textContent = lesson === lessons.length ? "Cookbook →" : "Next →";
+    next.href =
+      lesson === lessons.length
+        ? "/guides/cookbook/"
+        : "?lesson=" + (lesson + 1);
+    try {
+      localStorage.setItem("kasper.lesson." + lesson, "done");
+    } catch {}
+  }
   if (type === "ready") send();
   if (type === "ok" && data === version && !issues.length)
     status("Live · " + Math.round(performance.now() - started) + " ms");
@@ -285,6 +301,13 @@ window.addEventListener("message", (e) => {
 });
 function project(data, shared = false) {
   clearTimeout(timer);
+  lesson = lessons.indexOf(data) + 1;
+  $("lesson").hidden = !lesson;
+  $("lesson").querySelector("span").textContent = lesson
+    ? lesson + "/5 · " + data.description
+    : "";
+  $("lesson").querySelector("b").textContent = "";
+  $("lesson").querySelector("a").hidden = true;
   title = data.title;
   files = structuredClone(validate(data.files));
   document.title = title + " · Kasper Playground";
@@ -427,13 +450,20 @@ for (const id of ["console", "inspect"])
     $("console").classList.toggle("active", id === "console");
     $("inspect").classList.toggle("active", id === "inspect");
   };
-const example = new URLSearchParams(location.search).get("example");
+const params = new URLSearchParams(location.search);
+const example = params.get("example");
+const recipe = params.get("recipe");
+const guide = params.get("guide");
+const step = lessons[Number(params.get("lesson")) - 1];
 try {
   if (location.hash.startsWith("#p="))
     project(
       { title: "Shared project", files: decode(location.hash.slice(3)) },
       true,
     );
+  else if (step) project(step);
+  else if (Object.hasOwn(__snippets__, guide)) project(__snippets__[guide]);
+  else if (Object.hasOwn(cookbook, recipe)) project(cookbook[recipe]);
   else
     project(
       Object.hasOwn(gallery, example)

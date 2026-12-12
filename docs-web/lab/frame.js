@@ -35,7 +35,33 @@ for (const level of ["log", "warn", "error"]) {
     original(...args);
   };
 }
+let exercise;
+function validateLesson() {
+  if (!exercise?.lesson) return;
+  const app = document.querySelector("kasper-app")?.$kasperInstance;
+  if (!app) return;
+  const text = (selector) =>
+    document.querySelector(selector)?.textContent.trim();
+  const checks = [
+    () => text("output") === "7" && app.score?.value === 7,
+    () => text("button") === "2" && app.score?.value === 2,
+    () =>
+      app.qty?.value === 3 &&
+      app.total?.value === 12 &&
+      text("output") === "12",
+    () => app.name?.value === "Ada" && text("output") === "Ada",
+    () =>
+      [...document.querySelectorAll("li")]
+        .map((el) => el.textContent.trim())
+        .join(",") === "Pear,Fig,Plum",
+  ];
+  if (checks[exercise.lesson - 1]?.()) {
+    send("solved", exercise.version);
+    exercise = undefined;
+  }
+}
 function observe() {
+  validateLesson();
   const rows = [];
   for (const el of document.querySelectorAll("*")) {
     const instance = el.$kasperInstance;
@@ -142,6 +168,7 @@ window.addEventListener("message", (e) => {
     for (const id of changes) cache.delete(id);
     if (!cache.has("main.ts")) load("main.ts");
     else for (const id of changes) load(id);
+    exercise = { lesson: e.data.lesson, version: e.data.version };
     observe();
     send("ok", e.data.version);
   } catch (error) {

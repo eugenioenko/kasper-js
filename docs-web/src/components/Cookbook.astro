@@ -1,0 +1,37 @@
+---
+import { recipes } from "../../lab/recipes.js";
+import { cookbook } from "../../lab/projects.js";
+import { Code } from '@astrojs/starlight/components';
+---
+<label>Find a recipe <input type="search" placeholder="Try debounce, login, table…" id="filter-recipes" /></label>
+<p id="recipe-count" role="status">{Object.keys(cookbook).length} recipes</p>
+{Object.entries(recipes).map(([category, entries]) => <section data-category>
+<h2>{category}</h2>
+{entries.map(([id,title,description]) => <details id={id}>
+  <summary>{title}</summary>
+  <p>{description}</p>
+  <a href={"/playground/?recipe="+id}>Edit and run →</a>
+  <Code code={cookbook[id].files["App.kasper"]} lang="html" title="App.kasper" />
+</details>)}
+</section>)}
+<style>
+ input {background:var(--sl-color-black);color:inherit;border:1px solid var(--sl-color-gray-3);padding:.7rem;width:100%;border-radius:.5rem}
+ [hidden] {display:none!important}
+</style>
+<script>
+const field = document.querySelector<HTMLInputElement>("#filter-recipes")!;
+field.oninput = () => {
+ let total = 0;
+ for(const group of document.querySelectorAll<HTMLElement>("[data-category]")){
+   let count=0;
+   for(const detail of group.querySelectorAll("details")){
+     detail.hidden = !detail.textContent?.toLowerCase().includes(field.value.toLowerCase().trim());
+     if(!detail.hidden) count++;
+   }
+   group.hidden=!count;
+   total+=count;
+ }
+ document.querySelector("#recipe-count")!.textContent = total+" recipes";
+};
+if(location.hash) document.getElementById(location.hash.slice(1))?.setAttribute("open","");
+</script>

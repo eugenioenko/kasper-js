@@ -71,3 +71,6 @@ jobs:
 
       - name: Exercise the playground and build its exported project
         run: node spec/playground.mjs
+
+      - name: Mount cookbook examples and solve tutorial exercises
+        run: node spec/learn.mjs

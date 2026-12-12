@@ -37,6 +37,8 @@ export class Button extends Component {
 </style>
 ```
 
+[Run this component in the playground →](/playground/?guide=styling)
+
 ## Scope a component
 
 Use one `<style scoped>` block in a .kasper file. The Vite plugin and playground wrap rules in native CSS [@scope](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope) with a stable host marker. Nested single-file components start a new boundary. Inherited properties like color still cascade. Use matching runtime and plugin builds, and check @scope support in your target browsers.

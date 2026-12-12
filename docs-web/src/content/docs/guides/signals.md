@@ -31,6 +31,8 @@ export class Counter extends Component {
 </script>
 ```
 
+[Run this component in the playground →](/playground/?guide=signals)
+
 ### peek()
 
 Sometimes you want to read a signal's value without subscribing to it (so the effect doesn't re-run when the signal changes). Use `peek()`.

@@ -53,6 +53,7 @@ gtag('config', 'G-04FFNYJXWM');`,
             { label: 'Custom Elements', link: '/guides/custom-elements/' },
             { label: 'AI-Driven Development', link: '/guides/agents/' },
             { label: 'Vite Integration', link: '/guides/vite/' },
+            { label: 'Cookbook', link: '/guides/cookbook/' },
             { label: 'Examples', link: '/guides/examples/' }
           ]
         },

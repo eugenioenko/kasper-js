@@ -24,6 +24,8 @@ export class Greeting extends Component {
 </script>
 ```
 
+[Run this component in the playground →](/playground/?guide=components)
+
 The class name (`Greeting`) is automatically picked up by the Vite plugin and attached as `Greeting.template`.
 
 ## Component args

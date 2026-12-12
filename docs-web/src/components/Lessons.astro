@@ -1,0 +1,12 @@
+---
+import { lessons } from "../../lab/projects.js";
+---
+<ol>
+{lessons.map(({title,description},i) => <li><a href={"/playground/?lesson="+(i+1)}>{title}</a> <strong data-lesson={i+1}></strong><p>{description}</p></li>)}
+</ol>
+
+<script>
+  for (const el of document.querySelectorAll("[data-lesson]")) {
+    try { if (localStorage.getItem("kasper.lesson."+el.getAttribute("data-lesson"))) el.textContent = "✓ Passed" } catch {}
+  }
+</script>

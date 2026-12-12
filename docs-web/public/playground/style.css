@@ -368,3 +368,6 @@ body.wide #code {
     padding: 0 10px;
   }
 }
+#lesson { background: #3b3045; padding: 12px 18px; font-size: 14px; line-height: 1.55 }
+#lesson a, #lesson b { color: #ffb4cf }
+[hidden] { display: none !important; }
