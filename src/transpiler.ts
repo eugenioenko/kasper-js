@@ -10,6 +10,7 @@ import { effect, untracked } from "./signal";
 import { subscribe } from "./lazy";
 import { reconcile, type Row } from "./keyed";
 import { Boundary } from "./boundary";
+import { bindings, captureSlots } from "./template-bindings";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, flushSync } from "./scheduler";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
@@ -109,19 +110,6 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
     entry.nodes = this.templateParser.parse(source);
     return entry.nodes;
-  }
-
-  private evaluate(node: KNode.KNode, parent?: Node): void {
-    if (node.type === "element") {
-      const el = node as KNode.Element;
-      const misplaced = this.findAttr(el, ["@elseif", "@else"]);
-      if (misplaced) {
-        // These are handled by doIf, if we reach them here it's an error
-        const name = misplaced.name.startsWith("@") ? misplaced.name.slice(1) : misplaced.name;
-        this.error(KErrorCode.MISPLACED_CONDITIONAL, { name: name }, el.name);
-      }
-    }
-    node.accept(this, parent);
   }
 
   private bindMethods(entity: any): void {
@@ -311,23 +299,6 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     // template comments are stripped from DOM output
   }
 
-  private findAttr(
-    node: KNode.Element,
-    name: string[]
-  ): KNode.Attribute | null {
-    if (!node || !node.attributes || !node.attributes.length) {
-      return null;
-    }
-
-    const attrib = node.attributes.find((attr) =>
-      name.includes((attr as KNode.Attribute).name)
-    );
-    if (attrib) {
-      return attrib as KNode.Attribute;
-    }
-    return null;
-  }
-
   private queueStructure(instance: Component, boundary: Boundary, task: () => void) {
     if (!instance) return task();
     queueUpdate(instance, () => {
@@ -339,63 +310,29 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   private doIf(expressions: IfElseNode[], parent: Node): void {
     const boundary = new Boundary(parent, "if");
 
-    const run = () => {
+    trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], () => {
       const instance = this.interpreter.scope.get("$instance");
-
-      const trackingScope = instance ? new Scope(this.interpreter.scope) : this.interpreter.scope;
-      const prevScope = this.interpreter.scope;
-      this.interpreter.scope = trackingScope;
-
-      // Evaluate conditions synchronously to ensure signal tracking
-      const results: boolean[] = [];
-      results.push(!!this.execute((expressions[0][1] as KNode.Attribute).value));
-
-      if (!results[0]) {
-        for (const expression of expressions.slice(1)) {
-          if (this.findAttr(expression[0] as KNode.Element, ["@elseif"])) {
-            const val = !!this.execute((expression[1] as KNode.Attribute).value);
-            results.push(val);
-            if (val) break;
-          } else if (this.findAttr(expression[0] as KNode.Element, ["@else"])) {
-            results.push(true);
-            break;
-          }
-        }
-      }
-      this.interpreter.scope = prevScope;
-
-      const task = () => {
+      const scope = new Scope(this.interpreter.scope);
+      // Read through the first matching branch while tracking dependencies.
+      const match = expressions.find(([, attr]) => attr.name === "@else" || this.execute(attr.value, scope));
+      this.queueStructure(instance, boundary, () => {
         if (boundary.disposed) return;
-        boundary.nodes().forEach((n) => destroyNode(n));
+        boundary.nodes().forEach(destroyNode);
         boundary.clear();
-
-        const restoreScope = this.interpreter.scope;
-        this.interpreter.scope = trackingScope;
+        if (!match || boundary.disposed) return;
+        const previous = this.interpreter.scope;
+        this.interpreter.scope = scope;
         try {
-          if (results[0]) {
-            expressions[0][0].accept(this, boundary as any);
-            return;
-          }
-
-          for (let i = 1; i < results.length; i++) {
-            if (results[i]) {
-              expressions[i][0].accept(this, boundary as any);
-              return;
-            }
-          }
+          match[0].accept(this, boundary as unknown as Node);
         } finally {
-          this.interpreter.scope = restoreScope;
+          this.interpreter.scope = previous;
         }
-      };
-
-      this.queueStructure(instance, boundary, task);
-    };
-
-    trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], run));
+      });
+    }));
   }
 
   private doEach(each: KNode.Attribute, node: KNode.Element, parent: Node) {
-    const keyAttr = this.findAttr(node, ["@key"]);
+    const keyAttr = bindings(node).directives["@key"];
     const boundary = new Boundary(parent, "each");
     const originalScope = this.interpreter.scope;
     const instance = originalScope.get("$instance");
@@ -460,7 +397,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const el = node as KNode.Element;
 
         // 1. Process @let (leaks to siblings and available to other directives on this node)
-        const $let = this.findAttr(el, ["@let"]);
+        const directives = bindings(el).directives;
+        const $let = directives["@let"];
         if ($let) {
           if (!groupScope) {
             groupScope = new Scope(initialScope);
@@ -470,10 +408,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         }
 
         // 2. Validation: Structural directives are mutually exclusive
-        const ifAttr = this.findAttr(el, ["@if"]);
-        const elseifAttr = this.findAttr(el, ["@elseif"]);
-        const elseAttr = this.findAttr(el, ["@else"]);
-        const $each = this.findAttr(el, ["@each"]);
+        const ifAttr = directives["@if"];
+        const elseifAttr = directives["@elseif"];
+        const elseAttr = directives["@else"];
+        const $each = directives["@each"];
 
         if (this.mode === "development") {
           const structuralCount = [ifAttr, elseifAttr, elseAttr, $each].filter(a => a).length;
@@ -494,10 +432,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           while (current < nodes.length) {
             const next = nodes[current];
             if (next.type !== "element") break;
-            const attr = this.findAttr(next as KNode.Element, [
-              "@else",
-              "@elseif",
-            ]);
+            const attrs = bindings(next as KNode.Element).directives;
+            const attr = attrs["@elseif"] ?? attrs["@else"];
             if (attr) {
               expressions.push([next as KNode.Element, attr]);
               current += 1;
@@ -509,9 +445,12 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           this.doIf(expressions, parent!);
           continue;
         }
+        const misplaced = elseifAttr ?? elseAttr;
+        if (misplaced) {
+          this.error(KErrorCode.MISPLACED_CONDITIONAL, { name: misplaced.name.slice(1) }, el.name);
+        }
       }
-
-      this.evaluate(node, parent);
+      node.accept(this, parent);
     }
 
     this.interpreter.scope = initialScope;
@@ -537,8 +476,9 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     let element: Node;
     const restoreScope = this.interpreter.scope;
     try {
+      const attrs = bindings(node);
       if (node.name === "slot") {
-        const nameAttr = this.findAttr(node, ["@name"]);
+        const nameAttr = attrs.directives["@name"];
         const name = nameAttr ? nameAttr.value : "default";
         const slots = this.interpreter.scope.get("$slots");
         if (slots && slots[name]) {
@@ -562,38 +502,16 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
 
       if (isComponent) {
-        const argsAttr = node.attributes.filter((attr) =>
-          (attr as KNode.Attribute).name.startsWith("@:")
-        );
-        const args = this.createComponentArgs(argsAttr as KNode.Attribute[]);
-
-        // Capture children for slots. 
-        // We use a plain object keyed by slot name. Each value is an Array of KNodes.
-        // To support lexical scoping, we attach the current scope to the Array instance.
-        const slots: Record<string, any> = { default: [] };
-        slots.default.scope = this.interpreter.scope;
-        for (const child of node.children) {
-          if (child.type === "element") {
-            const slotAttr = this.findAttr(child as KNode.Element, ["@slot"]);
-            if (slotAttr) {
-              const name = slotAttr.value;
-              if (!slots[name]) {
-                slots[name] = [];
-                slots[name].scope = this.interpreter.scope;
-              }
-              slots[name].push(child);
-              continue;
-            }
-          }
-          slots.default.push(child);
-        }
+        const argsAttr = attrs.args;
+        const args = this.createComponentArgs(argsAttr);
+        const slots = captureSlots(node.children, restoreScope);
 
         if (parent instanceof Boundary) parent.insert(element);
         else parent?.appendChild(element);
 
         if (argsAttr.length) {
           (element as BoundNode).$kasperRefresh = this.scopedRefresh(() => {
-            Object.assign(args, this.createComponentArgs(argsAttr as KNode.Attribute[]));
+            Object.assign(args, this.createComponentArgs(argsAttr));
           });
         }
 
@@ -663,39 +581,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
 
       if (!isVoid) {
-        // event binding
-        const events = node.attributes.filter((attr) =>
-          (attr as KNode.Attribute).name.startsWith("@on:")
-        );
-
-        for (const event of events) {
-          this.createEventListener(element, event as KNode.Attribute);
-        }
-
-        // regular attributes (processed first)
-        const attributes = node.attributes.filter(
-          (attr) => !(attr as KNode.Attribute).name.startsWith("@")
-        );
-
-        for (const attr of attributes) {
-          this.evaluate(attr, element);
-        }
-
-        // shorthand attributes (processed second, allows merging)
-        const shorthandAttributes = node.attributes.filter((attr) => {
-          const name = (attr as KNode.Attribute).name;
-          return (
-            name.startsWith("@") &&
-            !["@if", "@elseif", "@else", "@each", "@let", "@key", "@ref", "@bind"].includes(
-              name
-            ) &&
-            !name.startsWith("@on:") &&
-            !name.startsWith("@:")
-          );
-        });
-
-        for (const attr of shorthandAttributes) {
-          const realName = (attr as KNode.Attribute).name.slice(1);
+        for (const event of attrs.events) this.createEventListener(element, event);
+        for (const attr of attrs.plain) attr.accept(this, element);
+        for (const attr of attrs.shorthand) {
+          const realName = attr.name.slice(1);
           const token = {};
           let selected: unknown;
           if (realName === "value" && element instanceof HTMLSelectElement) {
@@ -705,7 +594,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
           if (realName === "class") {
             const stop = this.scopedEffect(attr, () => {
-              const value = this.execute((attr as KNode.Attribute).value);
+              const value = this.execute(attr.value);
               const instance = this.interpreter.scope.get("$instance");
               const task = () => {
                 (element as HTMLElement).setAttribute("class", value);
@@ -720,7 +609,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
             trackEffect(element, stop);
           } else {
             const stop = this.scopedEffect(attr, () => {
-              const value = this.execute((attr as KNode.Attribute).value);
+              const value = this.execute(attr.value);
               const instance = this.interpreter.scope.get("$instance");
               const task = () => {
                 if (realName === "checked" && element instanceof HTMLInputElement) {
@@ -775,7 +664,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         }
       }
 
-      const refAttr = this.findAttr(node, ["@ref"]);
+      const refAttr = attrs.directives["@ref"];
       if (refAttr && !isVoid) {
         const propName = refAttr.value.trim();
         const instance = this.interpreter.scope.get("$instance");
@@ -794,7 +683,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
 
       if (!node.self) this.createSiblings(node.children, element);
-      const binding = this.findAttr(node, ["@bind"]);
+      const binding = attrs.directives["@bind"];
       if (binding && !isVoid) {
         bindControl(element, () => this.execute(binding.value), fn => this.scopedEffect(binding, fn));
       }

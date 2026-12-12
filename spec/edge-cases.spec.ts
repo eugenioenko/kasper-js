@@ -437,27 +437,19 @@ describe("Integration Edge Cases", () => {
     expect(container.textContent).toBe("AB");
   });
 
-  it("isolates slot scopes for multiple instances of the same component", async () => {
-    // This tests if the WeakMap correctly separates scopes for different instances
-    // sharing the same KNodes.
+  it("keeps literal slot names and per-instance scopes distinct", () => {
     class Box extends Component {
-      static template = '<div><slot /></div>';
+      static template = '<slot @name="page.title"/><slot @name="constructor"/><slot/>';
     }
     const parser = new TemplateParser();
-    const registry = {
-      "x-box": { component: Box as any, nodes: parser.parse(Box.template!) }
-    };
-    const transpiler = new Transpiler({ registry });
-    const container = makeContainer();
-    
-    const source = `
-      <div @each="item of ['A', 'B']">
-        <x-box>{{item}}</x-box>
-      </div>
-    `;
-
-    transpiler.transpile(parser.parse(source), { }, container);
-    expect(container.textContent.trim()).toBe("AB");
+    const renderer = new Transpiler({ registry: { "x-box": { component: Box } } });
+    const root = makeContainer();
+    const source = `<x-box @each="item of ['A','B']">
+      <i @slot="constructor">!</i><b @slot="page.title">{{item}}</b>{{item}}
+    </x-box>`;
+    renderer.transpile(parser.parse(source), {}, root);
+    expect(root.textContent).toBe("A!AB!B");
+    expect(root.querySelector("[slot]")).toBeNull();
   });
 
   it("allows @let variable from parent to be used in a slot", () => {

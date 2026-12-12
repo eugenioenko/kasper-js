@@ -19,7 +19,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     });
     private renderComponentInstance;
     resolveNodes(tag: string): KNode.KNode[];
-    private evaluate;
     private bindMethods;
     private bindingError;
     private scopedEffect;
@@ -31,7 +30,6 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     visitTextKNode(node: KNode.Text, parent?: Node): void;
     visitAttributeKNode(node: KNode.Attribute, parent?: Node): void;
     visitCommentKNode(_node: KNode.Comment, _parent?: Node): void;
-    private findAttr;
     private queueStructure;
     private doIf;
     private doEach;

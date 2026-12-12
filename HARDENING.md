@@ -161,3 +161,23 @@ Node directly. Local suite duration was 1.44 s with isolation preserved.
   shorthand attribute. The suite took 1.42 s for 731 tests. At 18.1 KiB
   gzipped the runtime remains below the 19 KiB gate but exceeds the 17 KiB
   aim. Profile duplication before taking further size tradeoffs.
+
+### Template classification
+
+Classify template attributes once for repeated rows and keep scope and slot
+ownership per instance. Slot names are literal keys, including dotted names
+and `constructor`. Keep visitor dispatch and invalidate stale classifications
+when consumers edit the public template tree. Chromium review covered
+attribute replacement, edits, reordering, removal and tag changes.
+
+Alternating local medians on the interactive fixture, including the original
+build in the same run. These are workload-specific results. Caching costs a
+small amount of retained memory per distinct template.
+
+| Workload | 5951bd0 | #92 | Cached classification |
+| --- | ---: | ---: | ---: |
+| Mount | 28.3 ms | 22.1 ms | 19.2 ms |
+| Retained JS heap | 2,960,704 B | 1,345,632 B | 1,364,964 B |
+| Replace one | 12.56 ms | 2.76 ms | 2.33 ms |
+| Reverse | 13.67 ms | 3.43 ms | 2.73 ms |
+| Clear | 5.7 ms | 6.6 ms | 5.2 ms |
