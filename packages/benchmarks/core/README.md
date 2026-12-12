@@ -85,3 +85,26 @@ Compared `21b1a5b` with `ba3f0e9` using three paired runs of `pnpm bench:core --
 Plain function names and member receivers now share the variable lookup path. Calls with zero or one ordinary argument can pass a fixed argument list directly to `Reflect.apply`. Spreads and pipelines retain their existing argument order. A zero in the allocation sample means no allocation was detected.
 
 In a separate check with synthetic data, the visitor evaluated 231 simple property paths and calls extracted from repository templates. Across three runs, the 44 calls took 22–27% less time. The other 187 reads changed by 2–7%, so the isolated nested result should not be generalized to all property reads. These measurements exclude parsing and rendering.
+
+## Mixed text and expression execution
+
+Compared `721fe8c` with `2cb80ae` using three runs of `pnpm bench:core --before 721fe8c --full --allocations text expression`. The harness used the same cases for both builds. Times are per operation and bytes are sampled JS allocations.
+
+| Case | Before ns | After ns | Time change | Before B | After B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| expression/cached | 50.7 | 50.5 | -0.4% | 0 | 0 |
+| expression/fresh | 610.4 | 603.9 | -1.1% | 1142 | 1127 |
+| expression/key | 32.5 | 32.7 | +0.7% | 0 | 0 |
+| expression/reference | 29.2 | 29.9 | +2.2% | 0 | 0 |
+| expression/statements | 51.3 | 52.6 | +2.4% | 0 | 0 |
+| text/adjacent | 333.5 | 82.2 | -75.3% | 129 | 15 |
+| text/fresh | 345.8 | 85.4 | -75.3% | 228 | 84 |
+| text/label | 188.4 | 53.6 | -71.5% | 159 | 49 |
+| text/literal | 220.4 | 60.3 | -72.7% | 160 | 48 |
+| text/multiple | 327.9 | 87.4 | -73.4% | 210 | 67 |
+| text/rotating | 374.9 | 287.6 | -23.3% | 235 | 200 |
+| text/single | 28.7 | 27.3 | -4.9% | 0 | 0 |
+
+The interpreter caches literal fragments and expression trees, then reads current values in the active scope on every render. Text plans share the existing 512-entry syntax budget. Once it fills, a new label uses the ordinary interpolation path so it cannot displace a parsed expression just to store its own plan.
+
+The fresh text case creates a new node with familiar source text. The rotating case cycles through 1,024 distinct strings with the same two embedded expressions, so it includes both hits and misses. Neither isolates the one-time cost of building a plan for previously unseen text. The single-expression case already reused syntax. Its small change and the standalone execution differences are within normal timing variation.
