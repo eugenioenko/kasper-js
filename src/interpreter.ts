@@ -97,30 +97,43 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   public visitSetExpr(expr: Expr.Set): any {
     const entity = this.evaluate(expr.entity);
     const key = this.evaluate(expr.key);
-    const value = this.evaluate(expr.value);
-    entity[key] = value;
-    return value;
+    const rhs = expr.value;
+    // Compound assignments share the same target nodes with the binary
+    // expression. An independent RHS must still evaluate its own operands.
+    if (rhs instanceof Expr.Binary && rhs.left instanceof Expr.Get &&
+        rhs.left.entity === expr.entity && rhs.left.key === expr.key) {
+      const left = entity[key];
+      if (this.recordResults) rhs.left.result = left;
+      const value = this.binary(rhs, left);
+      if (this.recordResults) rhs.result = value;
+      return entity[key] = value;
+    }
+    return entity[key] = this.evaluate(rhs);
+  }
+
+  private update(target: Expr.Expr, increment: number, prefix: boolean) {
+    let receiver: any, key: PropertyKey, value: any;
+    if (target instanceof Expr.Variable) {
+      value = this.evaluate(target);
+    } else if (target instanceof Expr.Get) {
+      receiver = this.evaluate(target.entity);
+      key = this.evaluate(target.key);
+      value = receiver[key];
+      if (this.recordResults) target.result = value;
+    } else if (prefix) {
+      return this.error(KErrorCode.INVALID_PREFIX_RVALUE, { right: target }, target.line);
+    } else {
+      return this.error(KErrorCode.INVALID_POSTFIX_LVALUE, { entity: target }, target.line);
+    }
+
+    const previous = increment === 1 ? value++ : value--;
+    if (target instanceof Expr.Variable) this.scope.set(target.name.lexeme, value);
+    else receiver[key] = value;
+    return prefix ? value : previous;
   }
 
   public visitPostfixExpr(expr: Expr.Postfix): any {
-    const value = this.evaluate(expr.entity);
-    const newValue = value + expr.increment;
-
-    if (expr.entity instanceof Expr.Variable) {
-      this.scope.set(expr.entity.name.lexeme, newValue);
-    } else if (expr.entity instanceof Expr.Get) {
-      const assign = new Expr.Set(
-        expr.entity.entity,
-        expr.entity.key,
-        new Expr.Literal(newValue, expr.line),
-        expr.line
-      );
-      this.evaluate(assign);
-    } else {
-      this.error(KErrorCode.INVALID_POSTFIX_LVALUE, { entity: expr.entity }, expr.line);
-    }
-
-    return value;
+    return this.update(expr.entity, expr.increment, false);
   }
 
   public visitListExpr(expr: Expr.List): any {
@@ -160,7 +173,10 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitBinaryExpr(expr: Expr.Binary): any {
-    const left = this.evaluate(expr.left);
+    return this.binary(expr, this.evaluate(expr.left));
+  }
+
+  private binary(expr: Expr.Binary, left: any) {
     const right = this.evaluate(expr.right);
 
     switch (expr.operator.type) {
@@ -250,37 +266,16 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitUnaryExpr(expr: Expr.Unary): any {
-    const right = this.evaluate(expr.right);
     switch (expr.operator.type) {
       case TokenType.Minus:
-        return -right;
+        return -this.evaluate(expr.right);
       case TokenType.Bang:
-        return !right;
+        return !this.evaluate(expr.right);
       case TokenType.Tilde:
-        return ~right;
+        return ~this.evaluate(expr.right);
       case TokenType.PlusPlus:
-      case TokenType.MinusMinus: {
-        const newValue =
-          Number(right) + (expr.operator.type === TokenType.PlusPlus ? 1 : -1);
-        if (expr.right instanceof Expr.Variable) {
-          this.scope.set(expr.right.name.lexeme, newValue);
-        } else if (expr.right instanceof Expr.Get) {
-          const assign = new Expr.Set(
-            expr.right.entity,
-            expr.right.key,
-            new Expr.Literal(newValue, expr.line),
-            expr.line
-          );
-          this.evaluate(assign);
-        } else {
-          this.error(
-            KErrorCode.INVALID_PREFIX_RVALUE,
-            { right: expr.right },
-            expr.line
-          );
-        }
-        return newValue;
-      }
+      case TokenType.MinusMinus:
+        return this.update(expr.right, expr.operator.type === TokenType.PlusPlus ? 1 : -1, true);
       default:
         this.error(KErrorCode.UNKNOWN_UNARY_OPERATOR, { operator: expr.operator }, expr.line);
         return null; // should be unreachable

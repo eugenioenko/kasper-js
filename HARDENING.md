@@ -273,3 +273,19 @@ Only the intended empty-comment cases changed. No new default tests.
   alternating writes, 500 independent value corrections and a watcher
   replacing itself. Two watchers feeding each other now stop with one
   report per watcher. Keep the branching probe in the opt-in stress run.
+
+### Expression writes
+
+- #99 passed in 80 s. Review found two follow-ups for pathological
+  graphs. A 10,000-stage chain writing the same observed sink at each
+  stage took 249 ms due to repeated ancestry walks. Two interleaved
+  recursive roots can report the same loop more than once.
+- Updating `rows[i++]++` or `rows[i++] += 5` evaluated the index twice.
+  Reuse the resolved receiver and key, read scope getters once and
+  support the documented remainder assignment. The interpreter still
+  records AST results. Updates no longer dispatch synthetic setter
+  nodes or repeat nested visitor calls for the resolved target.
+- Compared 120 mutations with JavaScript, including numeric strings,
+  BigInt and chained assignments. Chromium measured 10.5 → 7.2 ms for
+  100,000 evaluations. Review also found that an event handler assigning
+  a plain variable writes to its temporary scope. Address separately.

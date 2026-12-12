@@ -111,33 +111,18 @@ export class ExpressionParser {
         TokenType.PlusEqual,
         TokenType.MinusEqual,
         TokenType.StarEqual,
-        TokenType.SlashEqual
+        TokenType.SlashEqual,
+        TokenType.PercentEqual
       )
     ) {
-      const operator: Token = this.previous();
-      let value: Expr.Expr = this.assignment();
-      if (expr instanceof Expr.Variable) {
-        const name: Token = expr.name;
-        if (operator.type !== TokenType.Equal) {
-          value = new Expr.Binary(
-            new Expr.Variable(name, name.line),
-            operator,
-            value,
-            operator.line
-          );
-        }
-        return new Expr.Assign(name, value, name.line);
-      } else if (expr instanceof Expr.Get) {
-        if (operator.type !== TokenType.Equal) {
-          value = new Expr.Binary(
-            new Expr.Get(expr.entity, expr.key, expr.type, expr.line),
-            operator,
-            value,
-            operator.line
-          );
-        }
-        return new Expr.Set(expr.entity, expr.key, value, expr.line);
-      }
+      const operator = this.previous();
+      const right = this.assignment();
+      // Keep the original target in the compound operation. The interpreter
+      // can then reuse its resolved receiver and index for the write.
+      const value = operator.type === TokenType.Equal
+        ? right : new Expr.Binary(expr, operator, right, operator.line);
+      if (expr instanceof Expr.Variable) return new Expr.Assign(expr.name, value, expr.line);
+      if (expr instanceof Expr.Get) return new Expr.Set(expr.entity, expr.key, value, expr.line);
       this.error(KErrorCode.INVALID_LVALUE, operator);
     }
     return expr;
