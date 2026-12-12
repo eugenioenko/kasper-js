@@ -478,3 +478,22 @@ Only the intended empty-comment cases changed. No new default tests.
   reach the reader with the original cause, directive and line number.
   A failing source metadata getter can still prevent location reporting.
   Added one synchronous regression and rechecked computed error counts.
+
+### Pending callbacks
+
+- #114 passed in 79 s. Share rejection handling across events, lifecycle,
+  ticks, watchers and effects. Watcher/effect tracking excludes thenable
+  inspection. A custom thenable is read once. Ordinary synchronous object
+  results skip promise creation (25k component effects about 4 ms versus
+  26 ms when awaiting every object).
+- Two layers of weak keys attach a rejection reporter to a live owner
+  and promise reaction. Avoid closures capturing a row or owner when
+  minification inlines helpers. A late failure still reaches a reachable
+  owner, including after teardown. If the owner has been collected the
+  reaction is inert. Engines without WeakRef keep a strong reference
+  until settlement. User code can independently retain its captures.
+- Extended the optional retention probe and existing async event test.
+  Disposed pending-effect owners 500 → 0 in the Node production build.
+  Chromium released 80 removed rows and their buttons while routing all
+  80 late errors to the live app. Chromium and Firefox had five unhandled
+  rejections before and none after for the lifecycle and watcher fixture.

@@ -35,6 +35,14 @@ for (const file of files) {
 
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
+  const waiting = Array.from({ length: 500 }, () => {
+    const owner = new Component();
+    owner.effect(() => pending);
+    owner.$abortController.abort();
+    return new WeakRef(owner);
+  });
+  console.log(file, { pendingEffects: waiting.length, owners: await retained(waiting) });
+
   class Owner extends Component {
     request = this.resource(abort => {
       abort.addEventListener("abort", () => { this.cancelled = true; });

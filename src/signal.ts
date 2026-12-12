@@ -1,5 +1,5 @@
 import { KasperError, KErrorCode } from "./types/error";
-import { handleError } from "./error-handler";
+import { observeResult, handleError } from "./error-handler";
 
 type Listener = () => void;
 type Subscriber = Listener & { derived?: ComputedSignal<any>; cause?: Write | null; cursor?: number };
@@ -124,7 +124,7 @@ function flush() {
         if (computedQueue.length) break;
       }
       if (!computedQueue.length && index < notifications.length) {
-        try { notifications[index++](); } catch (error) { handleError(error, "watcher"); }
+        try { notifications[index++](); } catch (error) { watcherError(error); }
       }
     }
   } finally {
@@ -139,6 +139,10 @@ function flush() {
     failure = undefined;
     throw error;
   }
+}
+
+function watcherError(error: unknown) {
+  handleError(error, "watcher");
 }
 
 type Watcher<T> = (newValue: T, oldValue: T) => void;
@@ -237,7 +241,7 @@ export class Signal<T> {
     let registration = { source: this, fn: fn, abort: options?.signal };
     const watch: Watcher<T> = (value, old) => {
       const callback = registration.fn;
-      callback(value, old);
+      observeResult(callback(value, old), undefined, watcherError);
     };
     (this.watchers ??= new Set()).add(watch);
     const stop = () => {
@@ -404,7 +408,14 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
       running = true;
       const parent = activeEffect;
       activeEffect = observer;
-      try { fn(); } finally {
+      try {
+        const result: unknown = fn();
+        if (result) {
+          // A returned thenable's getters are not part of the effect.
+          activeEffect = undefined;
+          observeResult(result, undefined, watcherError);
+        }
+      } finally {
         running = false;
         activeEffect = parent;
         trim(observer, observer.fn.cursor);
