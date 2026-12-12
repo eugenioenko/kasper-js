@@ -1,46 +1,46 @@
-export declare abstract class KNode {
+export declare abstract class KNode<Parent = Node> {
     line: number;
     type: string;
-    abstract accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R;
+    abstract accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R;
 }
-export interface KNodeVisitor<R> {
-    visitElementKNode(knode: Element, parent?: Node): R;
-    visitAttributeKNode(knode: Attribute, parent?: Node): R;
-    visitTextKNode(knode: Text, parent?: Node): R;
-    visitCommentKNode(knode: Comment, parent?: Node): R;
-    visitDoctypeKNode(knode: Doctype, parent?: Node): R;
+export interface KNodeVisitor<R, Parent = Node> {
+    visitElementKNode(knode: Element<Parent>, parent?: Parent): R;
+    visitAttributeKNode(knode: Attribute<Parent>, parent?: Parent): R;
+    visitTextKNode(knode: Text<Parent>, parent?: Parent): R;
+    visitCommentKNode(knode: Comment<Parent>, parent?: Parent): R;
+    visitDoctypeKNode(knode: Doctype<Parent>, parent?: Parent): R;
 }
-export declare class Element extends KNode {
+export declare class Element<Parent = Node> extends KNode<Parent> {
     name: string;
     attributes: KNode[];
     children: KNode[];
     self: boolean;
     constructor(name: string, attributes: KNode[], children: KNode[], self: boolean, line?: number);
-    accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R;
+    accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R;
     toString(): string;
 }
-export declare class Attribute extends KNode {
+export declare class Attribute<Parent = Node> extends KNode<Parent> {
     name: string;
     value: string;
     constructor(name: string, value: string, line?: number);
-    accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R;
+    accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R;
     toString(): string;
 }
-export declare class Text extends KNode {
+export declare class Text<Parent = Node> extends KNode<Parent> {
     value: string;
     constructor(value: string, line?: number);
-    accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R;
+    accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R;
     toString(): string;
 }
-export declare class Comment extends KNode {
+export declare class Comment<Parent = Node> extends KNode<Parent> {
     value: string;
     constructor(value: string, line?: number);
-    accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R;
+    accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R;
     toString(): string;
 }
-export declare class Doctype extends KNode {
+export declare class Doctype<Parent = Node> extends KNode<Parent> {
     value: string;
     constructor(value: string, line?: number);
-    accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R;
+    accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R;
     toString(): string;
 }

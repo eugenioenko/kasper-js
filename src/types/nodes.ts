@@ -1,18 +1,18 @@
-export abstract class KNode {
+export abstract class KNode<Parent = Node> {
     public line: number;
     public type: string;
-    public abstract accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R;
+    public abstract accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R;
 }
 
-export interface KNodeVisitor<R> {
-    visitElementKNode(knode: Element, parent?: Node): R;
-    visitAttributeKNode(knode: Attribute, parent?: Node): R;
-    visitTextKNode(knode: Text, parent?: Node): R;
-    visitCommentKNode(knode: Comment, parent?: Node): R;
-    visitDoctypeKNode(knode: Doctype, parent?: Node): R;
+export interface KNodeVisitor<R, Parent = Node> {
+    visitElementKNode(knode: Element<Parent>, parent?: Parent): R;
+    visitAttributeKNode(knode: Attribute<Parent>, parent?: Parent): R;
+    visitTextKNode(knode: Text<Parent>, parent?: Parent): R;
+    visitCommentKNode(knode: Comment<Parent>, parent?: Parent): R;
+    visitDoctypeKNode(knode: Doctype<Parent>, parent?: Parent): R;
 }
 
-export class Element extends KNode {
+export class Element<Parent = Node> extends KNode<Parent> {
     public name: string;
     public attributes: KNode[];
     public children: KNode[];
@@ -28,7 +28,7 @@ export class Element extends KNode {
         this.line = line;
     }
 
-    public accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R {
+    public accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R {
         return visitor.visitElementKNode(this, parent);
     }
 
@@ -37,7 +37,7 @@ export class Element extends KNode {
     }
 }
 
-export class Attribute extends KNode {
+export class Attribute<Parent = Node> extends KNode<Parent> {
     public name: string;
     public value: string;
 
@@ -49,7 +49,7 @@ export class Attribute extends KNode {
         this.line = line;
     }
 
-    public accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R {
+    public accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R {
         return visitor.visitAttributeKNode(this, parent);
     }
 
@@ -58,7 +58,7 @@ export class Attribute extends KNode {
     }
 }
 
-export class Text extends KNode {
+export class Text<Parent = Node> extends KNode<Parent> {
     public value: string;
 
     constructor(value: string, line: number = 0) {
@@ -68,7 +68,7 @@ export class Text extends KNode {
         this.line = line;
     }
 
-    public accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R {
+    public accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R {
         return visitor.visitTextKNode(this, parent);
     }
 
@@ -77,7 +77,7 @@ export class Text extends KNode {
     }
 }
 
-export class Comment extends KNode {
+export class Comment<Parent = Node> extends KNode<Parent> {
     public value: string;
 
     constructor(value: string, line: number = 0) {
@@ -87,7 +87,7 @@ export class Comment extends KNode {
         this.line = line;
     }
 
-    public accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R {
+    public accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R {
         return visitor.visitCommentKNode(this, parent);
     }
 
@@ -96,7 +96,7 @@ export class Comment extends KNode {
     }
 }
 
-export class Doctype extends KNode {
+export class Doctype<Parent = Node> extends KNode<Parent> {
     public value: string;
 
     constructor(value: string, line: number = 0) {
@@ -106,7 +106,7 @@ export class Doctype extends KNode {
         this.line = line;
     }
 
-    public accept<R>(visitor: KNodeVisitor<R>, parent?: Node): R {
+    public accept<R>(visitor: KNodeVisitor<R, Parent>, parent?: Parent): R {
         return visitor.visitDoctypeKNode(this, parent);
     }
 

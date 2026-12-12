@@ -10,7 +10,7 @@ import { bindControl, optionsChanged, syncControl } from "./controls";
 import { effect, untracked } from "./signal";
 import { subscribe } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
-import { Boundary } from "./boundary";
+import { Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, inMount, syncMount, isUpdating } from "./scheduler";
@@ -21,7 +21,7 @@ import * as KNode from "./types/nodes";
 
 // Different apps can synchronously claim the same root during construction
 // or teardown. Only the latest mount may replace its children.
-const mounts = new WeakMap<Node, object>();
+const mounts = new WeakMap<RenderParent, object>();
 
 function claim(container: BoundNode) {
   if (container.$kasperEffects === null) delete container.$kasperEffects;
@@ -34,10 +34,10 @@ function disposed(parent?: BoundNode | Boundary) {
   return parent instanceof Boundary ? parent.disposed : parent?.$kasperEffects === null;
 }
 
-function insert(parent: Node | Boundary, child: BoundNode, token?: object) {
+function insert(parent: RenderParent, child: BoundNode, token?: object) {
   // A binding or component argument can replace its own mount before the
   // new child has been inserted and become visible to normal teardown.
-  if (disposed(parent) || (token && mounts.get(parent as Node) !== token)) {
+  if (disposed(parent) || (token && mounts.get(parent) !== token)) {
     destroyNode(child);
     return false;
   }
@@ -46,10 +46,10 @@ function insert(parent: Node | Boundary, child: BoundNode, token?: object) {
   return child.$kasperEffects !== null;
 }
 
-type IfElseNode = [KNode.Element, KNode.Attribute, KNode.Attribute?];
+type IfElseNode = [KNode.Element<RenderParent>, KNode.Attribute, KNode.Attribute?];
 type Branch = ReuseOwner & { match: IfElseNode };
 
-export class Transpiler implements KNode.KNodeVisitor<void> {
+export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private branch?: ReuseOwner;
   private templateParser = new TemplateParser();
   private interpreter = new TemplateInterpreter();
@@ -214,11 +214,15 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
   }
 
-  public visitElementKNode(node: KNode.Element, parent?: Node): void {
+  // Keep the public DOM visitor signatures. Internal visits can also
+  // target the comment range of a structural directive.
+  public visitElementKNode(node: KNode.Element, parent?: Node): void;
+  public visitElementKNode(node: KNode.Element, parent?: RenderParent): void {
     this.createElement(node, parent);
   }
 
-  public visitTextKNode(node: KNode.Text, parent?: Node): void {
+  public visitTextKNode(node: KNode.Text, parent?: Node): void;
+  public visitTextKNode(node: KNode.Text, parent?: RenderParent): void {
     const dynamic = node.value.includes("{{");
     const text = document.createTextNode(dynamic ? "" : node.value);
     if (!insert(parent, text) || !dynamic) return;
@@ -284,7 +288,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
   }
 
-  private doIf(expressions: IfElseNode[], parent: Node): void {
+  private doIf(expressions: IfElseNode[], parent: RenderParent): void {
     const boundary = new Boundary(parent, "if");
     let active: Branch | undefined;
 
@@ -330,7 +334,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         if (!match || boundary.disposed) return;
         const branch = scope.keyed ? { match: match, scope: scope } : undefined;
         try {
-          this.renderIn(scope, branch, () => match[0].accept(this, boundary as unknown as Node));
+          this.renderIn(scope, branch, () => match[0].accept(this, boundary));
           active = branch;
         } catch (error) {
           // A fragment may already have mounted siblings before a child failed.
@@ -341,7 +345,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }));
   }
 
-  private doEach(each: KNode.Attribute, node: KNode.Element, parent: Node) {
+  private doEach(each: KNode.Attribute, node: KNode.Element, parent: RenderParent) {
     const keyAttr = bindings(node).directives["@key"];
     const boundary = new Boundary(parent, "each");
     const originalScope = this.interpreter.scope;
@@ -350,7 +354,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
 
     const branch = this.branch;
     const render = (scope: Scope, target: Boundary, owner = branch) =>
-      this.renderIn(scope, owner, () => this.createElement(node, target as unknown as Node));
+      this.renderIn(scope, owner, () => this.createElement(node, target));
 
     trackBoundary(boundary, () => this.scopedEffect(each, () => {
       const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
@@ -388,7 +392,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }));
   }
 
-  private createSiblings(nodes: KNode.KNode[], parent?: Node, mount = mounts.get(parent)): void {
+  private createSiblings(nodes: KNode.KNode<RenderParent>[], parent?: RenderParent, mount = mounts.get(parent)): void {
     let current = 0;
     const initialScope = this.interpreter.scope;
 
@@ -491,7 +495,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     }
   }
 
-  private createElement(node: KNode.Element, parent?: Node): Node | undefined {
+  private createElement(node: KNode.Element, parent?: RenderParent): Node | undefined {
     let element: HTMLElement;
     const mount = mounts.get(parent);
     const restoreScope = this.interpreter.scope;

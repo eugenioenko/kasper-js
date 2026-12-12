@@ -60,18 +60,21 @@ function generateConstructor(name, fields, node) {
 
 function generate(base, schema, filename, header) {
   const node = base === "KNode";
-  const parent = node ? ", parent?: Node" : "";
-  const accept = `accept<R>(visitor: ${base}Visitor<R>${parent}): R`;
+  const parameters = node ? "<R, Parent = Node>" : "<R>";
+  const visitor = base + "Visitor" + (node ? "<R, Parent>" : "<R>");
+  const parent = node ? ", parent?: Parent" : "";
+  const accept = `accept<R>(visitor: ${visitor}${parent}): R`;
+  const inheritance = node ? "<Parent = Node> extends KNode<Parent>" : " extends Expr";
   const indent = node ? "    " : "  ";
   let file = header + `${indent}public abstract ${accept};\n}\n\n`;
   if (!node) file += "// tslint:disable-next-line\n";
-  file += `export interface ${base}Visitor<R> {\n`;
+  file += `export interface ${base}Visitor${parameters} {\n`;
   for (const name of Object.keys(schema)) {
-    file += `    visit${name}${base}(${base.toLowerCase()}: ${name}${parent}): R;\n`;
+    file += `    visit${name}${base}(${base.toLowerCase()}: ${name}${node ? "<Parent>" : ""}${parent}): R;\n`;
   }
   file += "}\n\n";
   for (const [name, fields] of Object.entries(schema)) {
-    file += `export class ${name} extends ${base} {\n${generateConstructor(name, fields, node)}
+    file += `export class ${name}${inheritance} {\n${generateConstructor(name, fields, node)}
 ${indent}public ${accept} {
 ${indent}    return visitor.visit${name}${base}(this${node ? ", parent" : ""});
 ${indent}}
@@ -89,7 +92,7 @@ ${indent}}
   } else fs.writeFileSync(path, file);
 }
 
-generate("KNode", NodeAST, "nodes", `export abstract class KNode {
+generate("KNode", NodeAST, "nodes", `export abstract class KNode<Parent = Node> {
     public line: number;
     public type: string;
 `);

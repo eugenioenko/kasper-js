@@ -594,3 +594,13 @@ Only the intended empty-comment cases changed. No new default tests.
   Regeneration leaves both sources and all compiled files byte-identical.
 - Review rejected a first attempt to generalize the parent parameter of
   accept. Existing custom nodes must still type-check.
+
+### Structural render types
+
+- #122 passed in 74 s. Type structural parents as DOM nodes or comment
+  ranges. Parameterize the generated node and visitor classes with a DOM
+  default, keeping the original method signatures for custom nodes. This
+  removes the double casts on conditional and loop rendering.
+- Independent strict TypeScript fixtures checked old structural nodes,
+  custom subclasses, contextual visitors and extracted parameter types.
+  Generator, type-check and 746 tests passed. Production JS unchanged.
