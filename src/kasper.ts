@@ -5,12 +5,16 @@ import * as KErrorCode from "./types/codes";
 import { KasperError } from "./types/error";
 import type { ErrorHandlerFn } from "./error-handler";
 
+function imported(m: Record<string, ComponentClass>) {
+  return Object.values(m)[0];
+}
+
 export function lazy(
   importer: () => Promise<Record<string, ComponentClass>>
 ): { component: () => Promise<ComponentClass>; lazy: true } {
   return {
     lazy: true,
-    component: () => importer().then((m) => Object.values(m)[0]),
+    component: () => importer().then(imported),
   };
 }
 

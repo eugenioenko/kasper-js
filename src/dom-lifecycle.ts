@@ -67,9 +67,15 @@ export function destroyInstance(node: BoundNode) {
   }
 }
 
+// Named form controls can shadow methods on their parent.
+export function detach(node: Node) {
+  const parent = node.parentNode;
+  if (parent) Node.prototype.removeChild.call(parent, node);
+}
+
 export function removeNode(node: Node) {
   destroyNode(node);
-  node.parentNode?.removeChild(node);
+  detach(node);
 }
 
 export function destroyNode(node: BoundNode) {

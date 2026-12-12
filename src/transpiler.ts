@@ -9,7 +9,7 @@ import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl } from "./controls";
 import { effect, retainDependencies, untracked } from "./signal";
-import { parseComponent, subscribe } from "./lazy";
+import { parseComponent, mountLazy } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
 import { Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
@@ -528,49 +528,12 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         const entry = this.registry[node.name];
         if (entry?.lazy) {
           const branch = this.branch;
-
-          const attached = () => {
-            if (!disposed(element) && element.parentNode) return true;
-            destroyNode(element);
-            return false;
-          };
-          const mount = (cls: ComponentClass, nodes: KNode.KNode[], props: Record<string, unknown>, owner = branch) => {
-            const instance = this.createInstance(cls, element, props);
-            if (!attached()) return;
-            this.renderComponentInstance(instance, nodes, element, restoreScope, slots, owner);
-            attached();
-          };
-          if (entry.fallback) {
-            // A temporary fallback cannot invalidate the resolved row.
-            mount(entry.fallback, parseComponent(entry.fallback), {}, branch && { boundary: branch.boundary });
-          }
-
-          if (!disposed(element)) {
-            trackEffect(element, subscribe(entry, {
-              owner: this,
-              report: (error, silent) => {
-                // Mount failures already disposed their host. For import
-                // failures also check for removal outside framework teardown.
-                if (!disposed(element) && !attached()) return;
-                // Retry partial branches, including imports that left a fallback.
-                if (branch) branch.failed = true;
-                if (!silent) handleError(error, "render", restoreScope.get("$instance"));
-              },
-              mount: cls => {
-                if (!attached()) return;
-                this.destroyInstance(element);
-                this.destroy(element);
-                element.replaceChildren();
-                if (!attached()) return;
-                try {
-                  mount(cls, entry.nodes!, args);
-                } catch (error) {
-                  removeNode(element);
-                  throw error;
-                }
-              },
-            }));
-          }
+          mountLazy(this, element, entry, restoreScope, branch, (cls, fallback, attached) => {
+            const nodes = fallback ? parseComponent(cls) : entry.nodes;
+            const owner = fallback && branch ? { boundary: branch.boundary } : branch;
+            const instance = this.createInstance(cls, element, fallback ? {} : args);
+            if (attached()) this.renderComponentInstance(instance, nodes, element, restoreScope, slots, owner);
+          });
           return element;
         }
 

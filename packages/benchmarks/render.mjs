@@ -75,11 +75,13 @@ await compare(async (page, heap, cdp) => {
   const final = await cdp.send("Memory.getDOMCounters");
   // Holding an aborted child signal must not pin the unmounted app.
   await page.evaluate(() => {
-    // Keep a stalled guard and a manually cancelled request alive past
-    // teardown. Neither should keep its app reachable.
+    // Share a stalled promise across a route, resource and lazy loader.
+    // Its reactions must not pin the owner through a discarded registry.
     window.pending = new Promise(() => {});
+    const state = K.signal();
+    const entry = K.lazy(() => { void state.value; return window.pending; });
     class Waiting extends K.Component {
-      static template = '<router><route @path="*" @component="Page" @guard="wait"/></router>';
+      static template = '<slow-page/><router><route @path="*" @component="Page" @guard="wait"/></router>';
       static $imports = { Page: K.Component };
       wait() { return window.pending; }
       request = this.resource(abort => {
@@ -88,12 +90,17 @@ await compare(async (page, heap, cdp) => {
       });
       onDestroy() { this.request.cancel(); }
     }
-    const waiting = K.App({ root: document.body, registry: { "kasper-app": { component: Waiting } } });
+    const waiting = K.App({ root: document.body, registry: {
+      "kasper-app": { component: Waiting }, "slow-page": entry,
+    } });
+    state.value = waiting;
     window.waiting = new WeakRef(waiting);
     window.owner = new WeakRef(window.app);
     K.transpile("", {}, document.body);
     delete window.app;
   });
+  // Let WeakRef targets created in the mount job become collectible.
+  await heap();
   await heap();
   const retained = await page.evaluate(() => ({
     retainedOwner: Number(!!window.owner.deref()),

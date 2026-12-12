@@ -1,7 +1,7 @@
 import type { Component } from "./component";
 import { syncMount, isPending } from "./scheduler";
 import { isQueued } from "./signal";
-import { destroyNode, type BoundNode } from "./dom-lifecycle";
+import { detach, destroyNode, type BoundNode } from "./dom-lifecycle";
 
 // Structural directives render into a range between comments, while
 // ordinary children render into a DOM node.
@@ -44,7 +44,7 @@ export class Boundary {
       const nodes = this.nodes();
       const parent = this.parent;
       for (const child of nodes) destroyNode(child);
-      for (const child of nodes) if (child.parentNode === parent) parent?.removeChild(child);
+      for (const child of nodes) if (child.parentNode === parent) detach(child);
     });
   }
 
