@@ -358,12 +358,13 @@ export class TemplateInterpreter extends Interpreter {
   constructor() { super(false); }
 
   protected templateParse(source: string, each = false) {
-    const key = (each ? "each:" : "expr:") + source;
-    const cached = this.expressions.get(key);
-    if (cached) return cached;
+    // Use the source directly on hot reads. Only foreach produces an Each
+    // root, so the same text in the other grammar still gets validated.
+    const cached = this.expressions.get(source);
+    if (cached && (cached[0] instanceof Expr.Each) === each) return cached;
     const expressions = super.templateParse(source, each);
     if (this.expressions.size >= 512) this.expressions.delete(this.expressions.keys().next().value!);
-    this.expressions.set(key, expressions);
+    this.expressions.set(source, expressions);
     return expressions;
   }
 
