@@ -1,7 +1,7 @@
 import * as Expr from "./types/expressions";
 import { Scanner } from "./scanner";
 import { ExpressionParser as Parser } from "./expression-parser";
-import { Scope } from "./scope";
+import { Scope, CallbackScope } from "./scope";
 import { TokenType } from "./types/token";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
 
@@ -55,10 +55,11 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     const capturedScope = this.scope;
     return (...args: any[]) => {
       const prev = this.scope;
-      this.scope = new Scope(capturedScope);
+      const locals = Object.create(null);
       for (let i = 0; i < expr.params.length; i++) {
-        this.scope.set(expr.params[i].lexeme, args[i]);
+        locals[expr.params[i].lexeme] = args[i];
       }
+      this.scope = new CallbackScope(capturedScope, locals);
       try {
         return this.evaluate(expr.body);
       } finally {

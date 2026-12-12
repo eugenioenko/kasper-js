@@ -720,11 +720,14 @@ describe("Transpiler", () => {
   });
 
   describe("@on: event binding", () => {
-    it("calls handler on event", () => {
-      const handler = vi.fn();
-      const container = transpile('<button @on:click="handler()"></button>', { handler });
-      container.querySelector("button")!.click();
-      expect(handler).toHaveBeenCalledOnce();
+    it("updates captured variables while keeping local declarations scoped", () => {
+      const data = { cursor: 0, rows: [2, 5], n: 40 };
+      const button = transpile(
+        '<button @let="n = 1" @on:click="rows[cursor++] += n++"/>', data
+      ).querySelector("button")!;
+      button.click();
+      button.click();
+      expect(data).toMatchObject({ cursor: 2, rows: [3, 7], n: 40 });
     });
 
     it("provides $event to handler expression", () => {

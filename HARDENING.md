@@ -289,3 +289,15 @@ Only the intended empty-comment cases changed. No new default tests.
   BigInt and chained assignments. Chromium measured 10.5 → 7.2 ms for
   100,000 evaluations. Review also found that an event handler assigning
   a plain variable writes to its temporary scope. Address separately.
+
+### Event bindings and callback scopes
+
+- #100 passed both jobs. Moved event modifiers and listener lifetime out
+  of the transpiler. Filter before consuming `.once`, remove before user
+  code can dispatch again, and preserve colons in custom event names.
+- Events and arrows now assign to existing local or component bindings,
+  respecting callback parameters, local declarations and component
+  ownership. Chromium and Firefox previously produced [4, 5] after two
+  indexed clicks and lost the filtered listener. Both now produced [3, 7],
+  fired once and ignored stale nodes. No new test cases. The Chromium
+  churn probe still found zero retained listeners or nodes.

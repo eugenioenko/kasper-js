@@ -579,8 +579,10 @@ describe("Interpreter", () => {
       expect(evaluate("items.reduce((acc, x) => acc + x, 0)", { items: [1, 2, 3] })).toBe(6);
     });
 
-    it("captures outer scope", () => {
-      expect(evaluate("items.filter(x => x > threshold)", { items: [1, 2, 3, 4], threshold: 2 })).toEqual([3, 4]);
+    it("updates captured variables without overwriting shadowed names", () => {
+      const data = { x: 42, total: 0, items: [undefined, 2, 4] };
+      expect(evaluate("items.map(x => total += x ?? 0)", data)).toEqual([0, 2, 6]);
+      expect([data.x, data.total]).toEqual([42, 6]);
     });
 
     it("works with array methods chain", () => {

@@ -4,7 +4,8 @@ import { ExpressionParser } from "./expression-parser";
 import { Interpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scanner } from "./scanner";
-import { Scope } from "./scope";
+import { Scope, CallbackScope } from "./scope";
+import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
 import { bindControl, optionsChanged, syncControl } from "./controls";
 import { effect, untracked } from "./signal";
@@ -17,26 +18,6 @@ import { queueUpdate, flushSync, isBatching, isUpdating } from "./scheduler";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
 import { handleError, type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
-
-const KEY_MAP: Record<string, string[]> = {
-  esc: ["Escape", "Esc"],
-  escape: ["Escape", "Esc"],
-  space: [" ", "Spacebar"],
-  up: ["ArrowUp", "Up"],
-  down: ["ArrowDown", "Down"],
-  left: ["ArrowLeft", "Left"],
-  right: ["ArrowRight", "Right"],
-  del: ["Delete", "Del"],
-  delete: ["Delete", "Del"],
-  ins: ["Insert"],
-  dot: ["."],
-  comma: [","],
-  slash: ["/"],
-  backslash: ["\\"],
-  plus: ["+"],
-  minus: ["-"],
-  equal: ["="],
-};
 
 // Different apps can synchronously claim the same root during construction
 // or teardown. Only the latest mount may replace its children.
@@ -699,43 +680,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   }
 
   private createEventListener(element: Node, attr: KNode.Attribute): void {
-    const [eventName, ...modifiers] = attr.name.split(":")[1].split(".");
     const owner = this.interpreter.scope;
-    const instance = this.interpreter.scope.get("$instance");
-
-    const options: AddEventListenerOptions = {};
-    if (instance && instance.$abortController) {
-      options.signal = instance.$abortController.signal;
-    }
-    if (modifiers.includes("once")) options.once = true;
-    if (modifiers.includes("passive")) options.passive = true;
-    if (modifiers.includes("capture")) options.capture = true;
-
-    // Anything not in this list is treated as a potential key modifier
-    const controlModifiers = ["prevent", "stop", "once", "passive", "capture", "ctrl", "shift", "alt", "meta"];
-    const potentialKeyModifiers = modifiers.filter((m) => !controlModifiers.includes(m.toLowerCase()));
-
-    const listener = (event: Event & Partial<KeyboardEvent>) => {
-      if (potentialKeyModifiers.length > 0) {
-        const matched = potentialKeyModifiers.some((m) => {
-          const lowerM = m.toLowerCase();
-          if (KEY_MAP[lowerM] && KEY_MAP[lowerM].includes(event.key)) return true;
-          if (lowerM === event.key?.toLowerCase()) return true;
-          return false;
-        });
-        if (!matched) {
-          return;
-        }
-      }
-
-      if (modifiers.includes("ctrl") && !event.ctrlKey) return;
-      if (modifiers.includes("shift") && !event.shiftKey) return;
-      if (modifiers.includes("alt") && !event.altKey) return;
-      if (modifiers.includes("meta") && !event.metaKey) return;
-
-      if (modifiers.includes("prevent")) event.preventDefault();
-      if (modifiers.includes("stop")) event.stopPropagation();
-      const listenerScope = new Scope(owner, { $event: event });
+    const instance = owner.get("$instance");
+    bindEvent(element, attr.name, instance?.$abortController?.signal, event => {
+      const listenerScope = new CallbackScope(owner, { $event: event });
       const report = (error: unknown) => {
         handleError(this.bindingError(error, instance, attr), "event", instance);
       };
@@ -745,9 +693,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       } catch (error) {
         report(error);
       }
-    };
-    element.addEventListener(eventName, listener, options);
-    trackEffect(element, () => Node.prototype.removeEventListener.call(element, eventName, listener, options.capture));
+    });
   }
 
   private evaluateTemplateString(text: string): string {
