@@ -21,3 +21,4 @@ export { kasperElement } from "./elements";
 export type { ElementOptions } from "./elements";
 export { KasperError, KErrorCode } from "./types/error";
 export type { KErrorCodeType, KasperDiagnostic } from "./types/error";
+export { resource } from "./resource";
