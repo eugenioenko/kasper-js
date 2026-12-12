@@ -54,6 +54,7 @@ async function check(engine) {
         App,
         nextTick,
         transpile,
+        Transpiler,
         Scanner,
         Router,
         navigate,
@@ -219,6 +220,19 @@ async function check(engine) {
       transpile("next", {}, el);
       await nextTick();
       results.removedForms &&= detached.title === "stale";
+      // User code can add deeper subtrees than the template parser produces.
+      const leaf = document.createElement("div"), label = signal("before");
+      transpile("{{label.value}}", { label }, leaf);
+      let tree = leaf;
+      for (let i = 0; i < 12000; i++) {
+        const outer = document.createElement("div");
+        outer.append(tree);
+        tree = outer;
+      }
+      new Transpiler().destroy(tree);
+      label.value = "after";
+      await nextTick();
+      results.deepCleanup = leaf.textContent === "before";
       // Measure operations, not timings. Exclude initial rendering.
       const data = signal(
         Array.from({ length: 1000 }, (_, id) => ({ id, label: "row" + id })),
@@ -340,6 +354,7 @@ async function check(engine) {
       "Keyed child gets new argument": report.sameKeyChild === "new",
       "Keyed branch keeps its input on reorder": report.keptDraft,
       "Named controls allow full teardown": report.removedForms,
+      "Deep teardown releases leaf bindings": report.deepCleanup,
       "No rescans after mount": report.keyedUpdate.scans === 0 && report.burst.scans === 0,
       "One DOM change for one row":
         report.keyedUpdate.label === "changed" &&

@@ -24,7 +24,7 @@ export declare function destroyInstance(node: BoundNode, bindings?: Bindings): v
 export declare function detach(node: Node, expected?: Node): void;
 export declare function removeNode(node: Node): void;
 export declare const retiring: Node[];
-export declare function destroyNodes(nodes: BoundNode[]): void;
+export declare function destroyNodes(nodes: ArrayLike<BoundNode>): void;
 export declare function destroyChildren(container: Element): void;
 export declare function destroyNode(node: BoundNode): void;
 export declare function parentMethods(node: Node): ParentNode & {

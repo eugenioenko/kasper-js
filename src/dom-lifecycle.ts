@@ -100,41 +100,45 @@ export function removeNode(node: Node) {
 // explicitly reuse the container again once this teardown has finished.
 export const retiring: Node[] = [];
 
-export function destroyNodes(nodes: BoundNode[]) {
+// Snapshot siblings before any hook can mutate the live NodeList. Stack
+// them in reverse so disposal visits each subtree in document order.
+function pushNodes(stack: BoundNode[], nodes: ArrayLike<BoundNode>) {
+  for (let i = nodes.length; i;) stack.push(nodes[--i]);
+}
+
+export function destroyNodes(nodes: ArrayLike<BoundNode>) {
   const start = retiring.length;
+  const stack: BoundNode[] = [];
+  pushNodes(stack, nodes);
   try {
-    for (const node of nodes) dispose(node);
+    while (stack.length) {
+      const node = stack.pop()!;
+      retiring.push(node);
+      const bindings = bindingsFor(node);
+      const effects = bindings.$kasperEffects;
+      // A legacy runtime clears the string marker when it reclaims a form.
+      // In that case its new descendants still need a visit.
+      if (effects === null && node.$kasperEffects !== undefined) continue;
+      bindings.$kasperEffects = null;
+      // Named controls can silently mask a successful write. Keep the symbol.
+      if (bindings !== node) Reflect.set(node, "$kasperEffects", null);
+      if (firstChild(node)) pushNodes(stack, childNodes(node));
+      destroyInstance(node, bindings);
+      if (effects) for (const stop of effects) stop();
+      if (bindings.$kasperRefresh) delete bindings.$kasperRefresh;
+      if (bindings.$kasperEnd) delete bindings.$kasperEnd;
+    }
   } finally {
     retiring.length = start;
   }
 }
 
 export function destroyChildren(container: Element) {
-  destroyNodes(Array.from(childNodes(container)));
+  destroyNodes(childNodes(container));
 }
 
 export function destroyNode(node: BoundNode) {
   destroyNodes([node]);
-}
-
-function dispose(node: BoundNode) {
-  retiring.push(node);
-  const bindings = bindingsFor(node);
-  const effects = bindings.$kasperEffects;
-  // A legacy runtime clears the string marker when it reclaims a form.
-  // In that case its new descendants still need a visit.
-  if (effects === null && (bindings === node || node.$kasperEffects !== undefined)) return;
-  bindings.$kasperEffects = null;
-  // Named controls can silently mask a successful write. Keep the symbol.
-  if (bindings !== node) Reflect.set(node, "$kasperEffects", null);
-  // Hooks may remove their own host or siblings from a live NodeList.
-  const children = firstChild(node) && Array.from(childNodes(node));
-  destroyInstance(node, bindings);
-  if (effects) for (const stop of effects) stop();
-  if (bindings.$kasperRefresh) delete bindings.$kasperRefresh;
-  if (bindings.$kasperEnd) delete bindings.$kasperEnd;
-  // V8 can retain a forEach receiver in the stack of an abort reason.
-  if (children) for (const child of children) dispose(child);
 }
 
 // Keep DocumentFragment and ShadowRoot methods on their own receiver.
