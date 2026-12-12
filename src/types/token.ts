@@ -1,4 +1,17 @@
-// Entries give the public token name followed by its operator spellings.
+// Assignment is weakest. Binary operators follow in increasing precedence.
+// Other tokens, including pipeline, ternary and ??, have their own grammar.
+export const ASSIGNMENT = 1;
+const LOGICAL_OR = 2;
+const LOGICAL_AND = 3;
+const BITWISE_OR = 4;
+const BITWISE_XOR = 5;
+const EQUALITY = 6;
+const RELATIONAL = 7;
+const SHIFT = 8;
+const ADDITIVE = 9;
+const MULTIPLICATIVE = 10;
+
+// Entries give the public token name, optional precedence and operator spellings.
 // Order defines the numeric IDs exposed by Scanner. Keep keywords last.
 export const definitions = [
   // Parser Tokens
@@ -6,53 +19,53 @@ export const definitions = [
   ["Panic"],
 
   // Single Character Tokens
-  ["Ampersand", "&"],
+  ["Ampersand", 0, "&"],
   ["AtSign"],
-  ["Caret", "^"],
-  ["Comma", ","],
+  ["Caret", BITWISE_XOR, "^"],
+  ["Comma", 0, ","],
   ["Dollar"],
-  ["Dot", "."],
-  ["Hash", "#"],
-  ["LeftBrace", "{"],
-  ["LeftBracket", "["],
-  ["LeftParen", "("],
-  ["Percent", "%"],
-  ["Pipe", "|"],
-  ["RightBrace", "}"],
-  ["RightBracket", "]"],
-  ["RightParen", ")"],
-  ["Semicolon", ";"],
-  ["Slash", "/"],
-  ["Star", "*"],
+  ["Dot", 0, "."],
+  ["Hash", 0, "#"],
+  ["LeftBrace", 0, "{"],
+  ["LeftBracket", 0, "["],
+  ["LeftParen", 0, "("],
+  ["Percent", MULTIPLICATIVE, "%"],
+  ["Pipe", BITWISE_OR, "|"],
+  ["RightBrace", 0, "}"],
+  ["RightBracket", 0, "]"],
+  ["RightParen", 0, ")"],
+  ["Semicolon", 0, ";"],
+  ["Slash", MULTIPLICATIVE, "/"],
+  ["Star", MULTIPLICATIVE, "*"],
 
   // Operators and their prefixes
-  ["Arrow", "=>", ":="],
-  ["Bang", "!"],
-  ["BangEqual", "!="],
-  ["BangEqualEqual", "!=="],
-  ["Colon", ":"],
-  ["Equal", "="],
-  ["EqualEqual", "=="],
-  ["EqualEqualEqual", "==="],
-  ["Greater", ">"],
-  ["GreaterEqual", ">="],
-  ["Less", "<"],
-  ["LessEqual", "<="],
-  ["Minus", "-"],
-  ["MinusEqual", "-="],
-  ["MinusMinus", "--"],
-  ["PercentEqual", "%="],
-  ["Plus", "+"],
-  ["PlusEqual", "+="],
-  ["PlusPlus", "++"],
-  ["Question", "?"],
-  ["QuestionDot", "?."],
-  ["QuestionQuestion", "??"],
-  ["SlashEqual", "/="],
-  ["StarEqual", "*="],
-  ["DotDot", ".."],
-  ["DotDotDot", "..."],
-  ["LessEqualGreater", "<=>"],
+  ["Arrow", 0, "=>", ":="],
+  ["Bang", 0, "!"],
+  ["BangEqual", EQUALITY, "!="],
+  ["BangEqualEqual", EQUALITY, "!=="],
+  ["Colon", 0, ":"],
+  ["Equal", ASSIGNMENT, "="],
+  ["EqualEqual", EQUALITY, "=="],
+  ["EqualEqualEqual", EQUALITY, "==="],
+  ["Greater", RELATIONAL, ">"],
+  ["GreaterEqual", RELATIONAL, ">="],
+  ["Less", RELATIONAL, "<"],
+  ["LessEqual", RELATIONAL, "<="],
+  ["Minus", ADDITIVE, "-"],
+  ["MinusEqual", ASSIGNMENT, "-="],
+  ["MinusMinus", 0, "--"],
+  ["PercentEqual", ASSIGNMENT, "%="],
+  ["Plus", ADDITIVE, "+"],
+  ["PlusEqual", ASSIGNMENT, "+="],
+  ["PlusPlus", 0, "++"],
+  ["Question", 0, "?"],
+  ["QuestionDot", 0, "?."],
+  ["QuestionQuestion", 0, "??"],
+  ["SlashEqual", ASSIGNMENT, "/="],
+  ["StarEqual", ASSIGNMENT, "*="],
+  ["DotDot", 0, ".."],
+  ["DotDotDot", 0, "..."],
+  ["LessEqualGreater", 0, "<=>"],
 
   // Literals
   ["Identifier"],
@@ -61,28 +74,32 @@ export const definitions = [
   ["Number"],
 
   // Shifts, pipeline and bitwise complement
-  ["LeftShift", "<<"],
-  ["RightShift", ">>"],
-  ["Pipeline", "|>"],
-  ["Tilde", "~"],
+  ["LeftShift", SHIFT, "<<"],
+  ["RightShift", SHIFT, ">>"],
+  ["Pipeline", 0, "|>"],
+  ["Tilde", 0, "~"],
 
   // Keywords
-  ["And", "&&"],
+  ["And", LOGICAL_AND, "&&"],
   ["Const"],
   ["Debug"],
   ["False"],
-  ["In"],
-  ["Instanceof"],
+  ["In", RELATIONAL],
+  ["Instanceof", RELATIONAL],
   ["New"],
   ["Null"],
   ["Undefined"],
   ["Of"],
-  ["Or", "||"],
+  ["Or", LOGICAL_OR, "||"],
   ["True"],
   ["Typeof"],
   ["Void"],
   ["With"],
-] as const;
+] as const satisfies readonly (readonly [name: string, rank?: number, ...symbols: string[]])[];
+
+export function precedence(type: TokenType) {
+  return definitions[type]?.[1] ?? 0;
+}
 
 type Index = Extract<keyof typeof definitions, `${number}`>;
 type TokenIds = {

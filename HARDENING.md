@@ -655,3 +655,15 @@ Only the intended empty-comment cases changed. No new default tests.
   zero. A rollback constructor can itself fail, which is reported separately.
 - Extended the existing Vite check without more saves. Hot replacement,
   playground integration and production isolation passed. No runtime change.
+
+### Operator metadata and expression parsing
+
+- #126 passed in 86 s. Store precedence alongside operator spellings and
+  public token IDs. Keep assignment and right-associative syntax separate
+  to avoid lowering the recursion limit for long coalescing chains. Parse
+  each call, index or property step in one loop.
+- Two differential checks covered 50k generated inputs plus 38,333 syntax
+  and scanner cases and 4,805 evaluations including side effects. No
+  differences. A 45k mixed parse run measured 21.8 → 21.7 ms in Chromium
+  and 61 → 62 ms in Firefox. The Node 90k scan probe measured 68 → 68 ms.
+  Type check, lint, HMR, stress and 746 tests passed. Gzip 19,343 bytes.
