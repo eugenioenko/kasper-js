@@ -3,14 +3,15 @@
 const modules = new Map();
 const contexts = new WeakMap();
 const instrumented = new WeakSet();
+const edited = new WeakSet();
 
 function observe(transpiler) {
   if (instrumented.has(transpiler)) return;
   instrumented.add(transpiler);
   const render = transpiler.renderComponentInstance;
-  transpiler.renderComponentInstance = function (instance, nodes, host, scope, slots) {
-    contexts.set(instance, { scope, slots });
-    return render.call(this, instance, nodes, host, scope, slots);
+  transpiler.renderComponentInstance = function (instance, nodes, host, scope, slots, branch = this.branch) {
+    contexts.set(instance, { scope, slots, branch });
+    return render.call(this, instance, nodes, host, scope, slots, branch);
   };
   // A component can be absent during an edit (e.g. hidden by @if).
   const resolve = transpiler.resolveNodes;
@@ -18,7 +19,8 @@ function observe(transpiler) {
   transpiler.resolveNodes = function (tag) {
     const entry = this.registry[tag];
     const source = entry.component.template;
-    if (versions.has(tag) && versions.get(tag) !== source) delete entry.nodes;
+    // A lazy import can populate entry.nodes before the first resolve.
+    if (versions.has(tag) ? versions.get(tag) !== source : edited.has(entry.component)) delete entry.nodes;
     versions.set(tag, source);
     return resolve.call(this, tag);
   };
@@ -90,7 +92,7 @@ function replace(record, old, K) {
   if (context) {
     try {
       transpiler.bindMethods(next);
-      transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots);
+      transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots, context.branch);
     } catch (error) {
       // A failed mount was disposed. Restore the last working class so the
       // next edit still has a live target and the user's state survives.
@@ -101,7 +103,7 @@ function replace(record, old, K) {
         host.$kasperInstance = previous;
         transpiler.bindMethods(previous);
         const priorNodes = new K.TemplateParser().parse(old.constructor.template ?? "");
-        transpiler.renderComponentInstance(previous, priorNodes, host, context.scope, context.slots);
+        transpiler.renderComponentInstance(previous, priorNodes, host, context.scope, context.slots, context.branch);
         restore(K);
       }
       throw error;
@@ -142,6 +144,7 @@ export function register(K, id, component, script, css) {
     modules.set(id, record);
   }
   const changed = record.current?.$scope !== component.$scope || record.script !== script || record.current?.template !== component.template;
+  if (changed && record.current) edited.add(record.live);
   record.current = component;
   record.script = script;
   if (record.style.textContent !== css) record.style.textContent = css;

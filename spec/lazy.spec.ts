@@ -68,19 +68,22 @@ describe("Lazy loading", () => {
     expect(component).toHaveBeenCalledTimes(2);
   });
 
-  it("retries a failed mount on the next keyed update", async () => {
+  it.each(["load", "mount"])("retries a failed %s on the next keyed update", async failure => {
     class Row extends Loaded {
       onMount() { if (!this.args.label) throw Error("empty"); }
     }
     const rows = signal([""]);
     const onError = vi.fn();
-    const root = mount({ component: async () => Row, lazy: true },
+    const component = vi.fn(async () => Row);
+    if (failure === "load") component.mockRejectedValueOnce(Error("offline"));
+    const root = mount({ component, lazy: true, fallback: Loaded },
       '<x-lazy @each="r of rows.value" @key="1" @:label="r"/>' +
+      '<void @each="r of rows.value" @key="1"><x-lazy @:label="r"/></void>' +
       '<void @each="r of rows.value" @key="1"><div @if="true"><x-lazy @:label="r"/></div></void>', { rows, onError });
     await nextTick();
-    expect(onError).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledTimes(3);
     rows.value = ["ok"];
     await nextTick();
-    expect(root.textContent).toBe("okok");
+    expect(root.textContent).toBe("okokok");
   });
 });

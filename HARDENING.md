@@ -561,3 +561,26 @@ Only the intended empty-comment cases changed. No new default tests.
   took 80 → 70 ms. Chromium 45k scans took 21.4 → 20.2 ms and Firefox
   40 → 34 ms. Signal-only imports still omit the scanner. Production gzip
   19,451 → 19,368 bytes. Existing scanner tests cover the spellings.
+
+### Lazy failures inside keyed rows
+
+- #120 passed in 73 s. Failed imports could leave fallbacks indefinitely.
+  Failed component mounts could leave blank nested rows. Retry the nearest
+  affected row or conditional on its next update, preserve healthy siblings
+  and ignore failures in temporary fallback descendants for retry purposes.
+  Keep ownership through hot replacement and invalidate edited lazy templates.
+- Reuse node disposal for lazy teardown. Treat void fragments separately
+  from concrete hosts. Collect the first row creation failure until the
+  remaining live rows have refreshed. Initial mounts still roll back.
+- Chromium and Firefox recovered after load and mount failures in four
+  shapes. Independent review verified projection and actual hot edits.
+  Bound repeated loader rejection notifications per renderer and registry
+  entry to 100 attempts until the next timer. A second app still saw its
+  first error, and the original app could retry successfully later. This
+  does not cover an async error handler repeatedly recreating a broken
+  eager component. HMR rollback still needs a check on later remount.
+- Local 1k rows retained 1.34 MB both ways. Update 2.09 → 2.11 ms, reverse
+  2.49 → 2.71 ms in a sample. Production gzip 19,448 bytes.
+- A pending loader retained its first detached host through the inlined
+  unsubscribe closure in the production bundle. Binding Set.delete directly
+  released all 400 tracked references before settlement, previously 3 held.
