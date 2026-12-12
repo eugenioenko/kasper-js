@@ -11,6 +11,7 @@
     "strictFunctionTypes": true,
     "alwaysStrict": true,
     "baseUrl": ".",
+    "rootDir": ".",
     "paths": {
       "@kasper/*": ["src/*"]
     },

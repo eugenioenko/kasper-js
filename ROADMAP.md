@@ -42,7 +42,11 @@ Each checked item has working code or content on the main branch and a correspon
 
 ## Ecosystem
 
-- [ ] 27 Accessible components
+- [x] 27 Accessible components
 - [ ] 28 Starter templates
 - [ ] 29 Coding skill and MCP server
-- [ ] 30 Component testing library
+- [x] 30 Component testing library
+
+## Workspace follow-up
+
+- [ ] Remove the obsolete shamefully-hoist setting and verify isolated installs
