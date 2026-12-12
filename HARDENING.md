@@ -406,3 +406,22 @@ Only the intended empty-comment cases changed. No new default tests.
   templateParse name and visitor return type. Computed symbol methods
   pulled the parser into signal-only bundles, so avoided those too.
   The esbuild signal-only probe remains about 3.9 kB gzip.
+
+### Keyed conditional state
+
+- #109 passed in 63 s. Preserve the active branch on keyed refresh,
+  refresh its lexical bindings and move rows with moveBefore where
+  available. Older engines keep insertBefore and can still lose focus.
+  Non-keyed branches retain remount semantics for snapshot props.
+- Chromium and Firefox retained input identity, focus and selection
+  across a swap of ordinary and wrapperless rows. Mounts fell from four
+  to two, with no premature teardown. Extend existing browser and lazy
+  checks. Independent review prompted rollback of partial fragments,
+  retry after failed lazy imports/mounts through slots, and stopping
+  grouped moves when a custom element replaces its own root.
+- Local Chromium, adding @if to the label in the 1,000-row fixture,
+  before → after in ms. Update 9.77 → 5.80, reverse 10.22 → 5.25,
+  mount 25.5 → 26.6, clear 7.8 → 8.7. Retained heap 2.00 → 2.03 MB.
+  Preserve state despite the modest mount and teardown cost.
+- Follow up on @let in alternate branches and a pending old condition
+  running before its parent loop when both change in the same batch.
