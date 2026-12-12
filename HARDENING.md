@@ -425,3 +425,15 @@ Only the intended empty-comment cases changed. No new default tests.
   Preserve state despite the modest mount and teardown cost.
 - Follow up on @let in alternate branches and a pending old condition
   running before its parent loop when both change in the same batch.
+
+### Alternate branch declarations
+
+- #110 passed in 90 s. Evaluate @elseif and @else locals in their own
+  scope before testing the condition and reuse it for the body. The first
+  @if retains the usual sibling declaration rules. A failed selection
+  clears its controls to prevent writing through stale bindings.
+- Reproduced a same-key edit overwriting a parent signal in both Chromium
+  and Firefox. Added one form regression. Review extended failure checks
+  to plain and unkeyed inputs. After an invalid selection both engines
+  detached the stale input, retained the original signal and recovered.
+  Throwing computed conditions report the actual directive once.
