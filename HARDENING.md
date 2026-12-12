@@ -376,3 +376,17 @@ Only the intended empty-comment cases changed. No new default tests.
   found and bounded a microtask retry loop for self-aborting moves.
   The adapter continues to own the element's light DOM. A separate app
   mounted into the very same widget root can be displaced on reconnect.
+
+### Observer memory
+
+- #107 passed in 73 s. Allocate independent subscriber and watcher
+  collections on first subscription, release them after the last removal,
+  and detach callbacks from retained watcher disposers. Maintained the
+  original function receiver and queued cancellation behavior.
+- Node 24 forced-GC medians across five samples, bytes per object. 40,000
+  unused signals 391 → 48, the same signals under one shared effect
+  402 → 242, and 20,000 computed/input pairs 1,529 → 1,025. Reversing
+  benchmark order put 25,000 diamond updates at 18.8–24.2 ms before
+  and 19.0–23.2 ms after. The optional retention probe holding 500
+  stopped or aborted watcher handles kept 1,000 sources and captures
+  alive before the change and none afterward.
