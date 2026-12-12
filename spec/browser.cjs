@@ -213,6 +213,12 @@ async function check(engine) {
       list.value = [];
       await nextTick();
       results.removedForms = retired === 1 && !el.childElementCount;
+      transpile('<form @title="previous.value"><input name="$kasperEffects"/></form>', { previous }, el);
+      const detached = el.firstChild;
+      previous.value = "queued";
+      transpile("next", {}, el);
+      await nextTick();
+      results.removedForms &&= detached.title === "stale";
       // Measure operations, not timings. Exclude initial rendering.
       const data = signal(
         Array.from({ length: 1000 }, (_, id) => ({ id, label: "row" + id })),

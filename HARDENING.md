@@ -968,4 +968,9 @@ Only the intended empty-comment cases changed. No new default tests.
 - One more mixed-runtime case involved physically reattaching a form
   and mounting again. Share the disposal marker when writable so either
   version can reclaim it. Both orders passed in Chromium and Firefox,
-  including the second removal. Final gzip 19,450 bytes.
+  including the second removal. Review caught Chromium reporting a
+  successful write through a named control but silently ignoring it.
+  Keep the symbol marker through disposal and visit descendants when
+  an older owner has cleared its own marker. Tested queued writes and
+  replacement from a constructor before mount. Combined the two scope
+  capture paths in the renderer. Gzip 19,453 bytes.

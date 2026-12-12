@@ -99,11 +99,12 @@ export function removeNode(node: Node) {
 export function destroyNode(node: BoundNode) {
   const bindings = bindingsFor(node);
   const effects = bindings.$kasperEffects;
-  if (effects === null) return;
+  // A legacy runtime clears the string marker when it reclaims a form.
+  // In that case its new descendants still need a visit.
+  if (effects === null && (bindings === node || node.$kasperEffects !== undefined)) return;
   bindings.$kasperEffects = null;
-  // Either runtime may reclaim a detached form. Share the disposed marker
-  // when writable, otherwise the symbol must keep it for the named field.
-  if (bindings !== node && Reflect.set(node, "$kasperEffects", null)) delete node[form];
+  // Named controls can silently mask a successful write. Keep the symbol.
+  if (bindings !== node) Reflect.set(node, "$kasperEffects", null);
   // Hooks may remove their own host or siblings from a live NodeList.
   const children = firstChild(node) && Array.from(childNodes(node));
   destroyInstance(node, bindings);
