@@ -42,20 +42,33 @@ it("detaches nested structural subscriptions and cancels queued renders", async 
   expect(root.textContent).toBe("");
 });
 
-it("updates reused component args and interpolated attributes", async () => {
+it("switches keyed component dependencies and preserves snapshot arguments", async () => {
   const root = document.createElement("div");
-  const rows = signal([{ id: 1, value: "old" }]);
+  const old = signal(1), next = signal(10), seen: number[][] = [];
+  const rows = signal([{ id: 1, n: old }]);
   class Row extends Component {
-    static template = '<span title="{{args.item.value}}">{{args.item.value}}</span>';
+    static template = '<x-detail @:snap="args.snap" @:n="args.n" @:double="double"/>';
+    double = this.computed(() => this.args.n.value * 2);
   }
-  transpile('<x-row @each="r of rows.value" @key="r.id" @:item="r" />',
-    { rows }, root, { "x-row": { component: Row } });
+  class Detail extends Component {
+    static template = '<span title="{{args.snap}}">{{args.n.value}}/{{args.double.value}}</span>';
+    onMount() { this.effect(() => seen.push([this.args.n.value, this.args.double.value])); }
+  }
+  transpile('<x-row @each="r of rows.value" @key="r.id" @:n="r.n" @:snap="r.n.value" />',
+    { rows }, root, { "x-row": { component: Row }, "x-detail": { component: Detail } });
   const span = root.querySelector("span")!;
-  rows.value = [{ id: 1, value: "new" }];
+  old.value++;
+  await nextTick();
+  expect(span.title).toBe("1");
+  rows.value = [{ id: 1, n: next }];
   await nextTick();
   expect(root.querySelector("span")).toBe(span);
-  expect(span.title).toBe("new");
-  expect(span.textContent).toBe("new");
+  expect([span.title, span.textContent]).toEqual(["10", "10/20"]);
+  old.value++;
+  next.value++;
+  await nextTick();
+  expect(span.textContent).toBe("11/22");
+  expect(seen).toEqual([[1, 2], [2, 4], [10, 20], [11, 22]]);
 });
 
 it("updates dirty form properties and selects an initial option", async () => {

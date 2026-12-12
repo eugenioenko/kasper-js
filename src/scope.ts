@@ -2,7 +2,7 @@ export class Scope {
   public values: Record<string, any>;
   public parent: Scope;
 
-  constructor(parent?: Scope, entity?: Record<string, any>) {
+  constructor(parent?: Scope, entity?: Record<string, any>, public keyed: boolean = parent?.keyed ?? false) {
     this.parent = parent ? parent : null;
     this.values = entity ? entity : {};
   }

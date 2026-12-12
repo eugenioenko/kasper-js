@@ -1,4 +1,4 @@
-import type { Component } from "./component";
+import { type Component } from "./component";
 import type { Boundary } from "./boundary";
 type Binding = (() => void) & {
     run?: () => void;
