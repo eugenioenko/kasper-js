@@ -77,10 +77,14 @@ describe("Interpreter", () => {
       expect(scope.obj.val).toBe(101);
     });
 
-    it("decrements indexed access and returns original value", () => {
-      const scope = { arr: [50] };
-      expect(evaluate("arr[0]--", scope)).toBe(50);
-      expect(scope.arr[0]).toBe(49);
+    it("resolves each update target once and coerces numeric strings", () => {
+      const rows = ["4", 20, 31];
+      let reads = 0;
+      const scope = { i: 0, get rows() { reads++; return rows; } };
+      expect(evaluate("rows[i++]--", scope)).toBe(4);
+      expect(evaluate("++rows[i++]", scope)).toBe(21);
+      expect(evaluate("rows[i++] %= 5", scope)).toBe(1);
+      expect([reads, scope.i, ...rows]).toEqual([3, 3, 3, 21, 1]);
     });
   });
 

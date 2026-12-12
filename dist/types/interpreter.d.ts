@@ -17,12 +17,14 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     visitKeyExpr(expr: Expr.Key): any;
     visitGetExpr(expr: Expr.Get): any;
     visitSetExpr(expr: Expr.Set): any;
+    private update;
     visitPostfixExpr(expr: Expr.Postfix): any;
     visitListExpr(expr: Expr.List): any;
     visitSpreadExpr(expr: Expr.Spread): any;
     private templateParse;
     visitTemplateExpr(expr: Expr.Template): any;
     visitBinaryExpr(expr: Expr.Binary): any;
+    private binary;
     visitLogicalExpr(expr: Expr.Logical): any;
     visitTernaryExpr(expr: Expr.Ternary): any;
     visitNullCoalescingExpr(expr: Expr.NullCoalescing): any;

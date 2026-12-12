@@ -16,14 +16,11 @@ export class Scope {
   }
 
   public get(key: string): any {
-    if (typeof this.values[key] !== "undefined") {
-      return this.values[key];
-    }
+    const value = this.values[key];
+    if (value !== undefined) return value;
 
-    const $imports = (this.values?.constructor as any)?.$imports;
-    if ($imports && typeof $imports[key] !== "undefined") {
-      return $imports[key];
-    }
+    const imported = (this.values.constructor as any)?.$imports?.[key];
+    if (imported !== undefined) return imported;
 
     if (this.parent !== null) {
       return this.parent.get(key);
