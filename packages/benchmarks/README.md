@@ -3,6 +3,7 @@
 [Median times](#results) · [Relative speed](#speed-relative-to-react--higher-is-better) · [Raw trials](./results.json) · [Implementations](./table/) · [Old and new Kasper with process RAM](./round-one/)
 
 See the [Kasper core benchmarks](./core/) for isolated scanner, parser, visitor, scope, template, signal and DOM measurements.
+
 Each framework renders the same keyed employee table with an ID, name, team and working Select button in every row. **React is the baseline.** Relative speed is React's median time divided by the other implementation's median time for that operation. A result of 2× means half the elapsed time. Ratios use unrounded times.
 
 ## Run locally

@@ -23,29 +23,33 @@ Pass stage names or individual cases to filter. The default reports five timed b
 
 An unfiltered run also counts calls on fresh keyed lists after timing. At baseline, both 1 and 1,000 rows needed three scans and three parses including the loop grammar. Expression evaluations grew from 6 to 4,002. Per-call costs alone cannot explain whole-page performance.
 
-## Baseline
+## First core pass
 
-Chromium 151.0.7922.34 on Linux, AMD Ryzen 7 6800H, runtime `d434594`. Medians from 15 batches. The allocation column is a separate sample.
+Chromium 151.0.7922.34 on Linux, AMD Ryzen 7 6800H. Before is `d434594`, after is `605c819`. The table uses the median of three paired runs of `pnpm bench:core --before d434594 --full --allocations`. Each run took the median of 15 batches. Bytes are sampled JS allocations per operation. Percentages use unrounded timings.
 
-| Case | ns/op | Approx. JS bytes/op |
-| --- | ---: | ---: |
-| dom/cell | 651.9 | 48 |
-| expression/cached | 52.9 | 0 |
-| expression/fresh | 678.1 | 1228 |
-| parser/conditional | 124.5 | 280 |
-| parser/member | 58.9 | 160 |
-| parser/mixed | 410.8 | 692 |
-| reactivity/subscribe | 87.9 | 430 |
-| reactivity/update | 89.1 | 109 |
-| scanner/conditional | 368.0 | 620 |
-| scanner/member | 182.3 | 294 |
-| scanner/mixed | 1090.7 | 1524 |
-| scope/deep | 40.4 | 12 |
-| scope/local | 4.3 | 0 |
-| scope/parent | 3.7 | 0 |
-| template/cell | 596.0 | 528 |
-| template/list | 1982.4 | 1391 |
-| transpiler/cell | 2684.3 | 1382 |
-| visitor/conditional | 71.4 | 0 |
-| visitor/member | 38.0 | 0 |
-| visitor/mixed | 360.7 | 260 |
+| Case | Before ns | After ns | Time change | Before B | After B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| dom/cell | 628.7 | 642.1 | +2.1% | 51 | 49 |
+| expression/cached | 53.5 | 49.9 | -6.8% | 0 | 0 |
+| expression/fresh | 681.5 | 665.0 | -2.4% | 1200 | 1221 |
+| parser/conditional | 127.8 | 126.6 | -1.0% | 282 | 275 |
+| parser/member | 59.7 | 64.1 | +7.3% | 155 | 161 |
+| parser/mixed | 395.4 | 402.7 | +1.9% | 681 | 681 |
+| reactivity/subscribe | 88.3 | 89.2 | +1.0% | 426 | 433 |
+| reactivity/update | 91.6 | 37.7 | -58.8% | 107 | 32 |
+| scanner/conditional | 356.6 | 347.3 | -2.6% | 623 | 634 |
+| scanner/member | 174.7 | 145.8 | -16.6% | 303 | 300 |
+| scanner/mixed | 1102.3 | 946.0 | -14.2% | 1529 | 1532 |
+| scope/deep | 40.7 | 40.4 | -0.9% | 12 | 12 |
+| scope/local | 3.8 | 4.0 | +5.4% | 0 | 0 |
+| scope/parent | 3.7 | 3.9 | +5.4% | 0 | 0 |
+| template/cell | 601.2 | 568.2 | -5.5% | 516 | 428 |
+| template/list | 1953.1 | 1633.3 | -16.4% | 1389 | 1192 |
+| transpiler/cell | 2520.8 | 2575.7 | +2.2% | 1326 | 1341 |
+| visitor/conditional | 72.3 | 59.8 | -17.3% | 0 | 0 |
+| visitor/member | 37.9 | 31.4 | -17.2% | 0 | 0 |
+| visitor/mixed | 365.4 | 348.7 | -4.6% | 230 | 253 |
+
+The scanner compares ASCII character codes. The template visitor reads fixed property names directly, reducing calls to `evaluate` from 4,002 to 2,002 on the 1,000-row list. The template parser advances the column once per name. Single-callback signal flushes pop the queued function so the array can reuse its storage.
+
+Parser, scope and DOM insertion trials did not give consistent improvements and were discarded. Identical-build comparisons varied by up to about 8% in some cases. In particular, the member parser timing rose 7.3% with no changes to its implementation. The detached cell mount showed no clear speedup. This pass did not rerun comparisons against other frameworks.
