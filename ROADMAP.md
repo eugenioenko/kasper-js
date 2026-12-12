@@ -44,7 +44,7 @@ Each checked item has working code or content on the main branch and a correspon
 
 - [x] 27 Accessible components
 - [x] 28 Starter templates
-- [ ] 29 Coding skill and MCP server
+- [x] 29 Kasper.js coding skill and local diagnostic workflow
 - [x] 30 Component testing library
 
 ## Workspace follow-up

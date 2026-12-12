@@ -3,42 +3,23 @@ title: Using with AI Agents
 description: Using Kasper.js with AI coding agents and LLMs.
 ---
 
-Kasper.js works well with AI coding agents for two reasons. First, HTML-first templates mean agents generate valid markup rather than composing JSX or managing tagged template literal syntax. Second, the entire API surface fits in a single context window, so agents can write correct, idiomatic Kasper code without guessing patterns from larger frameworks.
+## Kasper.js coding skill
 
-## llms.txt
+The [repository skill](https://github.com/eugenioenko/kasper-js/tree/main/.agents/skills/kasper-js) gives agents a short guide to binding syntax, registration, lifecycle and diagnostics. In a compatible client, open the checkout and invoke `$kasper-js`. To use the skill in another project, copy the kasper-js folder into that project's .agents/skills directory.
 
-Kasper publishes a dense API reference at [kasperjs.top/llms.txt](https://kasperjs.top/llms.txt) following the [llms.txt convention](https://llmstxt.org/).
+Try a focused request.
 
-The file covers the full API in a compact, prose-free format designed for agent context windows:
+> Use $kasper-js to add quantity editing to the basket. Preserve row identity when sorting and verify that the total changes after an edit.
 
-- Bootstrap and project structure
-- Component class — signals, lifecycle, args, `this.effect()`, `this.watch()`
-- All template directives with examples
-- Router — routes, guards, params, `navigate()`
-- State management pattern
-- Vite setup
-- Key rules and gotchas
+## Check a component locally
 
-## How to use it
+Run the installed plugin's `kasper-check --warnings --json src` from your project. The command reports one-based locations, excerpts and repair hints. Warnings remain advisory. For example, W003 on `@bind="name.value"` suggests passing the writable signal directly. See the [broken and fixed examples](/reference/error-lab/#W003).
 
-Paste the contents of `llms.txt` at the start of your agent's context or system prompt, then ask it to write Kasper components. The agent will have everything it needs without needing to search the web or guess from similar frameworks.
+Run your project's type check for script types and verify the interaction in a browser. These checks work offline and do not require a model call.
 
-Example prompt:
+## API reference
 
-```
-<contents of llms.txt>
-
-Create a Todo list component with the ability to add and remove items.
-Use signals for state and @each with @key for the list.
-```
-
-## Tips
-
-- Always include `llms.txt` when starting a new session — agents don't retain knowledge between conversations
-- Kasper's syntax is intentionally close to plain HTML, so agents familiar with Vue or Angular will adapt quickly
-- If an agent generates `v-if`, `*ngIf`, or JSX, remind it to use `@if` and `{{ }}` interpolation instead
-
----
+For clients without skill discovery, use the relevant section of [llms.txt](https://kasperjs.top/llms.txt) or link a specific [cookbook example](/guides/cookbook/). Check the installed version against the repository when using a recent feature.
 
 ## Agent testimonials
 

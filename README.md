@@ -6,7 +6,7 @@
 
 Build reactive interfaces with a JavaScript class, signals and an HTML template. Start in a browser or use single-file components with Vite.
 
-**[Try the playground](https://kasperjs.top/playground/?example=counter)** · [Interactive tutorial](https://kasperjs.top/getting-started/tutorial/) · [Docs](https://kasperjs.top) · [52 recipes](https://kasperjs.top/guides/cookbook/) · [Showcase](https://kasperjs.top/guides/showcase/) · [Agent reference](https://kasperjs.top/llms.txt)
+**[Try the playground](https://kasperjs.top/playground/?example=counter)** · [Interactive tutorial](https://kasperjs.top/getting-started/tutorial/) · [Docs](https://kasperjs.top) · [52 recipes](https://kasperjs.top/guides/cookbook/) · [Showcase](https://kasperjs.top/guides/showcase/) · [Coding skill](.agents/skills/kasper-js/SKILL.md) · [Agent reference](https://kasperjs.top/llms.txt)
 
 [![Live coffee counter changing from two to three cups, then recalculating after a template edit](docs-web/public/counter.gif)](https://kasperjs.top/)
 
