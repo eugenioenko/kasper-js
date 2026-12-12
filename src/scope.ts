@@ -1,3 +1,7 @@
+// Inherit no names or setters. Sharing an empty prototype keeps row
+// objects compact in engines that store null-prototype objects as maps.
+const locals = /* @__PURE__ */ Object.freeze(Object.create(null));
+
 export class Scope {
   public values: Record<string, any>;
   public parent: Scope;
@@ -7,11 +11,11 @@ export class Scope {
   constructor(parent?: Scope, entity?: Record<string, any>, public keyed: boolean = parent?.keyed ?? false) {
     this.parent = parent ?? null;
     this.caller = parent?.caller;
-    this.values = entity ?? {};
+    this.init(entity);
   }
 
   public init(entity?: Record<string, any>): void {
-    this.values = entity ?? {};
+    this.values = entity ?? (this.parent ? Object.create(locals) : {});
   }
 
   public set(name: string, value: any) {
@@ -25,11 +29,7 @@ export class Scope {
     const imported = (this.values.constructor as any)?.$imports?.[key];
     if (imported !== undefined) return imported;
 
-    if (this.parent !== null) {
-      return this.parent.get(key);
-    }
-
-    return window[key as keyof typeof window];
+    return this.parent ? this.parent.get(key) : window[key as keyof typeof window];
   }
 }
 
@@ -44,14 +44,15 @@ export class LocalScope extends Scope {
 // their nearest lexical scope. Never assign through a component boundary.
 export class CallbackScope extends LocalScope {
   public set(name: string, value: any) {
-    if (name in this.values) return super.set(name, value);
-    for (let scope = this.parent; scope; scope = scope.parent) {
-      if (name in scope.values) {
-        scope.values[name] = value;
-        return;
-      }
-      if ("$instance" in scope.values) break;
-    }
-    super.set(name, value);
+    (assignmentTarget(this, name) ?? this.values)[name] = value;
+  }
+}
+
+function assignmentTarget(scope: Scope, name: string) {
+  for (; scope; scope = scope.parent) {
+    const values = scope.values;
+    // Avoid invoking the inherited prototype setter on a component.
+    if (name === "__proto__" ? Object.getOwnPropertyDescriptor(values, name) : name in values) return values;
+    if (!(scope instanceof LocalScope) && "$instance" in values) break;
   }
 }

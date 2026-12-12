@@ -739,15 +739,15 @@ describe("Transpiler", () => {
       expect(data).toMatchObject({ cursor: 2, rows: [3, 7], n: 40 });
     });
 
-    it("provides $event to handler expression", () => {
-      let captured: Event | null = null;
-      const container = transpile('<button @on:click="capture($event)"></button>', {
-        capture: (e: Event) => {
-          captured = e;
-        },
-      });
-      container.querySelector("button")!.click();
-      expect(captured).not.toBeNull();
+    it("keeps event locals separate from the model and its prototype", () => {
+      const data = { $event: "outer", capture: vi.fn() };
+      const button = transpile(
+        '<button @on:click="__proto__ = $event; capture($event)"/>', data
+      ).querySelector("button")!;
+      button.click();
+      expect(data.capture).toHaveBeenCalledWith(expect.any(Event));
+      expect(data.$event).toBe("outer");
+      expect(Object.getPrototypeOf(data)).toBe(Object.prototype);
     });
 
     it("does not set @on: as a DOM attribute", () => {

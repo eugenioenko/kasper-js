@@ -1011,3 +1011,16 @@ Only the intended empty-comment cases changed. No new default tests.
   parses of pre-scanned tokens took 13.8 → 9.9 ms in Chromium and 57 →
   26 ms in Firefox. Node 24 took 39 → 27 ms for 50k longer expressions.
   Keep these probes out of CI. Gzip 19,444 → 19,426 bytes.
+
+### Lexical names and inherited properties
+
+- An event could receive Object.prototype.toString instead of an undefined
+  row, or lose an index named __proto__. Local bindings now inherit from
+  a frozen empty object. Preserve standalone scope defaults and component
+  accessors. Callbacks cannot invoke an inherited prototype setter by
+  assigning a bare name. Test existing row and event cases more thoroughly.
+- A null prototype per row cost ~72 KB per thousand in Chromium. Sharing
+  the empty prototype avoided that growth. Reuse the name snapshot pass
+  to classify attributes and keep the same cache invalidation checks.
+  Chromium and Firefox passed reorders, nested assignment and mutable
+  template probes. Row timings varied. Gzip 19,446 bytes.
