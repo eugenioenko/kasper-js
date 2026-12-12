@@ -521,6 +521,16 @@ describe("Transpiler", () => {
       expect(reordered[2]).toBe(li2);
     });
 
+    it("supersedes a pending text write when onChanges restores the displayed value", async () => {
+      const name = signal("A"), rows = [name];
+      const el = transpile('<b @each="n of rows" @key="1">{{n}}</b>', {
+        rows, onChanges() { name.value = "A"; },
+      });
+      name.value = "B";
+      await nextTick();
+      expect(el.textContent).toBe("A");
+    });
+
     it("refreshes mutable keyed rows in order and switches signal dependencies", async () => {
       const old = signal("A"), item = { label: "one", name: old }, list = signal([item]);
       const el = transpile('<li @each="r of list" @key="1" @title="r.label">{{r.label}}<b>{{r.name}}</b></li>', { list });

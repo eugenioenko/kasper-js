@@ -15,7 +15,7 @@ import { parseComponent, mountLazy } from "./lazy";
 import { reconcile, trackRowBinding, useDOMRefresh, type ReuseOwner, type Row } from "./keyed";
 import { append, Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
-import { queueUpdate, inMount, syncMount, updating } from "./scheduler";
+import { queueUpdate, inMount, syncMount, updating, isPending } from "./scheduler";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 import { observeResult, handleError, type ErrorHandlerFn } from "./error-handler";
@@ -205,6 +205,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const stop = this.binding(node, () => {
       const newValue = this.interpreter.render(node);
       const instance = this.interpreter.scope.get("$instance");
+      // Structural refresh must re-read mutable rows, but unchanged text
+      // needs no new commit. Always supersede an earlier pending write.
+      if (updating && updating === instance && text.data === newValue && !isPending(instance, text)) return;
       queueUpdate(instance, () => {
         if (text.$kasperEffects !== null && !boundary?.blocker && text.data !== newValue) {
           text.data = newValue;
