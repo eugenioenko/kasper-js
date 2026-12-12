@@ -50,6 +50,10 @@ declare class ComputedSignal<T> extends Signal<T> {
     set value(_v: T);
 }
 export declare function effect(fn: Listener, options?: SignalOptions): () => void;
+export declare function observe(fn: Listener, abort?: AbortSignal, derived?: ComputedSignal<any>): {
+    (): void;
+    run: Subscriber;
+};
 export declare function signal<T>(initialValue: T): Signal<T>;
 /**
  * Functional alias for Signal.onChange()

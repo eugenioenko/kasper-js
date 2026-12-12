@@ -843,3 +843,22 @@ Only the intended empty-comment cases changed. No new default tests.
 - Compared dynamic reads, throws, queued refreshes and aborts against
   the previous build in 1,200 randomized scenarios. Type checking, lint,
   748 tests, signal stress and retention checks passed. Gzip 19,426 bytes.
+
+### Progress signals and cancelled observers
+
+- #137 took 79 s. In long chains where every step writes a shared progress
+  signal, checking for feedback repeatedly walked the entire chain. After
+  100 writes to a destination in a flush, remember the midpoint of paths
+  known to exclude that destination. The links have immutable parents.
+  Misses can use this shortcut even when sibling watchers relay progress.
+- Alternating Node 24 builds, 10k steps with progress took 222 → 4.8 ms.
+  A 7,500-step relay took 220 → 10 ms. A 150-sink check used ~9 MiB
+  (caching every visited link used ~66 MiB). Plain 10k chains varied
+  2.1 → 2.4 ms locally. Chromium and Firefox showed no consistent
+  regression on ordinary propagation. Retain this tradeoff for now.
+- An already-aborted watcher returned a closure retaining its callback.
+  Use the normal disposer for all three abortable APIs, snapshot the
+  signal once and clear it on disposal. The optional 500-handle probe
+  retained 167 objects before and zero after. Extended only the opt-in
+  stress and GC probes. Lint, types, 748 tests and 130 randomized graph
+  and feedback comparisons passed. Gzip 19,454 bytes.

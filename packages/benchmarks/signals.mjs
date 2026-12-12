@@ -58,6 +58,21 @@ for (const file of builds.length ? builds : ["dist/kasper.min.js"]) {
     start.value++;
     assert.equal(value.value, 500);
 
+    // Each step publishes progress, with a second observer forwarding it.
+    // These writes share most of their ancestry but never feed back.
+    const head = signal(0), progress = signal(0), forwarded = signal(0);
+    let tail = head, reports = 0;
+    progress.onChange(n => { forwarded.value = n; });
+    forwarded.onChange(() => { reports++; });
+    for (let i = 1; i <= 10000; i++) {
+      const from = tail, to = tail = signal(0);
+      from.onChange(n => { progress.value = i; to.value = n; });
+    }
+    const time = performance.now();
+    head.value++;
+    console.log(file, "10k progress relay ms", (performance.now() - time).toFixed(2));
+    assert.deepEqual([tail.value, forwarded.value, reports], [1, 10000, 10000]);
+
     const x = signal(0);
     let leaf = computed(() => x.value >> 1);
     for (let i = 0; i < 10000; i++) {
