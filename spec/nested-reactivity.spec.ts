@@ -37,6 +37,19 @@ function transpile(
 }
 
 describe("Nested Reactivity (Kanban Case)", () => {
+  it("keeps an undefined row distinct from a same-named outer value", async () => {
+    const rows = signal([undefined, "outer"]), save = vi.fn();
+    const root = transpile(
+      '<button @each="x of rows.value" @key="x" @on:click="save(x)">{{x ?? 0}}</button>',
+      { x: "outer", rows, save }
+    );
+    expect(root.textContent).toBe("0outer");
+    rows.value = ["outer", undefined];
+    await nextTick();
+    root.querySelectorAll("button")[1].click();
+    expect(save).toHaveBeenCalledWith(undefined);
+  });
+
   it("moves keyed groups together and refreshes their nested loops", async () => {
     const first = { id: "a", tasks: [1, 2] }, second = { id: "b", tasks: [3] };
     const rows = signal([first, second]);
