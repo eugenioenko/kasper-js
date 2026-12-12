@@ -111,3 +111,15 @@ an attribute was removed. Keyed refresh re-collects structural dependencies.
 - Follow up on detached lazy hosts, failed import retries, keyed argument and
   local variable refresh, slot ownership, form retargeting, option lists and
   cancellation during resource replacement.
+
+### Lazy host ownership
+
+- #88 passed both jobs in 79 s from job start. Review also caught teardown
+  during initial list creation. Registering disposal before the first row
+  mounts prevents detached sibling effects in keyed and unkeyed lists.
+- Pending lazy imports share a set of live hosts. A host can unsubscribe
+  before the import resolves. An import failure clears its entry once before
+  reporting, so a handler can retry safely. Recheck ownership around fallback
+  and real component hooks and never reuse a removed lazy row. The four
+  replacement tests failed on #88, then passed locally. The full suite now
+  takes about 1.55 s for 730 tests.

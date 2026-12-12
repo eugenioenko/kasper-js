@@ -14,13 +14,13 @@ export function setErrorHandler(handler: ErrorHandlerFn | undefined): void {
 export function handleError(error: unknown, phase: ErrorPhase, component?: any): void {
   const err = error instanceof Error ? error : new Error(String(error));
 
-  if (component && typeof component.onError === 'function') {
-    try {
+  try {
+    if (typeof component?.onError === 'function') {
       component.onError(err, phase);
       return;
-    } catch {
-      // onError itself threw, fall through
     }
+  } catch {
+    // A failing handler or getter must not interrupt sibling updates.
   }
 
   const handler = component?.transpiler?.onError ?? globalHandler;

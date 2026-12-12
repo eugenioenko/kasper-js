@@ -6,6 +6,7 @@ import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scanner } from "./scanner";
 import { Scope } from "./scope";
 import { effect, Signal, untracked } from "./signal";
+import { subscribe } from "./lazy";
 import { reconcile, type Row } from "./keyed";
 import { Boundary } from "./boundary";
 import { TemplateParser } from "./template-parser";
@@ -587,42 +588,53 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         if (this.registry[node.name]?.lazy) {
           const entry = this.registry[node.name];
 
-          if (entry.fallback) {
-            const fallbackNodes = this.templateParser.parse((entry.fallback as any).template ?? "");
-            const fallbackInstance = this.createInstance(entry.fallback, element, {});
-            this.renderComponentInstance(fallbackInstance, fallbackNodes, element as HTMLElement, restoreScope);
-          }
-
-          if (!(entry as any)._promise) {
-            (entry as any)._promise = (entry.component as () => Promise<ComponentClass>)().then((cls) => {
-              entry.nodes = this.templateParser.parse((cls as any).template ?? "");
-              entry.component = cls;
-              delete entry.lazy;
-              delete (entry as any)._promise;
-            });
-          }
-
           let active = true;
-          const report = (error: unknown) => handleError(error, "render", restoreScope.get("$instance"));
-          trackEffect(element, () => { active = false; });
-          (entry as any)._promise.then(() => {
-            if (!active) return;
-            this.destroyInstance(element);
-            this.destroy(element as HTMLElement);
-            (element as HTMLElement).innerHTML = "";
-            if (!active) return;
-            try {
-              const instance = this.createInstance(entry.component as ComponentClass, element, args);
-              this.renderComponentInstance(instance, entry.nodes!, element as HTMLElement, restoreScope, slots);
-            } catch (error) {
-              destroyNode(element);
-              element.parentNode?.removeChild(element);
-              report(error);
-            }
-          }).catch((error: unknown) => {
-            delete (entry as any)._promise;
-            if (active) report(error);
+          let unsubscribe: (() => void) | undefined;
+          trackEffect(element, () => {
+            active = false;
+            unsubscribe?.();
           });
+
+          const attached = () => {
+            if (active && element.parentNode) return true;
+            destroyNode(element);
+            return false;
+          };
+          const mount = (cls: ComponentClass, nodes: KNode.KNode[], props: Record<string, unknown>) => {
+            const instance = this.createInstance(cls, element, props);
+            if (!attached()) return;
+            this.renderComponentInstance(instance, nodes, element as HTMLElement, restoreScope, slots);
+            attached();
+          };
+          if (entry.fallback) {
+            const template = (entry.fallback as typeof Component).template;
+            mount(entry.fallback, this.templateParser.parse(template ?? ""), {});
+          }
+
+          if (active) {
+            unsubscribe = subscribe(entry, {
+              report: error => {
+                // Mount failures already disposed their host. For import
+                // failures also check for removal outside framework teardown.
+                if (!active || attached()) handleError(error, "render", restoreScope.get("$instance"));
+              },
+              mount: cls => {
+                if (!attached()) return;
+                this.destroyInstance(element);
+                this.destroy(element as HTMLElement);
+                (element as HTMLElement).replaceChildren();
+                if (!attached()) return;
+                try {
+                  mount(cls, entry.nodes!, args);
+                } catch (error) {
+                  destroyNode(element);
+                  element.parentNode?.removeChild(element);
+                  throw error;
+                }
+              },
+            });
+            if (!active) unsubscribe();
+          }
           return element;
         }
 
