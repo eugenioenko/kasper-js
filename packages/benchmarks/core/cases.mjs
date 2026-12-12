@@ -51,6 +51,24 @@ for (const [name, source, expected] of [
   add("visitor/" + name, () => visitor.evaluate(tree), result => result === expected);
 }
 
+// Reuse template nodes as a list renderer would. The fresh case includes
+// the first visit to a new node with already-known expression syntax.
+for (const [name, value, expected] of [
+  ["single", "{{row.name}}", "Ada"],
+  ["label", "Hello {{row.name}}!", "Hello Ada!"],
+  ["multiple", "Page {{row.id}} of {{count}}", "Page 7 of 7"],
+  ["adjacent", "{{row.name}}{{row.id}}", "Ada7"],
+  ["literal", "{{`Hello ${row.name}!`}}", "Hello Ada!"],
+]) {
+  const node = { value };
+  add("text/" + name, () => visitor.render(node), result => result === expected);
+  if (name === "multiple") add("text/fresh", () => visitor.render({ value }), result => result === expected);
+}
+
+add("expression/key", () => visitor.execute("row.id", local), value => value === 7);
+add("expression/reference", () => visitor.execute("row.name", local, "reference"), value => value === row.name);
+add("expression/statements", () => visitor.execute("row.id; row.name", local), value => value === "Ada");
+
 const deep = new LocalScope(new LocalScope(local));
 add("scope/local", () => local.get("row"), value => value === row);
 add("scope/parent", () => local.get("taxRate"), value => value === 0.2);
