@@ -128,6 +128,17 @@ describe("AbortSignal Cleanup & Architecture", () => {
   });
 
   describe("Memory Integrity", () => {
+    it("drops subscriptions when setup fails or the owner aborts during setup", () => {
+      const s = signal(0);
+      expect(() => effect(() => { throw Error(String(s.value)); })).toThrow("0");
+      const owner = new AbortController();
+      const run = vi.fn(() => { owner.abort(); return s.value; });
+      effect(run, owner);
+      s.value++;
+      expect(run).toHaveBeenCalledOnce();
+      expect((s as any).subscribers.size).toBe(0);
+    });
+
     it("removes internal subscribers from signal when aborted", () => {
       const s = signal(0) as any;
       const controller = new AbortController();
