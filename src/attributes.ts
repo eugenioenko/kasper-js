@@ -60,9 +60,12 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
         if (key === "value" && base == null) {
           if (element instanceof HTMLTextAreaElement) element.value = element.defaultValue;
           if (element instanceof HTMLSelectElement) {
-            element.selectedIndex = element.multiple ? -1 : 0;
+            element.selectedIndex = -1;
             for (const option of Array.from(element.options)) {
-              if (option.defaultSelected) option.selected = true;
+              if (option.defaultSelected || (!element.multiple && element.size <= 1 &&
+                  element.selectedIndex < 0 && !option.disabled && !option.closest("optgroup[disabled]"))) {
+                option.selected = true;
+              }
             }
           }
         }
