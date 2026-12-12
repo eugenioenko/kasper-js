@@ -6,6 +6,23 @@ const instrumented = new WeakSet();
 const edited = new WeakSet();
 const controlled = new WeakSet();
 
+// Only form hosts use a separate record. Other nodes, including hosts
+// mounted by earlier runtimes, keep their original instance property.
+const formBindings = Symbol.for("kasper.bindings");
+
+function bindings(host) {
+  return host?.[formBindings] ?? host;
+}
+
+function mountedInstance(host) {
+  const instance = bindings(host)?.$kasperInstance;
+  return instance?.ref === host ? instance : undefined;
+}
+
+function detached(host) {
+  return bindings(host).$kasperEffects === null || !Reflect.get(Node.prototype, "parentNode", host);
+}
+
 function checkable(element) {
   return element.type === "checkbox" || element.type === "radio";
 }
@@ -57,7 +74,8 @@ function copySignals(previous, next, K) {
 }
 
 function remember(host) {
-  const controls = () => [...host.querySelectorAll("input,textarea,select")];
+  const descendants = selector => [...Element.prototype.querySelectorAll.call(host, selector)];
+  const controls = () => descendants("input,textarea,select");
   const fields = controls().map(el => ({
     key: [el.tagName, el.type, el.name, el.id].join("/"),
     options: el.type === "select-multiple" ? [...el.options].map(o => [o.value, o.selected]) : null,
@@ -65,12 +83,16 @@ function remember(host) {
     start: el.selectionStart, end: el.selectionEnd,
   }));
   const scroll = [window.scrollX, window.scrollY];
-  const scrolled = [...host.querySelectorAll("*")].map((el, i) =>
-    el.scrollTop || el.scrollLeft ? [i, el.scrollLeft, el.scrollTop] : null).filter(Boolean);
-  const children = [...host.querySelectorAll("*")].map(el => el.$kasperInstance).filter(Boolean);
+  const elements = descendants("*");
+  const scrolled = elements.map((el, i) => {
+    const top = Reflect.get(Element.prototype, "scrollTop", el);
+    const left = Reflect.get(Element.prototype, "scrollLeft", el);
+    return top || left ? [i, left, top] : null;
+  }).filter(Boolean);
+  const children = elements.map(mountedInstance).filter(Boolean);
   return K => {
-    const nodes = [...host.querySelectorAll("*")];
-    const mounted = nodes.map(el => el.$kasperInstance).filter(Boolean);
+    const nodes = descendants("*");
+    const mounted = nodes.map(mountedInstance).filter(Boolean);
     mounted.forEach((child, i) => {
       if (children[i]?.constructor === child.constructor) copySignals(children[i], child, K);
     });
@@ -92,7 +114,9 @@ function remember(host) {
         if (field.start != null) el.setSelectionRange(field.start, field.end);
       }
     });
-    for (const [index, x, y] of scrolled) nodes[index]?.scrollTo(x, y);
+    for (const [index, x, y] of scrolled) {
+      if (nodes[index]) Element.prototype.scrollTo.call(nodes[index], x, y);
+    }
     window.scrollTo(...scroll);
   };
 }
@@ -113,9 +137,10 @@ function replace(record, snapshot, K) {
   const { old, restore, context } = snapshot;
   const { ref: host, args, transpiler } = old;
   const nodes = new K.TemplateParser().parse(record.current.template ?? "");
-  const scope = host.getAttribute("data-k-scope");
-  const occupant = host.$kasperInstance;
-  const stale = expected => host.$kasperEffects === null || !host.parentNode || host.$kasperInstance !== expected;
+  const scope = Element.prototype.getAttribute.call(host, "data-k-scope");
+  const state = bindings(host);
+  const occupant = state.$kasperInstance;
+  const stale = expected => detached(host) || state.$kasperInstance !== expected;
   // Field initializers can subscribe even when construction fails.
   const owner = new AbortController();
   let next;
@@ -126,8 +151,8 @@ function replace(record, snapshot, K) {
   } catch (error) {
     owner.abort();
     if (!stale(occupant)) {
-      if (scope === null) host.removeAttribute("data-k-scope");
-      else host.setAttribute("data-k-scope", scope);
+      if (scope === null) Element.prototype.removeAttribute.call(host, "data-k-scope");
+      else Element.prototype.setAttribute.call(host, "data-k-scope", scope);
     }
     throw error;
   }
@@ -137,9 +162,9 @@ function replace(record, snapshot, K) {
   if (stale()) return owner.abort();
   transpiler.destroy(host);
   if (stale()) return owner.abort();
-  host.replaceChildren();
+  Element.prototype.replaceChildren.call(host);
   if (stale()) return owner.abort();
-  snapshot.next = host.$kasperInstance = next;
+  snapshot.next = state.$kasperInstance = next;
   if (context) {
     transpiler.renderComponentInstance(next, nodes, host, context.scope, context.slots, context.branch);
   } else {
@@ -203,7 +228,7 @@ export function register(K, id, component, script, css) {
     const snapshots = [];
     try {
       for (const old of [...record.instances]) {
-        if (old.ref?.$kasperInstance !== old) continue;
+        if (mountedInstance(old.ref) !== old) continue;
         const snapshot = { old, context: contexts.get(old), restore: remember(old.ref) };
         snapshots.push(snapshot);
         replace(record, snapshot, K);
@@ -218,8 +243,9 @@ export function register(K, id, component, script, css) {
         const host = snapshot.old.ref;
         // A failed mount can leave a vacant host. Do not replace a newer
         // occupant or revive a child removed by a parent's rollback.
-        if (!snapshot.next || !host.parentNode || host.$kasperEffects === null) continue;
-        if (host.$kasperInstance && host.$kasperInstance !== snapshot.next) continue;
+        if (!snapshot.next || detached(host)) continue;
+        const occupant = mountedInstance(host);
+        if (occupant && occupant !== snapshot.next) continue;
         try { replace(record, snapshot, K); }
         catch (failure) { console.error("Kasper hot rollback failed", failure); }
       }

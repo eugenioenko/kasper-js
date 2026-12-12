@@ -192,7 +192,8 @@ async function check(engine) {
       transpile(
         '<void @each="item of list.value" @key="item.id"><form><my-row @if="item.label" @:item="item"/>' +
         '<button name="firstChild"/><button name="parentNode"/><button name="childNodes"/>' +
-        '<button name="nextSibling"/></form><i/></void>',
+        '<button name="nextSibling"/><button name="$kasperEffects"/><button name="$kasperInstance"/>' +
+        '<button name="$kasperRefresh"/><button name="$kasperEnd"/></form><i/></void>',
         { list },
         el,
         { "my-row": { component: Row } },
@@ -212,6 +213,12 @@ async function check(engine) {
       list.value = [];
       await nextTick();
       results.removedForms = retired === 1 && !el.childElementCount;
+      transpile('<form @title="previous.value"><input name="$kasperEffects"/></form>', { previous }, el);
+      const detached = el.firstChild;
+      previous.value = "queued";
+      transpile("next", {}, el);
+      await nextTick();
+      results.removedForms &&= detached.title === "stale";
       // Measure operations, not timings. Exclude initial rendering.
       const data = signal(
         Array.from({ length: 1000 }, (_, id) => ({ id, label: "row" + id })),

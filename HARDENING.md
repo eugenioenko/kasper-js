@@ -945,3 +945,32 @@ Only the intended empty-comment cases changed. No new default tests.
   declarations. Reproduced with the plugin's ES2020 build. Declare only
   the deref method used by the renderer and the feature-test fallback.
   The plugin and both starter type checks then passed locally.
+
+### Form binding ownership and hot reload
+
+- #144 passed in 74 s after fixing the ES2020 declaration issue.
+- Named controls can even hide framework-owned properties. Keep a
+  separate binding record only on forms. Use the existing fields on
+  all other nodes and share a single teardown callback with older
+  runtimes when their field is available. Older builds still cannot
+  handle controls that shadow that field themselves.
+- Rejected a symbol-only change that stranded old listeners, and an
+  array mirror that retained owners via a detached form. Verified all
+  four old/new combinations on ordinary forms in Chromium and Firefox,
+  including form hosts, text, title and events. The four retained-form
+  probes in Chromium held zero owners. Tested new and previous runtimes
+  with hot edits, rollback, scoped styles and scroll restoration.
+- Reused two browser fixtures. Types, lint, 749 tests, the plugin build,
+  HMR, Chromium and Firefox passed. Native checks cover inserted DOM
+  too. On a 1k-row Chromium run mount cost ~1–2 ms extra, keyed updates
+  ~0.3–0.5 ms and removal ~1 ms. Prefer complete teardown. Gzip 19,426
+  bytes. Keep looking for ways to reduce repeated traversal work.
+- One more mixed-runtime case involved physically reattaching a form
+  and mounting again. Share the disposal marker when writable so either
+  version can reclaim it. Both orders passed in Chromium and Firefox,
+  including the second removal. Review caught Chromium reporting a
+  successful write through a named control but silently ignoring it.
+  Keep the symbol marker through disposal and visit descendants when
+  an older owner has cleared its own marker. Tested queued writes and
+  replacement from a constructor before mount. Combined the two scope
+  capture paths in the renderer. Gzip 19,453 bytes.

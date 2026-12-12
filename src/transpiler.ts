@@ -1,6 +1,6 @@
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, bindingsFor, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -41,13 +41,15 @@ function queueStructure(boundary: Boundary, task: () => void) {
 
 function claim(container: BoundNode) {
   if (container.$kasperEffects === null) delete container.$kasperEffects;
+  const bindings = bindingsFor(container);
+  if (bindings.$kasperEffects === null) delete bindings.$kasperEffects;
   const token = {};
   mounts.set(container, token);
   return token;
 }
 
 function disposed(parent?: BoundNode | Boundary, mount?: object) {
-  return (parent instanceof Boundary ? parent.disposed : parent?.$kasperEffects === null) ||
+  return (parent instanceof Boundary ? parent.disposed : parent && bindingsFor(parent).$kasperEffects === null) ||
     (mount !== undefined && mounts.get(parent) !== mount);
 }
 
@@ -59,7 +61,7 @@ function insert(parent: RenderParent, child: BoundNode, token?: object) {
     return false;
   }
   append(parent, child);
-  return child.$kasperEffects !== null;
+  return bindingsFor(child).$kasperEffects !== null;
 }
 
 type IfElseNode = [KNode.Element<RenderParent>, KNode.Attribute, KNode.Attribute?];
@@ -120,7 +122,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           pass++;
         } while (pending && !signal?.aborted);
       } catch (error) {
-        if ((element as BoundNode).$kasperInstance === instance) {
+        if (bindingsFor(element).$kasperInstance === instance) {
           // The caller owns the host. Hot replacement can reuse it after
           // a failed edit; manual render() can retry with the same instance.
           if (initial) this.destroyInstance(element);
@@ -160,13 +162,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     }
   }
 
-  private scopedEffect(node: KNode.KNode, fn: () => void): () => void {
-    return effect(this.scopedRefresh(fn, node));
-  }
-
-  // Both direct keyed refreshes and effects run in their captured scope.
-  // A synchronous failure during effect setup must roll back the mount.
-  private scopedRefresh(fn: () => void, node?: KNode.KNode): () => void {
+  // Capture scope and branch for queued effects and direct keyed refreshes.
+  // Passing a template node installs an effect with source diagnostics.
+  private binding(node: KNode.KNode | undefined, fn: () => void): () => void {
     const scope = this.interpreter.scope;
     const mount = syncMount;
     const branch = this.branch;
@@ -185,7 +183,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         untracked(() => handleError(error, "render", instance));
       }
     };
-    return refresh;
+    return node ? effect(refresh) : refresh;
   }
 
   public transpile(
@@ -222,7 +220,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const text = document.createTextNode(dynamic ? "" : node.value);
     if (!insert(parent, text) || !dynamic) return;
     const boundary = this.branch?.boundary;
-    const stop = this.scopedEffect(node, () => {
+    const stop = this.binding(node, () => {
       const newValue = this.interpreter.render(node.value);
       const instance = this.interpreter.scope.get("$instance");
       queueUpdate(instance, () => {
@@ -243,7 +241,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       return;
     }
     // Attributes can be replaced independently of their element.
-    trackEffect(element, this.scopedEffect(node, () => {
+    trackEffect(element, this.binding(node, () => {
       Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node.value));
       if (node.name === "value") valueChanged(element, this.interpreter.scope.get("$instance"));
     }));
@@ -272,7 +270,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const boundary = new Boundary(parent, "if", this.branch?.boundary, this.interpreter.scope.get("$instance"));
     let active: Branch | undefined;
 
-    boundary.track(this.scopedEffect(expressions[0][1], () => {
+    boundary.track(this.binding(expressions[0][1], () => {
       const parent = new Scope(this.interpreter.scope);
       let scope = parent;
       let match: IfElseNode | undefined;
@@ -333,7 +331,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const render = (scope: Scope, target: Boundary, owner = branch) =>
       this.renderIn(scope, owner, () => this.createElement(node, target));
 
-    boundary.track(this.scopedEffect(each, () => {
+    boundary.track(this.binding(each, () => {
       let task: () => void;
       try {
         const [name, indexKey, iterable] = this.interpreter.execute(each.value, originalScope, true);
@@ -396,7 +394,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
             // A declaration can precede a fragment or an empty conditional.
             // Keep its refresh in document order before any dependent binding.
             const marker: BoundNode = document.createComment("let");
-            marker.$kasperRefresh = this.scopedRefresh(() => {
+            marker.$kasperRefresh = this.binding(undefined, () => {
               const old = scope.values;
               scope.init();
               try { this.interpreter.execute($let.value); }
@@ -470,8 +468,9 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         args: args, ref: host, transpiler: this, $abortController: owner,
       }));
       this.bindMethods(instance);
-      (host as BoundNode).$kasperInstance = instance;
-      if ((host as BoundNode).$kasperEffects === null) destroyInstance(host);
+      const bindings = bindingsFor(host);
+      bindings.$kasperInstance = instance;
+      if (bindings.$kasperEffects === null) destroyInstance(host);
       return instance;
     } catch (error) {
       abortOwner(owner);
@@ -517,7 +516,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
         if (argsAttr.length && restoreScope.keyed) {
           keyedArgs.add(args);
-          (element as BoundNode).$kasperRefresh = this.scopedRefresh(() => {
+          bindingsFor(element).$kasperRefresh = this.binding(undefined, () => {
             Object.assign(args, this.createComponentArgs(argsAttr));
           });
         }
@@ -552,7 +551,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         const instance = restoreScope.get("$instance");
         const boundary = this.branch?.boundary;
         const write = attributeWriter(element, attr.name.slice(1), instance);
-        trackEffect(element, this.scopedEffect(attr, () => {
+        trackEffect(element, this.binding(attr, () => {
           const value = this.interpreter.execute(attr.value);
           queueUpdate(instance, () => {
             if (!disposed(element) && !boundary?.blocker) write(value);
@@ -583,7 +582,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       if (!node.self) this.createSiblings(node.children, element);
       const binding = attrs.directives["@bind"];
       if (binding) {
-        bindControl(element, () => this.interpreter.execute(binding.value), fn => this.scopedEffect(binding, fn));
+        bindControl(element, () => this.interpreter.execute(binding.value), fn => this.binding(binding, fn));
       }
       // Selects cannot apply the initial value until their options exist.
       if (!binding && element instanceof HTMLSelectElement) syncControl(element);

@@ -36,7 +36,7 @@ export function transpile(
 ): Node {
   const parser = new TemplateParser();
   const nodes = parser.parse(source);
-  const transpiler = new Transpiler({ registry: registry || {} });
+  const transpiler = new Transpiler({ registry: registry });
   const result = transpiler.transpile(nodes, entity || {}, container);
   return result;
 }
