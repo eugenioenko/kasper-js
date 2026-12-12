@@ -11,6 +11,7 @@ export declare function transpile(source: string, entity?: {
 export interface KasperConfig {
     root?: string | HTMLElement;
     entry?: string;
+    args?: Record<string, unknown>;
     registry: ComponentRegistry;
     mode?: "development" | "production";
     onError?: ErrorHandlerFn;

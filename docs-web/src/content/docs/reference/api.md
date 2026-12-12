@@ -27,6 +27,7 @@ App({
 | `root` | `string \| HTMLElement` | Root DOM element or selector |
 | `entry` | `string` | Tag name of the root component |
 | `registry` | `ComponentRegistry` | Map of tag names to component definitions |
+| `args` | `Record<string, unknown>` | Optional arguments for the entry component, available in its constructor |
 | `mode` | `'development' \| 'production'` | Environment mode (enables dev warnings) |
 
 ## Signals
