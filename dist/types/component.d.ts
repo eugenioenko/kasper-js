@@ -30,6 +30,15 @@ export declare class Component<TArgs extends Record<string, any> = Record<string
      * The internal effect is automatically cleaned up when the component is destroyed.
      */
     computed<T>(fn: () => T): Signal<T>;
+    resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T): {
+        readonly value: T;
+        readonly loading: boolean;
+        readonly error: unknown;
+        cancel: () => void;
+        refetch: () => void;
+        retry: () => void;
+        dispose: () => void;
+    };
     onMount(): void;
     onRender(): void;
     onChanges(): void;

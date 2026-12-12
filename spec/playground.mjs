@@ -81,6 +81,15 @@ try {
     await page.goto(url + "?example=" + example);
     await frame.getByText(text, { exact: true }).waitFor();
   }
+  await page.goto(url + "?example=binding");
+  await frame.getByLabel("Name").fill("Ada");
+  await frame.getByText("Hello Ada").waitFor();
+  await frame.getByLabel("Subscribe").check();
+  await frame.getByText("Newsletter enabled").waitFor();
+  await page.goto(url + "?example=request");
+  await frame.getByText("Offline. Try again.").waitFor();
+  await frame.getByText("Retry").click();
+  await frame.getByText("Carrot soup").waitFor();
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(url + "?example=clock");
   await frame.locator("h1").waitFor();

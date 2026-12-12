@@ -107,3 +107,20 @@ this.items.value.push(newItem);
 // ✓ Will trigger update
 this.items.value = [...this.items.value, newItem];
 ```
+## Async resources
+
+Use `this.resource` in a component for requests that depend on signals. Read dependencies before the first await. A change cancels the previous request, starts a new one and ignores late results. The last successful value stays available while loading.
+
+```ts
+query = signal("tea");
+items = this.resource(async abort => {
+  const url = "/api/items?q=" + encodeURIComponent(this.query.value);
+  const response = await fetch(url, { signal: abort });
+  if (!response.ok) throw new Error("Could not load items");
+  return response.json();
+});
+```
+
+Read `items.loading`, `items.error` and `items.value` in the template. Call `items.retry()` after an error or `items.refetch()` to refresh. Both start a fresh attempt. Use `items.cancel()` to stop the current request while keeping automatic updates. Component teardown calls `dispose()` automatically. Outside a component, import `resource` from kasper-js and call `dispose()` when finished, or pass a second argument of `{ signal: controller.signal }`.
+
+[Experiment with cancellation and retry](/playground/?example=request)

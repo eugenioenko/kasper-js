@@ -1,0 +1,98 @@
+import { expect, it, vi } from "vitest";
+import { Component, nextTick, computed, resource, signal, transpile } from "../src";
+
+it("binds a text control in both directions and waits for composition", async () => {
+  const root = document.createElement("div");
+  const text = signal("first");
+  const show = signal(true);
+  transpile('<textarea @if="show.value" @bind="text"></textarea>', { text, show }, root);
+  const field = root.querySelector("textarea")!;
+  expect(field.value).toBe("first");
+  field.dispatchEvent(new Event("compositionstart"));
+  field.value = "字";
+  field.dispatchEvent(new Event("input"));
+  expect(text.value).toBe("first");
+  field.dispatchEvent(new Event("compositionend"));
+  expect(text.value).toBe("字");
+  text.value = "after";
+  expect(field.value).toBe("after");
+  show.value = false;
+  await nextTick();
+  field.value = "detached";
+  field.dispatchEvent(new Event("input"));
+  expect(text.value).toBe("after");
+});
+
+it("binds boolean, radio, numeric and select controls", () => {
+  const root = document.createElement("div");
+  const flags = signal(["a"]);
+  const choice = signal("b");
+  const amount = signal(3);
+  const checked = signal(false);
+  transpile('<input type="checkbox" @bind="checked" /><input type="radio" value="a" @bind="choice" /><input type="number" @bind="amount" /><select @bind="choice"><option>a</option><option>b</option></select><select multiple @bind="flags"><option>a</option><option>b</option></select>', { flags, choice, amount, checked }, root);
+  const [box, radio, number] = root.querySelectorAll("input");
+  const [single, multi] = root.querySelectorAll("select");
+  expect(single.value).toBe("b");
+  box.checked = true;
+  box.dispatchEvent(new Event("change"));
+  expect(checked.value).toBe(true);
+  radio.checked = true;
+  radio.dispatchEvent(new Event("change"));
+  expect(single.value).toBe("a");
+  multi.options[1].selected = true;
+  multi.dispatchEvent(new Event("change"));
+  expect(flags.value).toEqual(["a","b"]);
+  number.value = "7";
+  number.dispatchEvent(new Event("input"));
+  expect(amount.value).toBe(7);
+  number.value = "";
+  number.dispatchEvent(new Event("input"));
+  expect(amount.value).toBeNull();
+});
+
+it("rejects binding read-only values", () => {
+  expect(() => transpile('<input @bind="name" />', { name: computed(() => "test") }, document.createElement("div"))).toThrow(/writable signal/);
+});
+
+it("aborts stale requests and ignores late completion after teardown", async () => {
+  const id = signal(1);
+  const jobs: { abort: AbortSignal; resolve: (n: number) => void }[] = [];
+  const owner = new Component();
+  const request = owner.resource(abort => new Promise<number>(resolve => {
+    if (id.value) jobs.push({abort,resolve});
+  }));
+  expect(request.loading).toBe(true);
+  id.value++;
+  expect(jobs[0].abort.aborted).toBe(true);
+  jobs[1].resolve(2);
+  await Promise.resolve();
+  jobs[0].resolve(1);
+  await Promise.resolve();
+  expect(request.value).toBe(2);
+  request.refetch();
+  owner.$abortController.abort();
+  expect(jobs[2].abort.aborted).toBe(true);
+  jobs[2].resolve(3);
+  id.value++;
+  await Promise.resolve();
+  expect(request.value).toBe(2);
+  expect(request.loading).toBe(false);
+  expect(jobs).toHaveLength(3);
+});
+
+it("recovers from failure, cancels and stops", async () => {
+  const load = vi.fn().mockRejectedValueOnce("offline").mockResolvedValue(22);
+  const request = resource(load);
+  await Promise.resolve();
+  expect(request.error).toBe("offline");
+  request.retry();
+  await Promise.resolve();
+  expect(request.value).toBe(22);
+  expect(request.error).toBeUndefined();
+  request.refetch();
+  request.cancel();
+  expect(request.loading).toBe(false);
+  request.dispose();
+  request.retry();
+  expect(load).toHaveBeenCalledTimes(3);
+});

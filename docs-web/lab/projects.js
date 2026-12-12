@@ -40,6 +40,30 @@ export class Demo extends Component {
 }
 
 export const gallery = {
+  binding: demo(
+    "Profile form", "Basics", "Bind form fields to writable signals.",
+    `<section><label>Name <input @bind="name" /></label>
+    <label><input type="checkbox" @bind="subscribed" /> Subscribe</label>
+    <p>Hello {{name.value}}</p>
+    <p @if="subscribed.value">Newsletter enabled</p></section>`,
+    `name = signal("Sam");
+  subscribed = signal(false);`,
+  ),
+  request: demo(
+    "Async resources", "Patterns", "The first attempt fails. Retry or cancel it.",
+    `<section><h2>Today's menu</h2>
+    <button @if="menu.loading" @on:click="menu.cancel()">Cancel</button>
+    <p @if="menu.error">Offline. Try again.</p>
+    <p>{{menu.value}}</p>
+    <button @on:click="menu.retry()">Retry</button></section>`,
+    `attempt = 0;
+  menu = this.resource(async () => {
+    const current = ++this.attempt;
+    await new Promise(resolve => setTimeout(resolve, 900));
+    if (current === 1) throw Error('offline');
+    return 'Carrot soup';
+  });`,
+  ),
   counter: demo(
     "Signal counter",
     "Basics",

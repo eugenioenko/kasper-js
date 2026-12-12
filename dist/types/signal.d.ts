@@ -12,6 +12,7 @@ export declare class Signal<T> {
     set value(newValue: T);
     onChange(fn: Watcher<T>, options?: SignalOptions): () => void;
     unsubscribe(fn: Listener): void;
+    get writable(): boolean;
     toString(): string;
     peek(): T;
 }

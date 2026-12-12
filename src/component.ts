@@ -1,3 +1,4 @@
+import { resource } from "./resource";
 import { Signal, effect as rawEffect, computed as rawComputed } from "./signal";
 import { Transpiler } from "./transpiler";
 import { KNode } from "./types/nodes";
@@ -56,6 +57,10 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
    */
   computed<T>(fn: () => T): Signal<T> {
     return rawComputed(fn, { signal: this.$abortController.signal });
+  }
+
+  resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T) {
+    return resource(load, { signal: this.$abortController.signal });
   }
 
   onMount() { }

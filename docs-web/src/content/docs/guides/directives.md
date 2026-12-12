@@ -160,3 +160,17 @@ Pass data to child components:
 ```
 
 Arguments are evaluated as full expressions — signals, arrays, objects, and functions are passed by reference.
+
+## Two-way binding with @bind
+
+Pass a writable signal directly. Kasper writes changes back and updates the control when you reset the signal. Text input waits for IME composition to finish.
+
+```html
+<label>Name <input @bind="name" /></label>
+<label><input type="checkbox" @bind="subscribed" /> Subscribe</label>
+<p>Hello {{name.value}}</p>
+```
+
+Initialize the fields with `name = signal('')` and `subscribed = signal(false)`. Textareas and single selects use strings. Radios write the selected value, multiple selects use an array of strings, and number or range inputs use numbers (null for an empty number input). Use an explicit change handler for file inputs and conversions. Avoid mixing @bind with @checked or @value on the same control.
+
+[Try a form in the playground](/playground/?example=binding)

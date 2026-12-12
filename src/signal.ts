@@ -70,11 +70,13 @@ export class Signal<T> {
     this.subscribers.delete(fn);
   }
 
+  get writable(): boolean { return true; }
   toString() { return String(this.value); }
   peek() { return this._value; }
 }
 
 class ComputedSignal<T> extends Signal<T> {
+  get writable(): boolean { return false; }
   private fn: () => T;
   private computing = false;
 

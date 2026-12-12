@@ -4,7 +4,7 @@ import { Interpreter } from "./interpreter";
 import { Router, RouteConfig } from "./router";
 import { Scanner } from "./scanner";
 import { Scope } from "./scope";
-import { effect } from "./signal";
+import { effect, Signal } from "./signal";
 import { Boundary } from "./boundary";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, flushSync } from "./scheduler";
@@ -782,7 +782,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           const name = (attr as KNode.Attribute).name;
           return (
             name.startsWith("@") &&
-            !["@if", "@elseif", "@else", "@each", "@let", "@key", "@ref"].includes(
+            !["@if", "@elseif", "@else", "@each", "@let", "@key", "@ref", "@bind"].includes(
               name
             ) &&
             !name.startsWith("@on:") &&
@@ -873,11 +873,9 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         }
       }
 
-      if (node.self) {
-        return element;
-      }
-
-      this.createSiblings(node.children, element);
+      if (!node.self) this.createSiblings(node.children, element);
+      const binding = this.findAttr(node, ["@bind"]);
+      if (binding && !isVoid) this.bindControl(element, binding);
       // Selects cannot apply the initial value until their options exist.
       if (element instanceof HTMLSelectElement && this.findAttr(node, ["@value"])) {
         element.value = element.getAttribute("value") ?? "";
@@ -888,6 +886,48 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
     } catch (e: any) {
       if (e instanceof KasperError) throw e.withTag(node.name);
       this.error(KErrorCode.RUNTIME_ERROR, { message: e.message || `${e}` }, node.name);
+    }
+  }
+
+  private bindControl(element: Node, attr: KNode.Attribute): void {
+    const input = element instanceof HTMLInputElement;
+    const select = element instanceof HTMLSelectElement;
+    if ((!input && !select && !(element instanceof HTMLTextAreaElement)) || (input && element.type === "file")) {
+      throw new Error("@bind requires a non-file input, textarea or select");
+    }
+    let target: Signal<any>;
+    let composing = false;
+    const stop = this.scopedEffect(attr, () => {
+      target = this.execute(attr.value);
+      if (!(target instanceof Signal) || !target.writable) {
+        throw new Error("@bind expects a writable signal. Use @bind=\"name\" instead of name.value");
+      }
+      const value = target.value;
+      if (input && element.type === "checkbox") element.checked = !!value;
+      else if (input && element.type === "radio") element.checked = element.value === String(value);
+      else if (select && element.multiple) {
+        const selected = new Set(Array.isArray(value) ? value : []);
+        Array.from(element.options).forEach(option => { option.selected = selected.has(option.value); });
+      } else if (!composing && element.value !== String(value ?? "")) {
+        element.value = value ?? "";
+      }
+    });
+    this.trackEffect(element, stop);
+    const update = (event: Event) => {
+      if (event.type === "compositionstart") composing = true;
+      if (event.type === "compositionend") composing = false;
+      if (composing || (event as InputEvent).isComposing) return;
+      if (input && element.type === "radio" && !element.checked) return;
+      if (input && element.type === "checkbox") target.value = element.checked;
+      else if (input && ["number", "range"].includes(element.type)) target.value = element.value === "" ? null : Number(element.value);
+      else if (select && element.multiple) target.value = Array.from(element.selectedOptions, option => option.value);
+      else target.value = element.value;
+    };
+    const events = select || (input && ["checkbox", "radio"].includes(element.type))
+      ? ["change"] : ["input", "compositionstart", "compositionend"];
+    for (const name of events) {
+      element.addEventListener(name, update);
+      this.trackEffect(element, () => element.removeEventListener(name, update));
     }
   }
 

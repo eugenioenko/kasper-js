@@ -34,8 +34,8 @@ Each checked item has working code or content on the main branch and a correspon
 ## Developer experience
 
 - [ ] 21 VS Code extension
-- [ ] 22 Two-way form binding
-- [ ] 23 Async resources
+- [x] 22 Two-way form binding
+- [x] 23 Async resources
 - [ ] 24 Scoped CSS
 - [x] 25 Shared hot replacement engine and Vite integration
 - [ ] 26 Development warnings

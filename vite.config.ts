@@ -1,3 +1,4 @@
+import { minify } from "terser";
 import { resolve } from "path";
 import { defineConfig } from "vite";
 
@@ -5,6 +6,15 @@ export default defineConfig(({ mode }) => {
   const isProd = mode === "production";
 
   return {
+    // Vite skips Terser for ES libraries. Minify the final production chunk.
+    plugins: isProd ? [{
+      name: "kasper-production",
+      async generateBundle(_, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type === "chunk") chunk.code = (await minify(chunk.code, { module: true })).code!;
+        }
+      },
+    }] : [],
     build: {
       lib: {
         entry: resolve(__dirname, "src/index.ts"),
@@ -13,7 +23,7 @@ export default defineConfig(({ mode }) => {
       },
       outDir: "dist",
       sourcemap: isProd ? false : "inline",
-      minify: isProd ? "esbuild" : false,
+      minify: false,
       emptyOutDir: false,
     },
     resolve: {
