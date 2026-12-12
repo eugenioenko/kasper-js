@@ -336,3 +336,9 @@ describe("TemplateParser", () => {
     });
   });
 });
+
+it.each(["<!-- unfinished", "<!DOCTYPE html", "<div", '<p title="oops', "<p foo=bar"])(
+  "terminates incomplete input %s with an EOF diagnostic", (source) => {
+    expect(() => new TemplateParser().parse(source)).toThrow(/K003-1/);
+  }
+);

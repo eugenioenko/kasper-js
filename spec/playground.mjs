@@ -37,8 +37,11 @@ try {
   );
   await frame.getByText("3 teas").waitFor();
   await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("<template><!-- typing</template>");
+  await page.locator("#errors").getByText(/K003-1/).waitFor();
+  await page.keyboard.press("Control+a");
   await page.keyboard.insertText("<template><div></template>");
-  await page.locator("#errors").waitFor();
+  await page.locator("#errors").getByText(/K003-5/).waitFor();
   await frame.getByText("3 teas").waitFor();
   await page.click("#examples");
   await page.getByText("Reusable components").click();
