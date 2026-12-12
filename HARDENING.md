@@ -1110,3 +1110,19 @@ Only the intended empty-comment cases changed. No new default tests.
   templates and 144 syntax errors. Checked Vite, CLI, VS Code, hot
   reload and all 41 tracked components. Added one checker test and
   extended the import test. Lexical name resolution is separate.
+
+### Shared observer dispatch
+
+- Reuse the observer's pending write for computed queue membership.
+  Share dispatch and failure capture with effects, and use the nested
+  refresh depth to detect a pull during evaluation. Move the computation
+  wrapper to the prototype to remove one closure per derived signal.
+- Node 24 retained heap per live input/computed pair dropped from
+  ~860 to ~740 bytes with 20k pairs. The 100-node Chromium chain
+  sampled ~13 ms before and after. Firefox varied, and local Node
+  diamonds sampled ~19 → 20 ms, batches ~21 → 23 ms. Keep this for
+  memory and simpler ownership. Gzip 19,452 → 19,436 bytes.
+- 753 unit tests in 1.66 s. Independent comparison matched 800 reentrant
+  and abort scenarios, 100 randomized graphs and 30 feedback cases.
+  Both builds recovered across 12,000 cyclic graphs and the 512-level
+  dynamic pull guard. Zero retained owners in the abort and GC probes.
