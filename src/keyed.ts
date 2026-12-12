@@ -1,8 +1,11 @@
+import { syncMount } from "./scheduler";
 import { Boundary } from "./boundary";
-import { clearBoundary, destroyNode, refreshNode, refreshChildren } from "./dom-lifecycle";
+import { clearBoundary, removeNode, refreshNode, refreshChildren } from "./dom-lifecycle";
 import type { Scope } from "./scope";
 
-export type Row = { scope: Scope; content: Node | Boundary };
+// The nearest reusable row or conditional owns retries of lazy descendants.
+export type ReuseOwner = { scope: Scope; failed?: boolean };
+export type Row = ReuseOwner & { content: Node | Boundary };
 
 // Native moves preserve live input focus and iframe state on reorder.
 function move(parent: Node, node: Node, before: Node) {
@@ -16,10 +19,7 @@ function remove(content: Row["content"]) {
     clearBoundary(content);
     content.start.remove();
     content.end.remove();
-  } else {
-    destroyNode(content);
-    content.parentNode?.removeChild(content);
-  }
+  } else removeNode(content);
 }
 
 // A normal row owns one node. Wrapperless rows own a range, including any
@@ -29,17 +29,18 @@ export function reconcile(
   mounted: Map<unknown, Row>,
   pending: Map<unknown, Scope>,
   grouped: boolean,
-  render: (scope: Scope, parent: Boundary) => Node
+  render: (scope: Scope, parent: Boundary, row: Row) => Node
 ) {
   for (const [key, row] of mounted) {
     if (boundary.disposed) return;
     // A rejected lazy mount can remove a host between list updates.
-    if (!pending.has(key) || (!(row.content instanceof Boundary) && !row.content.parentNode)) {
+    if (row.failed || !pending.has(key) || (!(row.content instanceof Boundary) && !row.content.parentNode)) {
       mounted.delete(key);
       remove(row.content);
     }
   }
 
+  let failure: { error: unknown } | undefined;
   let cursor: Node = boundary.start;
   for (const [key, scope] of pending) {
     if (boundary.disposed) return;
@@ -52,12 +53,17 @@ export function reconcile(
     } else {
       const group = grouped && new Boundary(boundary, "row");
       try {
-        const node = render(scope, group || boundary);
-        row = { scope: scope, content: group || node };
+        const target = group || boundary;
+        row = { scope: scope, content: target };
+        const node = render(scope, target, row);
+        if (!group) row.content = node;
         mounted.set(key, row);
       } catch (error) {
         if (group) remove(group);
-        throw error;
+        if (syncMount) throw error;
+        // A failed retry must not strand later rows with stale scopes.
+        failure ??= { error: error };
+        continue;
       }
     }
     if (boundary.disposed) return;
@@ -77,4 +83,5 @@ export function reconcile(
       cursor = content;
     }
   }
+  if (failure) throw failure.error;
 }
