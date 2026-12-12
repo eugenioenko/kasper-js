@@ -43,7 +43,7 @@ Each checked item has working code or content on the main branch and a correspon
 ## Ecosystem
 
 - [x] 27 Accessible components
-- [ ] 28 Starter templates
+- [x] 28 Starter templates
 - [ ] 29 Coding skill and MCP server
 - [x] 30 Component testing library
 

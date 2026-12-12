@@ -1,3 +1,4 @@
+import { starters } from "../../packages/create-kasper-app/starters.js";
 import { failures, reproduction } from "./errors.js";
 import { EditorView, basicSetup } from "codemirror";
 import { EditorState } from "@codemirror/state";
@@ -203,7 +204,7 @@ const compiler = import("./compiler.js");
 function resetFrame(script) {
   frame = document.createElement("iframe");
   frame.title = "Live preview";
-  frame.setAttribute("sandbox", "allow-scripts");
+  frame.setAttribute("sandbox", "allow-scripts allow-forms");
   frame.style.width = width;
   frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'">
 <style>body{margin:0;display:grid;place-items:center;min-height:100vh;font:16px system-ui;background:#f6f4f8;color:#241e30}#app{padding:24px;max-width:100%;box-sizing:border-box}button,input{font:inherit;padding:10px 15px;border-radius:10px;border:1px solid #ded8e3}button{background:#ac245c;color:white;border:0;cursor:pointer;margin:3px;font-weight:550}button:hover{filter:brightness(1.1)}</style>
@@ -329,6 +330,9 @@ function project(data, shared = false) {
 }
 $("examples").onclick = () => {
   modal("Choose an example");
+  choice("Starter gallery", "Six complete apps with editable source", () =>
+    location.assign("/guides/starters/"),
+  );
   for (const [key, data] of Object.entries(gallery))
     choice(data.title, data.level + " · " + data.description, () => {
       history.replaceState(null, "", "?example=" + key);
@@ -454,6 +458,7 @@ for (const id of ["console", "inspect"])
   };
 const params = new URLSearchParams(location.search);
 const example = params.get("example");
+const starter = params.get("starter");
 const recipe = params.get("recipe");
 const guide = params.get("guide");
 const failure = params.get("error");
@@ -466,6 +471,7 @@ try {
     );
   else if (Object.hasOwn(failures, failure))
     project(reproduction(failure, params.get("fixed") === "1", demo));
+  else if (Object.hasOwn(starters, starter)) project(starters[starter]);
   else if (step) project(step);
   else if (Object.hasOwn(__snippets__, guide)) project(__snippets__[guide]);
   else if (Object.hasOwn(cookbook, recipe)) project(cookbook[recipe]);
