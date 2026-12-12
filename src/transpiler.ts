@@ -215,6 +215,9 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       this.interpreter.scope = scope;
       try {
         fn();
+      } catch (error) {
+        bindingFailed(error);
+        handleError(error, "render", scope.get("$instance"));
       } finally {
         this.interpreter.scope = prev;
       }
@@ -420,11 +423,19 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const directives = bindings(el).directives;
         const $let = directives["@let"];
         if ($let) {
-          if (!groupScope) {
-            groupScope = new Scope(initialScope);
-            this.interpreter.scope = groupScope;
-          }
-          this.execute($let.value);
+          const first = !groupScope;
+          if (first) this.interpreter.scope = groupScope = new Scope(initialScope);
+          if (initialScope.keyed) {
+            // A declaration can precede a fragment or an empty conditional.
+            // Keep its refresh in document order before any dependent binding.
+            const marker: BoundNode = document.createComment("let");
+            marker.$kasperRefresh = this.scopedRefresh(() => {
+              if (first) groupScope.init({ $ref: groupScope.values.$ref });
+              this.execute($let.value);
+            });
+            if (!insert(parent, marker, mount)) break;
+            untracked(() => this.execute($let.value));
+          } else this.execute($let.value);
         }
 
         // 2. Validation: Structural directives are mutually exclusive
@@ -533,11 +544,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         if (argsAttr.length && restoreScope.keyed) {
           keyedArgs.add(args);
           (element as BoundNode).$kasperRefresh = this.scopedRefresh(() => {
-            try { Object.assign(args, this.createComponentArgs(argsAttr)); }
-            catch (error) {
-              bindingFailed(error);
-              handleError(error, "render", restoreScope.get("$instance"));
-            }
+            Object.assign(args, this.createComponentArgs(argsAttr));
           });
         }
 
