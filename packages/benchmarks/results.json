@@ -1,0 +1,162 @@
+{
+  "browser": "151.0.7922.34",
+  "os": "linux",
+  "cpu": "AMD Ryzen 7 6800H with Radeon Graphics",
+  "vue": "3.5.47",
+  "size": 1000,
+  "updates": 500,
+  "samples": 9,
+  "kasperSha256": "0c3c8644d121e8e2670c1af9e38abe007f7d94965bdf90d684459abc92df6433",
+  "runs": {
+    "dom": {
+      "gzipBytes": 203,
+      "measurements": [
+        {
+          "mountMs": 1.4000000357627869,
+          "updateMs": 0.19999998807907104,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.399999976158142,
+          "updateMs": 0.19999998807907104,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.300000011920929,
+          "updateMs": 0.30000001192092896,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.199999988079071,
+          "updateMs": 0.20000004768371582,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.199999988079071,
+          "updateMs": 0.30000001192092896,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.199999988079071,
+          "updateMs": 0.19999998807907104,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.2000000476837158,
+          "updateMs": 0.2999999523162842,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.100000023841858,
+          "updateMs": 0.19999998807907104,
+          "heapBytes": 101644
+        },
+        {
+          "mountMs": 1.199999988079071,
+          "updateMs": 0.19999998807907104,
+          "heapBytes": 101644
+        }
+      ]
+    },
+    "kasper": {
+      "gzipBytes": 16439,
+      "measurements": [
+        {
+          "mountMs": 14.899999976158142,
+          "updateMs": 2.900000035762787,
+          "heapBytes": 875536
+        },
+        {
+          "mountMs": 14.5,
+          "updateMs": 2.699999988079071,
+          "heapBytes": 871160
+        },
+        {
+          "mountMs": 14.5,
+          "updateMs": 2.700000047683716,
+          "heapBytes": 852316
+        },
+        {
+          "mountMs": 13.300000011920929,
+          "updateMs": 2.900000035762787,
+          "heapBytes": 852616
+        },
+        {
+          "mountMs": 14.800000011920929,
+          "updateMs": 2.599999964237213,
+          "heapBytes": 848808
+        },
+        {
+          "mountMs": 10.5,
+          "updateMs": 2.699999988079071,
+          "heapBytes": 852448
+        },
+        {
+          "mountMs": 14.600000023841858,
+          "updateMs": 3.399999976158142,
+          "heapBytes": 878928
+        },
+        {
+          "mountMs": 12,
+          "updateMs": 3.300000011920929,
+          "heapBytes": 847704
+        },
+        {
+          "mountMs": 10.399999976158142,
+          "updateMs": 3.400000035762787,
+          "heapBytes": 852436
+        }
+      ]
+    },
+    "vue": {
+      "gzipBytes": 26036,
+      "measurements": [
+        {
+          "mountMs": 14.900000035762787,
+          "updateMs": 2.400000035762787,
+          "heapBytes": 1412772
+        },
+        {
+          "mountMs": 12.200000047683716,
+          "updateMs": 2.600000023841858,
+          "heapBytes": 1413484
+        },
+        {
+          "mountMs": 11.300000011920929,
+          "updateMs": 2.599999964237213,
+          "heapBytes": 1412924
+        },
+        {
+          "mountMs": 16.600000023841858,
+          "updateMs": 3.399999976158142,
+          "heapBytes": 1412420
+        },
+        {
+          "mountMs": 12,
+          "updateMs": 2.5,
+          "heapBytes": 1412240
+        },
+        {
+          "mountMs": 10.300000011920929,
+          "updateMs": 3.099999964237213,
+          "heapBytes": 1412960
+        },
+        {
+          "mountMs": 10.600000023841858,
+          "updateMs": 2.399999976158142,
+          "heapBytes": 1412960
+        },
+        {
+          "mountMs": 11.099999964237213,
+          "updateMs": 3.100000023841858,
+          "heapBytes": 1413076
+        },
+        {
+          "mountMs": 10.600000023841858,
+          "updateMs": 2.599999964237213,
+          "heapBytes": 1413136
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+---
+import data from "../../../packages/benchmarks/results.json";
+const labels = {dom:"Direct DOM",kasper:"Kasper",vue:"Vue "+data.vue};
+const rows = Object.entries(data.runs).map(([key,r])=>{
+ const median=(prop:string)=>r.measurements.map(x=>x[prop]).sort((a,b)=>a-b)[Math.floor(data.samples/2)];
+ return [labels[key],median('mountMs').toFixed(1),median('updateMs').toFixed(1),(median('heapBytes')/1024).toFixed(1),(r.gzipBytes/1024).toFixed(1)];
+});
+---
+<table>
+<thead><tr><th>Fixture</th><th>Mount (ms)</th><th>Updates (ms)</th><th>Heap Δ (KiB)</th><th>Gzip (KiB)</th></tr></thead>
+<tbody>{rows.map(([title,...values])=><tr><th scope="row">{title}</th>{values.map(v=><td>{v}</td>)}</tr>)}</tbody>
+</table>
+<small>Chromium {data.browser} · {data.os} · {data.cpu}</small>

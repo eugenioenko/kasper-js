@@ -16,8 +16,8 @@ Each checked item has working code or content on the main branch and a correspon
 ## Discoverability
 
 - [ ] 09 Interactive landing page
-- [ ] 10 Reproducible benchmarks
-- [ ] 11 Framework comparisons
+- [x] 10 Reproducible benchmarks
+- [x] 11 Framework comparisons
 - [ ] 12 Search and social metadata
 - [ ] 13 Application showcase
 - [ ] 14 GitHub README
