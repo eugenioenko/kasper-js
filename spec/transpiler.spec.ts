@@ -437,33 +437,27 @@ describe("Transpiler", () => {
       expect(span.textContent).not.toBe("a");
     });
 
-    it("calls onDestroy on components inside @each when list changes", async () => {
-      const destroyed: number[] = [];
+    it("tracks generator reads across updates and destroys replaced rows", async () => {
+      let destroyed = 0;
       class Item extends Component {
-        onDestroy() { destroyed.push(1); }
+        static template = "item";
+        onDestroy() { destroyed++; }
       }
       const list = signal([1, 2, 3]);
-      const parser = new TemplateParser();
-      const itemNodes = parser.parse("<span>item</span>");
-      const registry = {
-        "x-item": { selector: "", component: Item as any, nodes: itemNodes },
-      };
-      const transpiler = new Transpiler({ registry });
-      const container = makeContainer();
-      transpiler.transpile(
-        parser.parse('<x-item @each="id of list.value"></x-item>'),
-        { list },
-        container
-      );
-
-      expect(container.querySelectorAll("x-item")).toHaveLength(3);
-      expect(destroyed).toHaveLength(0);
-
+      const renderer = new Transpiler({ registry: { "x-item": { component: Item } } });
+      const root = makeContainer();
+      renderer.transpile(new TemplateParser().parse('<x-item @each="id of items()"/>'),
+        { *items() { yield* list.value; } }, root);
+      expect(root.children).toHaveLength(3);
+      expect(destroyed).toBe(0);
       list.value = [4, 5];
-      await Promise.resolve();
-
-      expect(container.querySelectorAll("x-item")).toHaveLength(2);
-      expect(destroyed).toHaveLength(3);
+      await nextTick();
+      expect(root.children).toHaveLength(2);
+      expect(destroyed).toBe(3);
+      list.value = [];
+      await nextTick();
+      expect(root.children).toHaveLength(0);
+      expect(destroyed).toBe(5);
     });
   });
 
