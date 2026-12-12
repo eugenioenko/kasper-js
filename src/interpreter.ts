@@ -47,7 +47,11 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     const receiver = this.receiver(expr);
     if (receiver === skipped || (receiver == null && expr.type === TokenType.QuestionDot)) return skipped;
     if (ref) ref.receiver = receiver;
-    return receiver[this.evaluate(expr.key)];
+    return receiver[this.memberKey(expr.key)];
+  }
+
+  protected memberKey(key: Expr.Expr) {
+    return this.evaluate(key);
   }
 
   // Resolve before evaluating a computed key so optional access can skip it.
@@ -390,6 +394,12 @@ export class TemplateInterpreter extends Interpreter {
 
   protected raw(expr: Expr.Expr) {
     return expr.accept(this);
+  }
+
+  // Dotted template properties have a fixed string key. Computed keys
+  // still evaluate in scope, only after the optional receiver check.
+  protected memberKey(key: Expr.Expr) {
+    return key instanceof Expr.Key ? key.name.literal : this.evaluate(key);
   }
 
   protected read(value: any, key?: Expr.Expr): any {

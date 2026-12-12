@@ -12,6 +12,7 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     protected read(value: any, _key?: Expr.Expr): any;
     protected raw(expr: Expr.Expr): any;
     private member;
+    protected memberKey(key: Expr.Expr): any;
     private receiver;
     private chain;
     private invoke;
@@ -59,6 +60,7 @@ export declare class TemplateInterpreter extends Interpreter {
     constructor();
     evaluate(expr: Expr.Expr): any;
     protected raw(expr: Expr.Expr): any;
+    protected memberKey(key: Expr.Expr): any;
     protected read(value: any, key?: Expr.Expr): any;
     protected destination(object: any, key: PropertyKey): {
         object: any;
