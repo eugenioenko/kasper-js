@@ -28,3 +28,9 @@ workflow time separately from test time.
 - CI. Use Node 24, overlap independent checks and test the exact docs output
   used for deployment. Preserve three browser engines and serial execution of
   the packed starters that share generated types.
+- #78 passed in 141 s on a cold run. Measure cache hits and later PRs before
+  deciding whether the overlap is sufficient.
+- Effect setup now rolls back subscriptions on failure, ignores reads after
+  abort and releases abort listeners on manual disposal. Reentrant resource
+  disposal and retries leave at most one live request. Both setup regressions
+  failed before the fix. With these checks, 719 tests ran locally in 1.48 s.
