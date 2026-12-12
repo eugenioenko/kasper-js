@@ -72,7 +72,7 @@ function observe() {
         name: instance.constructor.name + "." + key,
         value: show(value.peek()),
         computed: value.constructor !== K.Signal,
-        listeners: value.subscribers.size + value.watchers.size,
+        listeners: (value.subscribers?.size ?? 0) + (value.watchers?.size ?? 0),
       });
     }
   }
