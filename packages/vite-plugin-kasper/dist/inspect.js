@@ -1,3 +1,4 @@
+import { templateReferences } from "./references.js";
 import ts from "typescript";
 import { blocks, paddedScript } from "./blocks.js";
 import { ExpressionParser, Interpreter, Scanner, TemplateParser } from "kasper-js";
@@ -149,7 +150,8 @@ export function inspect(source, file, checkScript = false) {
     // Older scanners undercount columns after multi-character operators.
     // Follow their emitted lexemes, skipping only whitespace and comments.
     const trivia = /(?:[ \t\n\r]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+/y;
-    function expression(value, at, names, each = false) {
+    function expression(value, at, names, directive = "") {
+        const each = directive === "@each";
         const scanner = new Scanner();
         function next(end) {
             trivia.lastIndex = end;
@@ -158,21 +160,21 @@ export function inspect(source, file, checkScript = false) {
         try {
             const tokens = scanner.scan(value);
             const parser = new ExpressionParser();
-            if (each)
-                parser.foreach(tokens);
-            else
-                parser.parse(tokens, value);
-            let end = 0;
-            for (const [i, token] of tokens.entries()) {
+            const expressions = each ? [parser.foreach(tokens)] : parser.parse(tokens, value);
+            const { reads, templates } = templateReferences(expressions, names, directive);
+            let end = 0, template = 0;
+            for (const token of tokens) {
                 const key = token.lexeme;
                 const start = next(end);
                 end = start + key.length;
-                if (token.name === "Template")
-                    placeholders(token.literal, i => at(start + 1 + i), names, true);
-                if (token.name !== "Identifier" || [".", "?."].includes(tokens[i - 1]?.lexeme) || tokens[i + 1]?.lexeme === ":" || ["of", "with"].includes(key))
+                if (token.name === "Template") {
+                    // Older foreach parsers may leave trailing tokens outside the tree.
+                    placeholders(token.literal, i => at(start + 1 + i), templates[template++] ?? names, true);
+                }
+                if (!reads.has(token))
                     continue;
                 used.add(key);
-                if (!names.has(key) && !key.startsWith("$")) {
+                if (!members.has(key) && !key.startsWith("$")) {
                     report(at(start), "W001", "Unknown template name " + key, "Check spelling or declare a field, method or import. Parent scope and custom globals are resolved at runtime.", warnings);
                 }
             }
@@ -196,19 +198,10 @@ export function inspect(source, file, checkScript = false) {
         }
     }
     const locate = templateLocator(source, template.offset);
-    function walk(nodes, siblings = new Set(members)) {
+    function walk(nodes, siblings = new Set()) {
         let conditional = false;
         for (const node of nodes) {
             const attrs = locate(node);
-            const local = attrs.find(a => a.name === "@let")?.value?.match(/^\s*([\w$]+)/);
-            if (local)
-                siblings.add(local[1]);
-            const names = new Set(siblings);
-            const loop = attrs.find(a => a.name === "@each")?.value?.match(/^\s*([\w$]+)(?:\s+with\s+([\w$]+))?\s+of/);
-            if (loop)
-                for (const key of loop.slice(1))
-                    if (key)
-                        names.add(key);
             const structural = attrs.filter(a => ["@if", "@elseif", "@else", "@each"].includes(a.name));
             const branch = structural[0];
             if (structural.length > 1) {
@@ -218,14 +211,33 @@ export function inspect(source, file, checkScript = false) {
                 report(branch.start, "K003-7", "Orphaned " + branch.name, "Place this element immediately after @if or @elseif.");
             }
             conditional = branch?.name === "@if" || branch?.name === "@elseif";
-            for (const { name, value, at } of attrs) {
-                if (!value)
+            // Alternate declarations stop at their branch. A loop introduces
+            // its aliases only for the row, regardless of attribute order.
+            const outer = branch?.name === "@else" || branch?.name === "@elseif" ? new Set(siblings) : siblings;
+            const local = attrs.find(a => a.name === "@let");
+            if (local)
+                expression(local.value, local.at, outer, local.name);
+            const names = new Set(outer);
+            const loop = attrs.find(a => a.name === "@each");
+            if (loop)
+                expression(loop.value, loop.at, names, loop.name);
+            for (const attr of attrs) {
+                const { name, value, at } = attr;
+                if (!value || attr === local || attr === loop)
                     continue;
-                if (name.startsWith("@") && !["@ref", "@name", "@slot", "@path"].includes(name)) {
+                if (name === "@let" || name === "@each") {
+                    // Validate duplicate declarations without introducing more names.
+                    expression(value, at, new Set(names), name);
+                    continue;
+                }
+                if (name === "@ref" || name === "@slot" || (node.name === "slot" && name === "@name") ||
+                    (node.name === "route" && name === "@path"))
+                    continue;
+                if (name.startsWith("@")) {
                     if (name === "@bind" && (/\.value\s*$/.test(value) || attrs.some(a => a.name === "@checked" || a.name === "@value" && !attrs.some(t => t.name === "type" && t.value === "radio")))) {
                         report(at(0), "W003", "Conflicting or read-only binding", 'Use @bind="field" alone and pass a writable signal.', warnings);
                     }
-                    expression(value, at, names, name === "@each");
+                    expression(value, at, names, name);
                 }
                 else
                     placeholders(value, at, names);

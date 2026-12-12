@@ -103,3 +103,22 @@ test("maps repeated values and decoded entities to the original template", () =>
   assert.deepEqual(warnings.map(w => [w.line, w.column]), Array.from(line.matchAll(/typo/g), m => [2, m.index + 1]));
   assert.deepEqual(diagnostics.map(d => [d.code, d.line, d.column]), [["K004-3", 4, 19]]);
 });
+
+test("distinguishes lexical bindings from property names and imported values", () => {
+  const info = inspect(`<template>
+    <i @let="a = 1; b = a">{{items.map(x => x.name)}} {{a ? typo : b}}</i>
+    <i @if="a"/><b @else @let="v = b">{{v}}</b>{{v}}
+    <i @each="row of row">{{row}}</i>
+    <i @let="f = n => n ? f(n - 1) : 1; ok = false && (dep = 1)">{{dep}}</i>
+  </template><script>import {x, dep} from "./lib"; export class Demo { items = [] }</script>`, "Demo.kasper");
+  assert.deepEqual(info.diagnostics, []);
+  assert.deepEqual(info.warnings.map(w => w.message), [
+    "Unknown template name typo", "Unknown template name v", "Unknown template name row", "Unused import x",
+  ]);
+});
+
+test("checks empty loops and ordinary name attributes while keeping slot names literal", () => {
+  const { diagnostics } = inspect('<template><i @each=""/><slot @name="a +"/><input @name="x +"/></template>' +
+    '<script>export class C{}</script>', "C.kasper");
+  assert.deepEqual(diagnostics.map(d => d.code), ["K004-1", "K004-3"]);
+});

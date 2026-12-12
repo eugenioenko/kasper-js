@@ -1175,3 +1175,23 @@ Only the intended empty-comment cases changed. No new default tests.
   without probing lazy loaders. A missing inherited name on a registry
   from another window still has a different prototype identity and
   can miss the friendly bootstrap diagnostic.
+
+### Lexical template checks
+
+- #158 passed in 88 s. The median of 13 recent successful PR runs
+  through #158 is 81 s. The browser build remains at 19,451 bytes.
+- Use a typed expression visitor in the checker. Follow declarations,
+  row aliases, alternate branches, arrow parameters and shorthand keys
+  without evaluating expressions. Report empty loops and distinguish
+  ordinary dynamic name/path attributes from literal slot and route names.
+- Two small tests cover the missed warnings and invalid directives. The
+  12 plugin tests ran in 555 ms. Editor, hot reload, starter and demo
+  checks passed. Both local runtime and npm 0.3.25 passed 2,640 warning
+  positions, 650 syntax positions and 7,056 mixed expression checks per
+  peer. Checked all 41 tracked component files with no diagnostic changes.
+  A 30,000-term expression completed in 47 ms on the local runtime.
+- Review caught skipped duplicate syntax, old-peer trailing tokens,
+  conditional writes and recursive arrow names. Static analysis remains
+  conservative about declaration order. A closure referencing a later
+  local can still warn because it could run before initialization. The
+  older peer retains its own interpolation grammar.
