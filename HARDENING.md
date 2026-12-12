@@ -301,3 +301,15 @@ Only the intended empty-comment cases changed. No new default tests.
   indexed clicks and lost the filtered listener. Both now produced [3, 7],
   fired once and ignored stale nodes. No new test cases. The Chromium
   churn probe still found zero retained listeners or nodes.
+
+### Optional chains and invocations
+
+- #101 passed in 76 s. Short-circuit only continuous optional chains.
+  Preserve method receivers in grouped and piped calls. Lists, function
+  arguments and constructors now share spread handling. As with updates,
+  an interpreter subclass may see fewer nested visitor callbacks.
+- Verified 165 call and member-access cases against JavaScript, including
+  side effects before invalid calls. The first pass regressed 100,000
+  evaluations from 7.9 to 10.4 ms. Keeping a direct variable lookup for
+  ordinary properties restored the 7.9 ms median in alternating Chromium
+  probes. Replaced duplicate tests to keep suite size unchanged.

@@ -296,13 +296,19 @@ describe("Interpreter", () => {
       expect(evaluate("obj?.name", { obj: { name: "Bob" } })).toBe("Bob");
     });
 
-    it("optional chaining obj?.prop returns undefined when obj is null", () => {
-      expect(evaluate("obj?.name", { obj: null })).toBeUndefined();
+    it("skips keys and arguments through a continuous optional chain", () => {
+      const scope: Record<string, unknown> = { obj: null, i: 0 };
+      expect(evaluate("obj?.[i++].show(i++).text", scope)).toBeUndefined();
+      expect(evaluate("obj?.(i++).text", scope)).toBeUndefined();
+      expect(scope.i).toBe(0);
+      expect(evaluate("''?.length")).toBe(0);
     });
 
-    it("optional chaining obj?.prop returns undefined when obj is null", () => {
-      // Note: scope treats stored `undefined` as "not set" (typeof check), so use null here
-      expect(evaluate("obj?.name", { obj: null })).toBeUndefined();
+    it("ends short circuiting at parentheses or an actual missing property", () => {
+      const scope: Record<string, unknown> = { obj: null, i: 0 };
+      expect(() => evaluate("(obj?.show)(i++)", scope)).toThrow(/K005-5/);
+      expect(scope.i).toBe(1);
+      expect(() => evaluate("obj?.name.length", { obj: {} })).toThrow(TypeError);
     });
 
     it("optional chaining obj?.[key] returns value when obj exists", () => {
@@ -526,9 +532,8 @@ describe("Interpreter", () => {
     });
 
     it("pipe result feeds into next pipe arg", () => {
-      const double = (n: number) => n * 2;
-      const add = (n: number, m: number) => n + m;
-      expect(evaluate("5 |> double |> add(3)", { double, add })).toBe(13);
+      const model = { scale: 2, times(n: number, extra = 0) { return n * this.scale + extra; } };
+      expect(evaluate("5 |> model.times |> model.times(3)", { model })).toBe(23);
     });
   });
 

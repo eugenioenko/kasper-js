@@ -7,8 +7,11 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     private scanner;
     private parser;
     constructor(recordResults?: boolean);
+    /** Evaluate one expression. A continuous member/call chain resolves as a unit. */
     evaluate(expr: Expr.Expr): any;
-    private resolveCall;
+    private member;
+    private chain;
+    private invoke;
     visitPipelineExpr(expr: Expr.Pipeline): any;
     visitArrowFunctionExpr(expr: Expr.ArrowFunction): any;
     error(code: KErrorCodeType, args?: any, line?: number, col?: number): void;
@@ -19,6 +22,7 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     visitSetExpr(expr: Expr.Set): any;
     private update;
     visitPostfixExpr(expr: Expr.Postfix): any;
+    private values;
     visitListExpr(expr: Expr.List): any;
     visitSpreadExpr(expr: Expr.Spread): any;
     private templateParse;
