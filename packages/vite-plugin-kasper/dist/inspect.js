@@ -1,13 +1,14 @@
 import ts from "typescript";
 import { ExpressionParser, Scanner, TemplateParser } from "kasper-js";
 export function inspect(source, file, checkScript = false) {
+    const warnings = [];
     const diagnostics = [];
     const lines = source.split(/\r?\n/);
-    function report(offset, code, message, hint) {
+    function report(offset, code, message, hint, output = diagnostics) {
         const prefix = source.slice(0, offset);
         const line = prefix.split("\n").length;
         const column = prefix.length - prefix.lastIndexOf("\n");
-        diagnostics.push({ file, line, column, code, message, hint, excerpt: lines[line - 1] });
+        output.push({ file, line, column, code, message, hint, excerpt: lines[line - 1] });
     }
     function block(tag) {
         const open = "<" + tag + ">";
@@ -15,6 +16,7 @@ export function inspect(source, file, checkScript = false) {
         if (start === -1)
             return { text: "", offset: 0 };
         const offset = start + open.length;
+        tag = tag.split(" ")[0];
         const end = source.indexOf("</" + tag + ">", offset);
         if (end < 0)
             report(start, "SFC001", "Unclosed " + open, "Add </" + tag + ">.");
@@ -22,8 +24,23 @@ export function inspect(source, file, checkScript = false) {
     }
     const script = block("script");
     const template = block("template");
-    const style = block("style");
+    const scoped = source.includes("<style scoped>");
+    const style = block(scoped ? "style scoped" : "style");
+    let hash = 0;
+    for (const char of file)
+        hash = Math.imul(31, hash) + char.charCodeAt(0) | 0;
+    const scope = scoped ? "k" + (hash >>> 0).toString(36) : "";
+    const members = new Set(("args ref render computed effect resource watch $instance $event $slots this true false null undefined NaN Infinity window document navigator console Math Object String Array Number JSON Date Intl Boolean RegExp Set Map Promise Error URL localStorage sessionStorage alert confirm prompt parseInt parseFloat encodeURIComponent decodeURIComponent history location setTimeout clearTimeout").split(" "));
+    const used = new Set();
+    function references(node) {
+        if (ts.isImportDeclaration(node))
+            return;
+        if (ts.isIdentifier(node))
+            used.add(node.text);
+        ts.forEachChild(node, references);
+    }
     const ast = ts.createSourceFile(file + ".ts", script.text, ts.ScriptTarget.Latest, true);
+    references(ast);
     if (checkScript) {
         const result = ts.transpileModule(script.text, {
             compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
@@ -42,6 +59,9 @@ export function inspect(source, file, checkScript = false) {
             !node.modifiers.some(m => m.kind === ts.SyntaxKind.DefaultKeyword)) {
             if (className)
                 report(script.offset + node.getStart(), "SFC003", "Multiple exported component classes", "Keep one named component class per file.");
+            for (const member of node.members)
+                if (member.name)
+                    members.add(member.name.getText(ast));
             className = node.name.text;
             exportOffset = script.offset + node.modifiers.find(m => m.kind === ts.SyntaxKind.ExportKeyword).getStart(ast);
         }
@@ -73,7 +93,7 @@ export function inspect(source, file, checkScript = false) {
         const err = error;
         report(offset, err.code ?? "SFC004", err.message.split("\n")[0].replace(/^\[.+?\] /, ""), hint);
     }
-    function expression(value, offset, each = false) {
+    function expression(value, offset, names, each = false) {
         try {
             const tokens = new Scanner().scan(value);
             const parser = new ExpressionParser();
@@ -81,15 +101,34 @@ export function inspect(source, file, checkScript = false) {
                 parser.foreach(tokens);
             else
                 parser.parse(tokens, value);
+            for (const [i, token] of tokens.entries()) {
+                const key = token.lexeme;
+                if (token.name !== "Identifier" || tokens[i - 1]?.lexeme === "." || tokens[i + 1]?.lexeme === ":" || ["of", "with"].includes(key))
+                    continue;
+                used.add(key);
+                if (!names.has(key) && !imports.includes(key) && !key.startsWith("$")) {
+                    const before = value.split("\n").slice(0, token.line - 1).join("\n");
+                    report(offset + before.length + (token.line > 1 ? 1 : 0) + token.col - 1 - key.length, "W001", "Unknown template name " + key, "Check spelling or declare a field, method or import. Parent scope and custom globals are resolved at runtime.", warnings);
+                }
+            }
         }
         catch (e) {
             parserError(e, offset, each ? 'Use @each="item of items.value".' : "Check this expression for missing operands or delimiters.");
         }
     }
-    function walk(nodes) {
+    function walk(nodes, siblings = new Set(members)) {
         let conditional = false;
         for (const node of nodes) {
             const attrs = node.attributes ?? [];
+            const local = attrs.find(a => a.name === "@let")?.value?.match(/^\s*([\w$]+)/);
+            if (local)
+                siblings.add(local[1]);
+            const names = new Set(siblings);
+            const loop = attrs.find(a => a.name === "@each")?.value?.match(/^\s*([\w$]+)(?:\s+with\s+([\w$]+))?\s+of/);
+            if (loop)
+                for (const key of loop.slice(1))
+                    if (key)
+                        names.add(key);
             const structural = attrs.filter(a => ["@if", "@elseif", "@else", "@each"].includes(a.name));
             const branch = structural[0];
             if (structural.length > 1) {
@@ -107,15 +146,18 @@ export function inspect(source, file, checkScript = false) {
                 const offset = Math.max(start, source.indexOf(value, start));
                 const name = part.name ?? "";
                 if (name.startsWith("@") && !["@ref", "@name", "@slot", "@path"].includes(name)) {
-                    expression(value, offset, name === "@each");
+                    if (name === "@bind" && (/\.value\s*$/.test(value) || attrs.some(a => ["@value", "@checked"].includes(a.name)))) {
+                        report(offset, "W003", "Conflicting or read-only binding", 'Use @bind="field" alone and pass a writable signal.', warnings);
+                    }
+                    expression(value, offset, names, name === "@each");
                 }
                 else {
                     for (const m of value.matchAll(/\{\{([\s\S]+?)\}\}/g))
-                        expression(m[1], offset + m.index + 2);
+                        expression(m[1], offset + m.index + 2, names);
                 }
             }
             if (node.children)
-                walk(node.children);
+                walk(node.children, names);
         }
     }
     try {
@@ -125,9 +167,14 @@ export function inspect(source, file, checkScript = false) {
         const err = error;
         parserError(error, location(err.line ?? 1, err.col), "Check the opening and closing tags near this location.");
     }
+    for (const name of imports) {
+        if (!used.has(name))
+            report(script.offset + script.text.indexOf(name), "W002", "Unused import " + name, "Remove the binding or use it in the component or template.", warnings);
+    }
     const first = template.offset + template.text.length - template.text.trimStart().length;
     const origin = { file: file.split(/[\\/]/).pop(), offset: source.slice(0, first).split("\n").length - 1 };
-    return { className, exportOffset, imports, diagnostics, origin, template: template.text.trim(), style: style.text.trim(),
+    return { className, exportOffset, imports, diagnostics, warnings, origin, scope, template: template.text.trim(),
+        style: scoped ? `@scope ([data-k-scope="${scope}"]) to (:scope [data-k-scope]) {\n${style.text}\n}` : style.text.trim(),
         script: source.slice(0, script.offset).replace(/[^\r\n]/g, " ") + script.text };
 }
 export function formatDiagnostic(d) {

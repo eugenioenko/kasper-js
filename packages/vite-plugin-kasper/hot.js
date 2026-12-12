@@ -121,7 +121,7 @@ export function register(K, id, component, script, css) {
     });
     modules.set(id, record);
   }
-  const changed = record.script !== script || record.current?.template !== component.template;
+  const changed = record.current?.$scope !== component.$scope || record.script !== script || record.current?.template !== component.template;
   record.current = component;
   record.script = script;
   if (record.style.textContent !== css) record.style.textContent = css;

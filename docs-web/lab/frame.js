@@ -113,6 +113,7 @@ function load(path) {
       if (mod.name) {
         const C = exports[mod.name];
         C.template = mod.template;
+        C.$scope = mod.scope;
         C.$source = mod.origin;
         exports[mod.name] = register(K, file, C, mod.code, mod.style);
       }

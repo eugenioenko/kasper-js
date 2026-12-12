@@ -37,9 +37,20 @@ export class Button extends Component {
 </style>
 ```
 
-## Styles are global
+## Scope a component
 
-Styles from `.kasper` files are **not scoped**. They are injected into `<head>` and apply to the entire page. This means class names can collide between components.
+Use one `<style scoped>` block in a .kasper file. The Vite plugin and playground wrap rules in native CSS [@scope](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope) with a stable host marker. Nested single-file components start a new boundary. Inherited properties like color still cascade. Use matching runtime and plugin builds, and check @scope support in your target browsers.
+
+```html
+<style scoped>
+:scope { display: block }
+button { background: navy; color: white }
+</style>
+```
+
+## Global styles
+
+Plain `<style>` rules apply to the entire page.
 
 To avoid conflicts, prefix your classes with the component name:
 

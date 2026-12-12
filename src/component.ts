@@ -29,6 +29,8 @@ export class Component<TArgs extends Record<string, any> = Record<string, any>> 
     }
     if (props.ref) {
       this.ref = props.ref;
+      const scope = (this.constructor as any).$scope;
+      if (scope !== undefined && this.ref instanceof Element) this.ref.setAttribute("data-k-scope", scope);
     }
     if (props.transpiler) {
       this.transpiler = props.transpiler;

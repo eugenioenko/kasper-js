@@ -226,8 +226,9 @@ async function run(reset) {
     const [{ compile }, script] = await Promise.all([compiler, runtime]);
     if (id !== version) return;
     started = performance.now();
-    const { diagnostics, modules } = compile(validate(files));
-    display(diagnostics);
+    const { diagnostics, modules, warnings } = compile(validate(files));
+    display([...diagnostics, ...warnings]);
+    if (!diagnostics.length && warnings.length) status("Live · " + warnings.length + " warnings");
     if (diagnostics.length) return;
     const full =
       reset ||

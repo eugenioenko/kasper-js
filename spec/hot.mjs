@@ -21,8 +21,8 @@ export class Child extends Component {
   onDestroy() { window.disposals++; }
 }
 </script>
-<style>button {color: ${color}}</style>`;
-const parent = title => `<template><h1>${title}</h1><child-foo /></template>
+<style scoped>h1, button {color: ${color}}</style>`;
+const parent = title => `<template><h1>${title}</h1><child-foo /></template><style scoped>button {background:rgb(1, 2, 3)}</style>
 <script>import { Component } from 'kasper-js'; export class Parent extends Component {}</script>`;
 write("index.html", '<main></main><script type="module" src="/main.js"></script>');
 write("Child.kasper", child());
@@ -50,6 +50,8 @@ try {
   await save("Child.kasper", child("Add", 1, "blue"));
   await page.waitForFunction(() => getComputedStyle(document.querySelector("button")).color === "rgb(0, 0, 255)");
   assert.equal(await page.evaluate(() => window.disposals), 0);
+  assert.notEqual(await page.locator("h1").evaluate(el => getComputedStyle(el).color), "rgb(0, 0, 255)");
+  assert.notEqual(await page.locator("button").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(1, 2, 3)");
   await save("Child.kasper", child("Increase"));
   await expectText("Increase 1");
   assert.equal(await page.locator("input").inputValue(), "preserved");
