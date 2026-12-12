@@ -5,6 +5,11 @@ import { Scope, CallbackScope } from "./scope";
 import { TokenType } from "./types/token";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
 
+// Only an unbroken member/call chain propagates a short circuit. A normal
+// undefined result (including one from a method) still requires a new ?.
+const skipped = Symbol();
+const unwrap = (value: any) => value === skipped ? undefined : value;
+
 export class Interpreter implements Expr.ExprVisitor<any> {
   public scope = new Scope();
   private scanner = new Scanner();
@@ -13,42 +18,54 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   // Cached trees must never retain component instances or event objects.
   constructor(private recordResults = true) {}
 
+  /** Evaluate one expression. A continuous member/call chain resolves as a unit. */
   public evaluate(expr: Expr.Expr): any {
     const result = expr.accept(this);
     if (this.recordResults) expr.result = result;
     return result;
   }
 
-  private resolveCall(expr: Expr.Expr) {
-    if (!(expr instanceof Expr.Get)) return { callee: this.evaluate(expr), receiver: undefined };
-    const receiver = this.evaluate(expr.entity);
-    const key = this.evaluate(expr.key);
-    const callee = !receiver && expr.type === TokenType.QuestionDot ? undefined : receiver[key];
-    if (this.recordResults) expr.result = callee;
-    return { callee: callee, receiver: receiver };
+  private member(expr: Expr.Get, ref?: { receiver?: any }) {
+    const receiver = expr.entity instanceof Expr.Variable ? this.evaluate(expr.entity) : this.chain(expr.entity);
+    if (ref) ref.receiver = receiver;
+    if (receiver === skipped || (receiver == null && expr.type === TokenType.QuestionDot)) return skipped;
+    return receiver[this.evaluate(expr.key)];
+  }
+
+  private chain(expr: Expr.Expr, ref?: { receiver?: any }): any {
+    let value;
+    if (expr instanceof Expr.Get) {
+      value = this.member(expr, ref);
+    } else if (expr instanceof Expr.Call) {
+      value = this.invoke(expr.callee, expr.args, expr.optional);
+    } else if (ref && expr instanceof Expr.Grouping) {
+      // Parentheses end optional chaining but preserve a method receiver.
+      value = unwrap(this.chain(expr.expression, ref));
+    } else {
+      return this.evaluate(expr);
+    }
+    if (this.recordResults) expr.result = unwrap(value);
+    return value;
+  }
+
+  private invoke(target: Expr.Expr, args: Expr.Expr[], optional: boolean, initial: any[] = []) {
+    const ref: { receiver?: any } = {};
+    const fn = this.chain(target, ref);
+    if (fn === skipped || (optional && fn == null)) return skipped;
+    const values = this.values(args, initial);
+    if (typeof fn !== "function") {
+      const name = target instanceof Expr.Variable ? target.name.lexeme : undefined;
+      this.error(KErrorCode.NOT_A_FUNCTION, { callee: name ?? fn, name: name }, target.line);
+    }
+    return Reflect.apply(fn, ref.receiver, values);
   }
 
   public visitPipelineExpr(expr: Expr.Pipeline): any {
-    const value = this.evaluate(expr.left);
-
-    if (expr.right instanceof Expr.Call) {
-      const { callee, receiver } = this.resolveCall(expr.right.callee);
-      const args = [value];
-      for (const arg of expr.right.args) {
-        if (arg instanceof Expr.Spread) {
-          args.push(...this.evaluate((arg as Expr.Spread).value));
-        } else {
-          args.push(this.evaluate(arg));
-        }
-      }
-      if (expr.right.callee instanceof Expr.Get) {
-        return callee.apply(receiver, args);
-      }
-      return callee(...args);
-    }
-
-    const fn = this.evaluate(expr.right);
-    return fn(value);
+    const args = [this.evaluate(expr.left)];
+    const right = expr.right;
+    return unwrap(right instanceof Expr.Call
+      ? this.invoke(right.callee, right.args, right.optional, args)
+      : this.invoke(right, [], false, args));
   }
 
   public visitArrowFunctionExpr(expr: Expr.ArrowFunction): any {
@@ -87,12 +104,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitGetExpr(expr: Expr.Get): any {
-    const entity = this.evaluate(expr.entity);
-    const key = this.evaluate(expr.key);
-    if (!entity && expr.type === TokenType.QuestionDot) {
-      return undefined;
-    }
-    return entity[key];
+    return unwrap(this.member(expr));
   }
 
   public visitSetExpr(expr: Expr.Set): any {
@@ -137,16 +149,16 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     return this.update(expr.entity, expr.increment, false);
   }
 
-  public visitListExpr(expr: Expr.List): any {
-    const values: any[] = [];
-    for (const expression of expr.value) {
-      if (expression instanceof Expr.Spread) {
-        values.push(...this.evaluate((expression as Expr.Spread).value));
-      } else {
-        values.push(this.evaluate(expression));
-      }
+  private values(expressions: Expr.Expr[], values: any[] = []) {
+    for (const expr of expressions) {
+      if (expr instanceof Expr.Spread) values.push(...this.evaluate(expr.value));
+      else values.push(this.evaluate(expr));
     }
     return values;
+  }
+
+  public visitListExpr(expr: Expr.List): any {
+    return this.values(expr.value);
   }
 
   public visitSpreadExpr(expr: Expr.Spread): any {
@@ -284,28 +296,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitCallExpr(expr: Expr.Call): any {
-    // verify callee is a function
-    const { callee, receiver } = this.resolveCall(expr.callee);
-    if (callee == null && expr.optional) return undefined;
-    if (typeof callee !== "function") {
-      const name = expr.callee instanceof Expr.Variable ? expr.callee.name.lexeme : undefined;
-      this.error(KErrorCode.NOT_A_FUNCTION, { callee: name ?? callee, name: name }, expr.line);
-    }
-    // evaluate function arguments
-    const args = [];
-    for (const argument of expr.args) {
-      if (argument instanceof Expr.Spread) {
-        args.push(...this.evaluate((argument as Expr.Spread).value));
-      } else {
-        args.push(this.evaluate(argument));
-      }
-    }
-    // execute function — preserve `this` for method calls
-    if (expr.callee instanceof Expr.Get) {
-      return callee.apply(receiver, args);
-    } else {
-      return callee(...args);
-    }
+    return unwrap(this.invoke(expr.callee, expr.args, expr.optional));
   }
 
   public visitNewExpr(expr: Expr.New): any {
@@ -319,11 +310,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
       );
     }
 
-    const args: any[] = [];
-    for (const arg of expr.args) {
-      args.push(this.evaluate(arg));
-    }
-    return new clazz(...args);
+    return new clazz(...this.values(expr.args));
   }
 
   public visitDictionaryExpr(expr: Expr.Dictionary): any {
