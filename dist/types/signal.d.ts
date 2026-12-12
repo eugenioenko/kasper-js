@@ -12,7 +12,7 @@ export interface SignalOptions {
 export declare class Signal<T> {
     protected _value: T;
     private subscribers;
-    private watchers;
+    private watchers?;
     constructor(initialValue: T);
     protected track(): void;
     get value(): T;

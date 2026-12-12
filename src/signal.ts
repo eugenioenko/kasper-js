@@ -149,8 +149,8 @@ export interface SignalOptions {
 
 export class Signal<T> {
   protected _value: T;
-  private subscribers = new Map<Subscriber, number>();
-  private watchers = new Set<Watcher<T>>();
+  private subscribers: Map<Subscriber, number> | undefined = undefined;
+  private watchers?: Set<Watcher<T>>;
 
   constructor(initialValue: T) {
     this._value = initialValue;
@@ -163,10 +163,10 @@ export class Signal<T> {
     // and only replace the tail when a branch changes.
     const run = observer.fn;
     if (observer.deps[run.cursor] !== this) {
-      const index = this.subscribers.get(run);
+      const index = this.subscribers?.get(run);
       if (index !== undefined && index < run.cursor) return;
       trim(observer, run.cursor);
-      this.subscribers.set(run, run.cursor);
+      (this.subscribers ??= new Map()).set(run, run.cursor);
       observer.deps.push(this);
     }
     run.cursor++;
@@ -178,6 +178,7 @@ export class Signal<T> {
   }
 
   protected notify(markOnly = false, source = cause) {
+    if (!this.subscribers) return;
     for (const [sub, index] of this.subscribers) {
       // During evaluation only the already-read prefix is live. This also
       // applies when a nested observer is running on behalf of its parent.
@@ -200,24 +201,24 @@ export class Signal<T> {
 
   set value(newValue: T) {
     if (this._value !== newValue) {
-      if (!this.subscribers.size && !this.watchers.size) {
+      if (!this.subscribers && !this.watchers) {
         this._value = newValue;
         return;
       }
       let source = cause;
       if (this.writable) {
-        if (activeEffect?.fn.derived && (this.subscribers.get(activeEffect.fn) ?? Infinity) < activeEffect.fn.cursor) {
+        if (activeEffect?.fn.derived && (this.subscribers?.get(activeEffect.fn) ?? Infinity) < activeEffect.fn.cursor) {
           throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
         }
         source = traceWrite(this);
-        if (!source && this.watchers.size) source = { target: this, parent: null };
+        if (!source && this.watchers) source = { target: this, parent: null };
       }
       const oldValue = this._value;
       this._value = newValue;
       this.notify(false, source);
-      for (const fn of this.watchers) {
+      if (this.watchers) for (const fn of this.watchers) {
         notifications.push(() => {
-          if (!this.watchers.has(fn)) return;
+          if (!this.watchers?.has(fn)) return;
           const loop = blocked?.get(fn);
           if (loop && firstWrite(loop.target, source) === loop) return;
           watcher = fn;
@@ -232,20 +233,27 @@ export class Signal<T> {
 
   onChange(fn: Watcher<T>, options?: SignalOptions): () => void {
     if (options?.signal?.aborted) return () => {};
-    const watch: Watcher<T> = (value, old) => fn(value, old);
-    this.watchers.add(watch);
-    const stop = () => {
-      this.watchers.delete(watch);
-      options?.signal?.removeEventListener("abort", stop);
+    // Retaining a stopped handle must not pin the signal or callback.
+    let registration = { source: this, fn: fn, abort: options?.signal };
+    const watch: Watcher<T> = (value, old) => {
+      const callback = registration.fn;
+      callback(value, old);
     };
-    if (options?.signal) {
-      options.signal.addEventListener("abort", stop, { once: true });
-    }
+    (this.watchers ??= new Set()).add(watch);
+    const stop = () => {
+      if (!registration) return;
+      const { source, abort } = registration;
+      registration = undefined;
+      source.watchers!.delete(watch);
+      if (!source.watchers!.size) source.watchers = undefined;
+      abort?.removeEventListener("abort", stop);
+    };
+    registration.abort?.addEventListener("abort", stop, { once: true });
     return stop;
   }
 
   unsubscribe(fn: Listener) {
-    this.subscribers.delete(fn);
+    if (this.subscribers?.delete(fn) && !this.subscribers.size) this.subscribers = undefined;
   }
 
   get writable(): boolean { return true; }

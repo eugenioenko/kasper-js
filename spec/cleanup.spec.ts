@@ -137,33 +137,33 @@ describe("AbortSignal Cleanup & Architecture", () => {
       effect(run, owner);
       s.value++;
       expect(run).toHaveBeenCalledOnce();
-      expect((s as any).subscribers.size).toBe(0);
+      expect((s as any).subscribers).toBeUndefined();
     });
 
     it("removes internal subscribers from signal when aborted", () => {
       const s = signal(0) as any;
       const controller = new AbortController();
       
-      expect(s.subscribers.size).toBe(0);
+      expect(s.subscribers).toBeUndefined();
       
       const stop = effect(() => { s.value; }, { signal: controller.signal });
       expect(s.subscribers.size).toBe(1);
 
       controller.abort();
-      expect(s.subscribers.size).toBe(0);
+      expect(s.subscribers).toBeUndefined();
     });
 
     it("removes internal watchers from signal when aborted", () => {
       const s = signal(0) as any;
       const controller = new AbortController();
       
-      expect(s.watchers.size).toBe(0);
+      expect(s.watchers).toBeUndefined();
       
       s.onChange(() => {}, { signal: controller.signal });
       expect(s.watchers.size).toBe(1);
 
       controller.abort();
-      expect(s.watchers.size).toBe(0);
+      expect(s.watchers).toBeUndefined();
     });
   });
 });

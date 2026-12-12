@@ -12,7 +12,18 @@ async function retained(refs) {
 const files = process.argv.slice(2);
 if (!files.length) files.push("dist/kasper.min.js");
 for (const file of files) {
-  const { Component } = await import(resolve(file));
+  const { Component, signal } = await import(resolve(file));
+  const handles = [];
+  const watched = Array.from({ length: 500 }, (_, i) => {
+    const source = signal(0), data = { value: 0 };
+    const controller = new AbortController();
+    const stop = source.onChange(value => { data.value = value; }, controller);
+    handles.push(stop);
+    if (i % 2) controller.abort();
+    else stop();
+    return [new WeakRef(source), new WeakRef(data)];
+  });
+  console.log(file, { stopped: handles.length, retained: await retained(watched.flat()) });
   const kept = [];
   const owners = Array.from({ length: 1000 }, () => {
     const instance = new Component();
