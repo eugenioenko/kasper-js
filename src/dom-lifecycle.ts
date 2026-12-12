@@ -96,7 +96,25 @@ export function removeNode(node: Node) {
   detach(node);
 }
 
+// Keep disposed nodes reserved through every sibling hook. A caller can
+// explicitly reuse the container again once this teardown has finished.
+export const retiring: Node[] = [];
+
+export function destroyNodes(nodes: BoundNode[]) {
+  const start = retiring.length;
+  try {
+    for (const node of nodes) dispose(node);
+  } finally {
+    retiring.length = start;
+  }
+}
+
 export function destroyNode(node: BoundNode) {
+  destroyNodes([node]);
+}
+
+function dispose(node: BoundNode) {
+  retiring.push(node);
   const bindings = bindingsFor(node);
   const effects = bindings.$kasperEffects;
   // A legacy runtime clears the string marker when it reclaims a form.
@@ -112,7 +130,7 @@ export function destroyNode(node: BoundNode) {
   if (bindings.$kasperRefresh) delete bindings.$kasperRefresh;
   if (bindings.$kasperEnd) delete bindings.$kasperEnd;
   // V8 can retain a forEach receiver in the stack of an abort reason.
-  if (children) for (const child of children) destroyNode(child);
+  if (children) for (const child of children) dispose(child);
 }
 
 // Keep DocumentFragment and ShadowRoot methods on their own receiver.

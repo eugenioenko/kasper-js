@@ -1,6 +1,7 @@
+import { mounts, claim, clear } from "./mount";
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, bindingsFor, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, destroyNodes, bindingsFor, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
@@ -18,10 +19,6 @@ import { KasperError, KErrorCodeType } from "./types/error";
 import { observeResult, handleError, type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
 
-// Different apps can synchronously claim the same root during construction
-// or teardown. Only the latest mount may replace its children.
-const mounts = new WeakMap<RenderParent, object>();
-
 function instanceScope(entity: object, parent?: Scope) {
   const scope = new Scope(parent, entity);
   scope.caller = parent;
@@ -36,15 +33,6 @@ function queueStructure(boundary: Boundary, task: () => void) {
     task();
     if (!boundary.disposed) optionsChanged(boundary.parent, instance);
   }, boundary);
-}
-
-function claim(container: BoundNode) {
-  if (container.$kasperEffects === null) delete container.$kasperEffects;
-  const bindings = bindingsFor(container);
-  if (bindings.$kasperEffects === null) delete bindings.$kasperEffects;
-  const token = {};
-  mounts.set(container, token);
-  return token;
 }
 
 function disposed(parent?: BoundNode | Boundary, mount?: object) {
@@ -103,11 +91,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         let pass = 0;
         do {
           if (pass === 100) throw Error("Recursive component update limit exceeded");
-          if (!initial || pass) {
-            this.destroy(element);
-            if (signal?.aborted) return;
-            replaceChildren(element);
-          }
+          if ((!initial || pass) && !clear(this, element, signal)) return;
           // Requests from onDestroy are satisfied by the render about to run.
           pending = false;
           if (slots) instance.$slots = slots;
@@ -124,9 +108,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         if (bindingsFor(element).$kasperInstance === instance) {
           // The caller owns the host. Hot replacement can reuse it after
           // a failed edit; manual render() can retry with the same instance.
-          if (initial) this.destroyInstance(element);
-          this.destroy(element);
-          replaceChildren(element);
+          clear(this, element, undefined, initial);
         }
         throw error;
       } finally {
@@ -191,17 +173,14 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     container: Element
   ): Node {
     const mount = claim(container);
-    this.destroy(container);
-    if (mounts.get(container) !== mount) return container;
-    replaceChildren(container);
+    if (!mount || !clear(this, container)) return container;
     this.bindMethods(entity);
     const scope = instanceScope(entity);
     try {
       this.renderIn(scope, undefined, () => inMount(() => this.createSiblings(nodes, container, mount), mount));
       return container;
     } catch (error) {
-      if (mounts.get(container) === mount) this.destroy(container);
-      if (mounts.get(container) === mount) replaceChildren(container);
+      if (mounts.get(container) === mount) clear(this, container);
       throw error;
     }
   }
@@ -621,7 +600,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private destroyInstance(node: Node) { destroyInstance(node); }
 
   public destroy(container: Element): void {
-    for (const child of Array.from(childNodes(container))) destroyNode(child);
+    destroyNodes(Array.from(childNodes(container)));
   }
 
   public mountRoot(container: Element, tag: string, args: Record<string, unknown> = {}) {
@@ -638,6 +617,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private mountHost(container: Element, tag: string, Class: ComponentClass, args: Record<string, unknown>, nodes: KNode.KNode[], current?: () => boolean) {
     const host = document.createElement(tag);
     const mount = claim(container);
+    if (!mount) return;
     const stale = () => mounts.get(container) !== mount || (current && !current());
     const instance = this.createInstance(Class, host, args);
     // A constructor or onDestroy hook can synchronously navigate again.
@@ -653,11 +633,12 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       return;
     }
     replaceChildren(container, host);
+    if (stale()) { removeNode(host); return; }
     try {
       this.renderComponentInstance(instance, nodes, host);
       return instance;
     } catch (error) {
-      detach(host);
+      removeNode(host);
       throw error;
     }
   }

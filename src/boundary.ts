@@ -1,7 +1,7 @@
 import type { Component } from "./component";
 import { syncMount, isPending } from "./scheduler";
 import { isQueued } from "./signal";
-import { detach, destroyNode, nextSibling, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
+import { detach, destroyNodes, nextSibling, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
 
 // Structural directives render into a range between comments, while
 // ordinary children render into a DOM node.
@@ -61,7 +61,7 @@ export class Boundary {
       // A disconnectedCallback can reinsert itself before the same marker.
       const nodes = this.nodes();
       const parent = this.parent;
-      for (const child of nodes) destroyNode(child);
+      destroyNodes(nodes);
       for (const child of nodes) detach(child, parent);
     });
   }
