@@ -6,7 +6,7 @@ import { setErrorHandler, type ErrorHandlerFn } from "../src/error-handler";
 import { Scanner } from "../src/scanner";
 import { TemplateParser } from "../src/template-parser";
 import { Transpiler } from "../src/transpiler";
-import { App } from "../src/index";
+import { App, KasperError } from "../src/index";
 
 afterEach(() => {
   setErrorHandler(undefined);
@@ -318,9 +318,9 @@ describe("Runtime binding diagnostics", () => {
 
   it("routes rejected event and lifecycle promises to the owning component", async () => {
     const handler = vi.fn();
-    const failure = new Error("offline");
+    const failure = new KasperError("K007-1", { message: "offline" }, { tag: "form" });
     class Form extends Component {
-      static template = '<button @on:click="send()">Send</button>';
+      static template = '<button @on:click="send(); 1" @on:focus="send()">Send</button>';
       onError = handler;
       async onMount() { throw failure; }
       async send() { throw failure; }
@@ -328,13 +328,16 @@ describe("Runtime binding diagnostics", () => {
     }
     const root = document.createElement("div");
     const form = App({ root, registry: { "kasper-app": { component: Form } } });
-    root.querySelector("button")!.click();
+    const button = root.querySelector("button")!;
+    button.click();
+    button.dispatchEvent(new Event("focus"));
     form.transpiler!.destroy(root);
     await nextTick();
-    expect(handler.mock.calls.map(([, phase]) => phase)).toEqual(["render", "event", "render"]);
-    expect(handler).toHaveBeenCalledWith(expect.objectContaining({
-      code: "K007-1", cause: failure, directive: "@on:click"
-    }), "event");
+    expect(handler.mock.calls.map(([error, phase]) => [phase, error.directive])).toEqual([
+      ["render", undefined], ["event", "@on:click"], ["event", "@on:focus"], ["render", undefined],
+    ]);
+    expect(handler.mock.calls[1][0].cause).toBe(failure);
+    expect(failure.directive).toBeUndefined();
   });
 });
 

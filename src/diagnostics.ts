@@ -9,11 +9,18 @@ function runtimeError(cause: unknown, message = "Unknown error") {
   return error;
 }
 
-function diagnostic(cause: unknown) {
+function diagnostic(cause: unknown, tag?: string) {
   try {
     if (cause instanceof KasperError) {
-      if (Object.isExtensible(cause)) return cause;
-      const copy = new KasperError(cause.code, cause.args);
+      // Preserve inner locations while annotating a fresh copy of a
+      // shared error. Formatting its arguments twice could invoke getters.
+      if (cause.directive || (tag && cause.tagName)) return cause;
+      const copy = new KasperError(cause.code);
+      copy.line = cause.line;
+      copy.col = cause.col;
+      copy.args = cause.args;
+      copy.tagName = cause.tagName;
+      copy.message = cause.message;
       copy.cause = cause;
       return copy;
     }
@@ -38,15 +45,16 @@ export function bindingError(cause: unknown, instance: any, node: KNode, mode: s
       err.directive = node.type === "attribute" ? (node as Attribute).name : "{{ }}";
       err.message += `\n  at ${err.file ?? err.component ?? "template"}:${err.line} (${err.directive})`;
 
-      const name = err.code === KErrorCode.NOT_A_FUNCTION && err.args.name;
-      if (typeof name === "string" && name && instance && mode === "development") {
+      const name = mode === "development" && err.code === KErrorCode.NOT_A_FUNCTION &&
+        Object.getOwnPropertyDescriptor(err.args, "name")?.value;
+      if (typeof name === "string" && name && instance) {
         // Suggest a method one insertion, deletion or substitution away.
         const similar = Object.keys(instance).find(key => {
-          if (key === name || Math.abs(key.length - name.length) > 1 ||
-              typeof Object.getOwnPropertyDescriptor(instance, key)?.value !== "function") return false;
+          if (key === name) return false;
           let i = 0;
           while (key[i] === name[i]) i++;
-          return key.slice(i + Number(key.length >= name.length)) === name.slice(i + Number(name.length >= key.length));
+          return key.slice(i + Number(key.length >= name.length)) === name.slice(i + Number(name.length >= key.length)) &&
+            typeof Object.getOwnPropertyDescriptor(instance, key)?.value === "function";
         });
         err.hint = similar ? `Did you mean "${similar}"?` : "Check the method name and template imports.";
         err.message += "\n  " + err.hint;
@@ -59,6 +67,6 @@ export function bindingError(cause: unknown, instance: any, node: KNode, mode: s
 }
 
 export function elementError(cause: unknown, tag: string) {
-  try { return diagnostic(cause).withTag(tag); }
+  try { return diagnostic(cause, tag).withTag(tag); }
   catch { return runtimeError(cause).withTag(tag); }
 }

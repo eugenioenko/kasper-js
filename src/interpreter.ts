@@ -373,12 +373,16 @@ export class TemplateInterpreter extends Interpreter {
     return expressions;
   }
 
-  public execute(source: string, scope = this.scope, each = false) {
+  public execute(source: string, scope = this.scope, each = false, observe?: (value: unknown) => void) {
     const previous = this.scope;
     this.scope = scope;
     try {
       let result;
-      for (const expression of this.templateParse(source, each)) result = this.evaluate(expression);
+      for (const expression of this.templateParse(source, each)) {
+        result = this.evaluate(expression);
+        // A later statement can throw before the event handler returns.
+        observe?.(result);
+      }
       return result;
     } finally {
       this.scope = previous;
