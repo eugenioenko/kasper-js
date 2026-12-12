@@ -1,20 +1,25 @@
-import { effect, signal, SignalOptions } from "./signal";
+import { effect, signal, SignalOptions, untracked } from "./signal";
 
 /** Dependencies read synchronously by load restart the request. */
 export function resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T, options?: SignalOptions) {
   const revision = signal(0);
   const state = signal<{ value?: T; loading: boolean; error?: unknown }>({ loading: false });
   let current: AbortController | undefined;
-  const cancel = () => {
-    current?.abort();
-    if (state.peek().loading) state.value = { value: state.peek().value, loading: false };
-  };
+  const cancel = () => untracked(() => {
+    const request = current;
+    request?.abort();
+    if (request === current && state.peek().loading) state.value = { value: state.peek().value, loading: false };
+  });
   const stop = effect(() => {
     void revision.value;
-    current?.abort();
+    const prior = current;
     const controller = current = new AbortController();
+    // Abort handlers and loading observers may synchronously replace or dispose us.
+    if (prior) untracked(() => prior.abort());
+    if (controller.signal.aborted) return;
     const previous = state.peek().value;
     state.value = { value: previous, loading: true };
+    if (controller.signal.aborted) return;
     const fail = (error: unknown) => {
       if (!controller.signal.aborted) state.value = { value: previous, loading: false, error: error };
     };
@@ -31,7 +36,8 @@ export function resource<T>(load: (abort: AbortSignal) => PromiseLike<T> | T, op
     stop();
     cancel();
   };
-  options?.signal?.addEventListener("abort", dispose, { once: true });
+  if (options?.signal?.aborted) dispose();
+  else options?.signal?.addEventListener("abort", dispose, { once: true });
   const refetch = () => { revision.value = revision.peek() + 1; };
   return {
     get value() { return state.value.value; },

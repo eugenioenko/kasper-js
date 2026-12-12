@@ -80,6 +80,34 @@ it("aborts stale requests and ignores late completion after teardown", async () 
   expect(jobs).toHaveLength(3);
 });
 
+it("honors disposal during the first load and while replacing a request", async () => {
+  const owner = new AbortController();
+  const load = vi.fn(() => { owner.abort(); return 1; });
+  const first = resource(load, owner);
+  first.retry();
+  const next = vi.fn((abort: AbortSignal) => {
+    abort.addEventListener("abort", () => second.dispose());
+    return 2;
+  });
+  const second = resource(next);
+  second.refetch();
+  await Promise.resolve();
+  expect([load.mock.calls.length, next.mock.calls.length]).toEqual([1, 1]);
+  for (const request of [first, second]) {
+    expect(request.loading).toBe(false);
+    expect(request.value).toBeUndefined();
+  }
+});
+
+it("keeps a single live request when an abort handler retries", () => {
+  const jobs: AbortSignal[] = [];
+  const request = resource(abort => jobs.push(abort));
+  jobs[0].addEventListener("abort", request.retry);
+  request.refetch();
+  expect(jobs.filter(job => !job.aborted)).toEqual([jobs.at(-1)]);
+  request.dispose();
+});
+
 it("recovers from failure, cancels and stops", async () => {
   const load = vi.fn().mockRejectedValueOnce("offline").mockResolvedValue(22);
   const request = resource(load);

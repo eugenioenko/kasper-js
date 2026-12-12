@@ -1,4 +1,5 @@
 type Listener = () => void;
+export declare function untracked<T>(fn: () => T): T;
 type Watcher<T> = (newValue: T, oldValue: T) => void;
 export interface SignalOptions {
     signal?: AbortSignal;

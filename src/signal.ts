@@ -3,8 +3,18 @@ import { handleError } from "./error-handler";
 
 type Listener = () => void;
 
-let activeEffect: { fn: Listener; deps: Set<any> } | null = null;
-const effectStack: any[] = [];
+interface Observer {
+  fn: Listener;
+  deps: Set<Signal<any>>;
+  stopped: boolean;
+}
+let activeEffect: Observer | undefined;
+
+export function untracked<T>(fn: () => T): T {
+  const parent = activeEffect;
+  activeEffect = undefined;
+  try { return fn(); } finally { activeEffect = parent; }
+}
 
 let batching = false;
 const pendingSubscribers = new Set<Listener>();
@@ -26,7 +36,7 @@ export class Signal<T> {
   }
 
   get value(): T {
-    if (activeEffect) {
+    if (activeEffect && !activeEffect.stopped) {
       this.subscribers.add(activeEffect.fn);
       activeEffect.deps.add(this);
     }
@@ -59,7 +69,10 @@ export class Signal<T> {
   onChange(fn: Watcher<T>, options?: SignalOptions): () => void {
     if (options?.signal?.aborted) return () => {};
     this.watchers.add(fn);
-    const stop = () => this.watchers.delete(fn);
+    const stop = () => {
+      this.watchers.delete(fn);
+      options?.signal?.removeEventListener("abort", stop);
+    };
     if (options?.signal) {
       options.signal.addEventListener("abort", stop, { once: true });
     }
@@ -84,7 +97,7 @@ class ComputedSignal<T> extends Signal<T> {
     super(undefined as any);
     this.fn = fn;
 
-    const stop = effect(() => {
+    effect(() => {
       if (this.computing) {
         throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
       }
@@ -97,10 +110,6 @@ class ComputedSignal<T> extends Signal<T> {
         this.computing = false;
       }
     }, options);
-
-    if (options?.signal) {
-      options.signal.addEventListener("abort", stop, { once: true });
-    }
   }
 
   get value(): T {
@@ -114,38 +123,36 @@ class ComputedSignal<T> extends Signal<T> {
 
 export function effect(fn: Listener, options?: SignalOptions) {
   if (options?.signal?.aborted) return () => {};
-  let stopped = false;
-  const effectObj = {
+  const clear = () => {
+    for (const dep of observer.deps) dep.unsubscribe(observer.fn);
+    observer.deps.clear();
+  };
+  const observer: Observer = {
+    stopped: false,
+    deps: new Set(),
     fn: () => {
-      if (stopped) return;
-      effectObj.deps.forEach(sig => sig.unsubscribe(effectObj.fn));
-      effectObj.deps.clear();
-
-      effectStack.push(effectObj);
-      activeEffect = effectObj;
-      try {
-        fn();
-      } finally {
-        effectStack.pop();
-        activeEffect = effectStack[effectStack.length - 1] || null;
-      }
+      if (observer.stopped) return;
+      clear();
+      const parent = activeEffect;
+      activeEffect = observer;
+      try { fn(); } finally { activeEffect = parent; }
     },
-    deps: new Set<Signal<any>>()
   };
-
-  effectObj.fn();
-  const stop: any = () => {
-    stopped = true;
-    effectObj.deps.forEach(sig => sig.unsubscribe(effectObj.fn));
-    effectObj.deps.clear();
+  const stop = () => {
+    observer.stopped = true;
+    clear();
+    options?.signal?.removeEventListener("abort", stop);
   };
-  stop.run = effectObj.fn;
-
-  if (options?.signal) {
-    options.signal.addEventListener("abort", stop, { once: true });
+  stop.run = observer.fn;
+  options?.signal?.addEventListener("abort", stop, { once: true });
+  try {
+    observer.fn();
+  } catch (error) {
+    // A failed first run never returns its disposer to the caller.
+    stop();
+    throw error;
   }
-
-  return stop as (() => void) & { run: () => void };
+  return stop;
 }
 
 export function signal<T>(initialValue: T): Signal<T> {
