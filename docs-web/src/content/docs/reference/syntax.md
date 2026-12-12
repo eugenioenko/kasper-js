@@ -403,7 +403,9 @@ undefined   // undefined
 <div @style="`color: ${theme.value.color}; font-size: ${size}px`"></div>
 ```
 
-Template literals use `` ` `` and support `${ }` interpolation of any expression.
+Backtick strings support both `${name}` and `{{name}}`. In `${{price}}` the dollar sign is a currency prefix. Put a space before an object literal, as in `${ {x: 1}.x }`. Ordinary HTML text only interpolates `{{ }}`.
+
+Braces inside strings and comments do not close an expression. After a `//` comment, put the closing delimiter on the next line.
 
 ### Operators
 

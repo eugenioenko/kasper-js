@@ -11,16 +11,12 @@ export declare class TemplateParser {
     private check;
     private eof;
     private error;
-    private node;
-    private comment;
-    private doctype;
-    private element;
-    private close;
     private children;
+    private element;
     private attributes;
     private text;
     private decodeEntities;
     private whitespace;
     private identifier;
-    private string;
+    private until;
 }

@@ -1,5 +1,21 @@
 import ts from "typescript";
-import { ExpressionParser, Scanner, TemplateParser } from "kasper-js";
+import { ExpressionParser, Interpreter, Scanner, TemplateParser } from "kasper-js";
+// Use the runtime delimiter rules without evaluating user expressions.
+class Placeholders extends Interpreter {
+    static visit(text, literal, visit) {
+        if (typeof this.interpolate === "function") {
+            this.interpolate(text, (source, start) => {
+                visit(source, start);
+                return "";
+            }, literal);
+        }
+        else {
+            // Older peers only handled non-nested double braces.
+            for (const m of text.matchAll(/\{\{([\s\S]+?)\}\}/g))
+                visit(m[1], m.index + 2);
+        }
+    }
+}
 export function inspect(source, file, checkScript = false) {
     const warnings = [];
     const diagnostics = [];
@@ -93,6 +109,14 @@ export function inspect(source, file, checkScript = false) {
         const err = error;
         report(offset, err.code ?? "SFC004", err.message.split("\n")[0].replace(/^\[.+?\] /, ""), hint);
     }
+    function placeholders(value, offset, names, literal = false) {
+        try {
+            Placeholders.visit(value, literal, (source, start) => expression(source, offset + start, names));
+        }
+        catch (error) {
+            parserError(error, offset, "Check the interpolation delimiters.");
+        }
+    }
     function expression(value, offset, names, each = false) {
         try {
             const tokens = new Scanner().scan(value);
@@ -101,14 +125,19 @@ export function inspect(source, file, checkScript = false) {
                 parser.foreach(tokens);
             else
                 parser.parse(tokens, value);
+            const starts = [0];
+            for (const m of value.matchAll(/\n/g))
+                starts.push(m.index + 1);
             for (const [i, token] of tokens.entries()) {
                 const key = token.lexeme;
-                if (token.name !== "Identifier" || tokens[i - 1]?.lexeme === "." || tokens[i + 1]?.lexeme === ":" || ["of", "with"].includes(key))
+                const start = offset + starts[token.line - 1] + token.col - 1 - key.length;
+                if (token.name === "Template")
+                    placeholders(token.literal, start + 1, names, true);
+                if (token.name !== "Identifier" || [".", "?."].includes(tokens[i - 1]?.lexeme) || tokens[i + 1]?.lexeme === ":" || ["of", "with"].includes(key))
                     continue;
                 used.add(key);
                 if (!names.has(key) && !imports.includes(key) && !key.startsWith("$")) {
-                    const before = value.split("\n").slice(0, token.line - 1).join("\n");
-                    report(offset + before.length + (token.line > 1 ? 1 : 0) + token.col - 1 - key.length, "W001", "Unknown template name " + key, "Check spelling or declare a field, method or import. Parent scope and custom globals are resolved at runtime.", warnings);
+                    report(start, "W001", "Unknown template name " + key, "Check spelling or declare a field, method or import. Parent scope and custom globals are resolved at runtime.", warnings);
                 }
             }
         }
@@ -151,10 +180,8 @@ export function inspect(source, file, checkScript = false) {
                     }
                     expression(value, offset, names, name === "@each");
                 }
-                else {
-                    for (const m of value.matchAll(/\{\{([\s\S]+?)\}\}/g))
-                        expression(m[1], offset + m.index + 2, names);
-                }
+                else
+                    placeholders(value, offset, names);
             }
             if (node.children)
                 walk(node.children, names);

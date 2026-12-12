@@ -18,8 +18,6 @@ export declare class Scanner {
     private addToken;
     private match;
     private peek;
-    private comment;
-    private multilineComment;
     private string;
     private number;
     private identifier;

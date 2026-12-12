@@ -518,3 +518,20 @@ Only the intended empty-comment cases changed. No new default tests.
 - Independent comparison of 40,000 generated parse and foreach cases
   found no changes in trees or diagnostics. Local 50k parses of the same
   tokens took 116 ms both ways. Gzip 19,291 → 19,266 bytes.
+
+### Matching interpolation delimiters
+
+- #117 passed in 76 s. The HTML parser, renderer and Vite checker now
+  agree on nested object braces, quotes, backticks and scanner comments.
+  Check template expressions without executing them. The plugin retains
+  the regex fallback with older peers.
+- Backtick strings now evaluate documented `${expr}` syntax. Keep
+  `${{price}}` as currency and ordinary HTML dollar text literal. Insert a
+  space before an object in a dollar expression. Unclosed expressions now
+  report K003-1, including same-line closers hidden by a line comment.
+- Chromium and Firefox agreed on 14 probes including reactive edits.
+  Independent comparisons covered 10k generated expressions, 10k HTML
+  samples and scanner comments. Local render benchmark parsing 25.1 →
+  20.9 ms against #116, including deferred formatting of EOF diagnostics.
+  Gzip 19,266 → 19,441 bytes. CI caught generic EOF errors masking
+  K002-1 and K002-2. Preserve both scanner codes in interpolation.

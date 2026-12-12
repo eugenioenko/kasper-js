@@ -360,7 +360,7 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
           const scope = rowScope(item);
           const key = this.interpreter.execute(keyAttr.value, scope);
           if (this.mode === "development" && pending.has(key)) {
-            console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Keys must be unique to ensure correct reconciliation.`);
+            console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Use a unique key per item.`);
           }
           pending.set(key, scope);
         }
@@ -661,8 +661,8 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
         const isCallExpr = /^[\w$.][\w$.]*\s*\(.*\)\s*$/.test(trimmed) && !trimmed.includes("=>");
         if (isCallExpr) {
           console.warn(
-            `[Kasper] @:${key}="${arg.value}" runs during render. Return a handler or pass a function reference. ` +
-            `Avoid reading and writing the same signal.`
+            `[Kasper] @:${key}="${arg.value}" runs during render. Pass or return a handler. ` +
+            `Avoid writing signals you read.`
           );
         }
       }

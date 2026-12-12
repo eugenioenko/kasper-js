@@ -1,3 +1,4 @@
+import { interpolationEnd } from "./interpolation";
 import * as Expr from "./types/expressions";
 import { Scanner } from "./scanner";
 import { ExpressionParser as Parser } from "./expression-parser";
@@ -171,16 +172,30 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     return each ? [this.parser.foreach(tokens, source)] : this.parser.parse(tokens, source);
   }
 
-  protected interpolateTemplate(text: string): string {
-    return text.replace(/\{\{([\s\S]+?)\}\}/g, (_, source) => {
+  protected static interpolate(text: string, resolve: (source: string, offset: number) => string, literal = false) {
+    // In `${{name}}` the dollar is a currency prefix on a legacy placeholder.
+    const open = literal ? /\{\{|\$\{(?!\{)/g : /\{\{/g;
+    let result = "", cursor = 0;
+    while (open.test(text)) {
+      const start = open.lastIndex;
+      const end = interpolationEnd(text, start);
+      if (end === start) continue;
+      result += text.slice(cursor, start - 2) + resolve(text.slice(start, end), start);
+      cursor = open.lastIndex = end + (text[start - 2] === "$" ? 1 : 2);
+    }
+    return result + text.slice(cursor);
+  }
+
+  protected interpolateTemplate(text: string, literal = false): string {
+    return Interpreter.interpolate(text, source => {
       let result = "";
       for (const expression of this.templateParse(source)) result += String(this.evaluate(expression));
       return result;
-    });
+    }, literal);
   }
 
   public visitTemplateExpr(expr: Expr.Template): any {
-    return this.interpolateTemplate(expr.value);
+    return this.interpolateTemplate(expr.value, true);
   }
 
   public visitBinaryExpr(expr: Expr.Binary): any {
