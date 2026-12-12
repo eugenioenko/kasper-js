@@ -447,7 +447,7 @@ export class TemplateInterpreter extends Interpreter {
     if (text.length > 4 && text.startsWith("{{") && interpolationEnd(text, 2) === text.length - 2) {
       const expressions = this.templateParse(text.slice(2, -2));
       if (expressions.length === 1) {
-        this.placeholders.set(node, { text, expression: expressions[0] });
+        this.placeholders.set(node, { text: text, expression: expressions[0] });
         return String(this.evaluate(expressions[0]));
       }
     }
