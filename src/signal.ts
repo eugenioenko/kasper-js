@@ -2,7 +2,7 @@ import { KasperError, KErrorCode } from "./types/error";
 import { handleError } from "./error-handler";
 
 type Listener = () => void;
-type Subscriber = Listener & { derived?: ComputedSignal<any>; level?: number; cursor?: number };
+type Subscriber = Listener & { derived?: ComputedSignal<any>; cause?: Write | null; cursor?: number };
 
 interface Observer {
   fn: Subscriber;
@@ -35,8 +35,43 @@ let settlement = 0;
 let failure: { error: unknown } | undefined;
 const effects: Subscriber[] = [];
 const notifications: Listener[] = [];
-// Bound causal chains of writes, independent of batch size and fan-out.
-let depth = 0;
+// Pure computed propagation passes the incoming link through unchanged.
+// Count each destination once per run, keeping individual notifications distinct.
+type Write = { target: Signal<any>; parent: Write | null; replays?: number };
+let cause: Write | null = null;
+let destinations: (Write & { others?: Set<Signal<any>> }) | undefined;
+let runs: Map<Signal<any>, number> | undefined;
+let watcher: Watcher<any> | undefined;
+let blocked: Map<Watcher<any>, Write> | undefined;
+
+function firstWrite(target: Signal<any>, link: Write | null) {
+  let first: Write | undefined;
+  for (; link; link = link.parent) if (link.target === target) first = link;
+  return first;
+}
+
+function traceWrite(target: Signal<any>) {
+  if (!flushing && !settling) return null;
+  const link = { target: target, parent: cause };
+  if (destinations?.target === target || destinations?.others?.has(target)) return link;
+  if (cause) {
+    runs ??= new Map();
+    const count = runs.get(target) ?? 0;
+    // Only inspect ancestry for frequently written signals. Charge the
+    // original write, keeping independent updates in one batch separate.
+    if (count >= 100) {
+      const first = firstWrite(target, cause);
+      if (first && (first.replays = (first.replays ?? 0) + 1) >= 100) {
+        if (watcher) (blocked ??= new Map()).set(watcher, first);
+        throw Error("Recursive signal update limit exceeded");
+      }
+    }
+    runs.set(target, count + 1);
+  }
+  if (!destinations) destinations = link;
+  else (destinations.others ??= new Set()).add(target);
+  return link;
+}
 
 // Drain only derived values. A read inside a batch must not release pending
 // effects or watchers. Iteration includes new work appended by earlier items.
@@ -80,8 +115,9 @@ function flush() {
       if (computedQueue.length) settle();
       while (effectIndex < effects.length) {
         const run = effects[effectIndex++];
-        depth = run.level!;
-        run.level = 0;
+        watcher = destinations = undefined;
+        cause = run.cause!;
+        run.cause = undefined;
         try { run(); } catch (error) {
           failure ??= { error: error };
         }
@@ -92,7 +128,8 @@ function flush() {
       }
     }
   } finally {
-    depth = 0;
+    cause = null;
+    watcher = destinations = runs = blocked = undefined;
     effects.length = notifications.length = 0;
     activeEffect = parent;
     flushing = false;
@@ -140,7 +177,7 @@ export class Signal<T> {
     return this._value;
   }
 
-  protected notify(markOnly = false) {
+  protected notify(markOnly = false, source = cause) {
     for (const [sub, index] of this.subscribers) {
       // During evaluation only the already-read prefix is live. This also
       // applies when a nested observer is running on behalf of its parent.
@@ -150,13 +187,12 @@ export class Signal<T> {
         if (markOnly ? item.marked === generation : item.dirty) continue;
         if (!markOnly) {
           item.dirty = true;
-          // Pure edges do not add depth, even in long computed chains.
-          item.level = depth + Number(this.writable && !!activeEffect?.fn.derived);
+          item.cause = source;
         }
         item.marked = generation;
         computedQueue.push(item);
-      } else if (!markOnly && !sub.level) {
-        sub.level = depth + 1;
+      } else if (!markOnly && sub.cause === undefined) {
+        sub.cause = source;
         effects.push(sub);
       }
     }
@@ -168,20 +204,26 @@ export class Signal<T> {
         this._value = newValue;
         return;
       }
+      let source = cause;
       if (this.writable) {
-        if (depth > 100) throw Error("Recursive signal update limit exceeded");
         if (activeEffect?.fn.derived && (this.subscribers.get(activeEffect.fn) ?? Infinity) < activeEffect.fn.cursor) {
           throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
         }
+        source = traceWrite(this);
+        if (!source && this.watchers.size) source = { target: this, parent: null };
       }
       const oldValue = this._value;
       this._value = newValue;
-      this.notify();
-      const level = depth;
-      for (const watcher of this.watchers) {
+      this.notify(false, source);
+      for (const fn of this.watchers) {
         notifications.push(() => {
-          depth = level + 1;
-          if (this.watchers.has(watcher)) watcher(newValue, oldValue);
+          if (!this.watchers.has(fn)) return;
+          const loop = blocked?.get(fn);
+          if (loop && firstWrite(loop.target, source) === loop) return;
+          watcher = fn;
+          destinations = undefined;
+          cause = source;
+          fn(newValue, oldValue);
         });
       }
       flush();
@@ -216,7 +258,7 @@ class ComputedSignal<T> extends Signal<T> {
   inputs: Signal<any>[];
   marked = 0;
   dirty = false;
-  level = 0;
+  cause: Write | null = null;
   private computing = false;
   private failure?: { error: unknown; pass: number };
   private run: Listener;
@@ -297,15 +339,20 @@ class ComputedSignal<T> extends Signal<T> {
     }
     this.marked = 0;
     this.dirty = false;
-    const previous = depth;
-    depth = this.level;
+    const previous = cause, previousWatcher = watcher;
+    const previousDestinations = destinations;
+    watcher = destinations = undefined;
+    cause = this.cause;
+    this.cause = null;
     nesting++;
     try {
       this.run();
     } finally {
       nesting--;
       if (!nesting) limit = undefined;
-      depth = previous;
+      cause = previous;
+      watcher = previousWatcher;
+      destinations = previousDestinations;
     }
   }
 
