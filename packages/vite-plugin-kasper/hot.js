@@ -65,12 +65,56 @@ function compatible(a, b) {
     && (a === null) === (b === null);
 }
 
+// Do not evaluate application getters while inspecting component fields.
+function ownValue(object, key) {
+  return Object.getOwnPropertyDescriptor(object, key)?.value;
+}
+
+function exactSignal(value, K) {
+  return typeof value === "object" && value !== null && Object.getPrototypeOf(value) === K.Signal.prototype;
+}
+
 function copySignals(previous, next, K) {
-  for (const [key, input] of Object.entries(previous)) {
-    const output = next[key];
-    if (input?.constructor !== K.Signal || output?.constructor !== K.Signal) continue;
-    if (compatible(input.peek(), output.peek())) output.value = input.peek();
+  let borrowed;
+  for (const key of Object.keys(previous)) {
+    const input = ownValue(previous, key);
+    if (!exactSignal(input, K)) continue;
+    const output = ownValue(next, key);
+    if (!exactSignal(output, K) || input === output || !compatible(input.peek(), output.peek())) continue;
+    // Direct arguments and imports are owned outside the component.
+    // Only keyed children have framework-installed argument accessors.
+    if (!borrowed) {
+      const args = ownValue(next, "args") ?? {};
+      const keyed = bindings(next.ref)?.$kasperRefresh;
+      borrowed = new Set(Object.values(ownValue(next.constructor, "$imports") ?? {}));
+      for (const name of Object.keys(args)) borrowed.add(keyed ? args[name] : ownValue(args, name));
+    }
+    if (!borrowed.has(output)) output.value = input.peek();
   }
+}
+
+// Writing even an unchanged value to a pristine field can stop the browser
+// from reflecting future changes to its default. Restore only visible edits.
+function hasDraft(el) {
+  if (checkable(el)) return el.checked !== el.defaultChecked;
+  if (el instanceof HTMLSelectElement) {
+    if (el.multiple) return [...el.options].some(o => o.selected !== o.defaultSelected);
+    let selected = -1;
+    for (const option of el.options) {
+      // Last declared default wins, otherwise use the first enabled option.
+      if (option.defaultSelected || (selected < 0 && el.size <= 1 &&
+          !option.disabled && !option.closest("optgroup[disabled]"))) selected = option.index;
+    }
+    return el.selectedIndex !== selected;
+  }
+  if (el.value === el.defaultValue || el.type === "file") return false;
+  if (!(el instanceof HTMLInputElement)) return true;
+  // Native normalization (range, email, dates) can change a pristine value.
+  // A shallow clone keeps the dirty flag. Probe it without touching the field.
+  const copy = el.cloneNode(false);
+  copy.type = "text";
+  copy.defaultValue = copy.value ? "" : "x";
+  return copy.value !== copy.defaultValue;
 }
 
 function remember(host) {
@@ -80,6 +124,7 @@ function remember(host) {
     key: [el.tagName, el.type, el.name, el.id].join("/"),
     options: el.type === "select-multiple" ? [...el.options].map(o => [o.value, o.selected]) : null,
     value: el.value, checked: el.checked, active: el === document.activeElement,
+    dirty: hasDraft(el),
     start: el.selectionStart, end: el.selectionEnd,
   }));
   const scroll = [window.scrollX, window.scrollY];
@@ -99,7 +144,7 @@ function remember(host) {
     controls().forEach((el, i) => {
       const field = fields[i];
       if (!field || el.type === "file" || field.key !== [el.tagName, el.type, el.name, el.id].join("/")) return;
-      if (!controlled.has(el)) {
+      if (!controlled.has(el) && field.dirty) {
         // Assigning a scalar value to a multiple select clears other selections.
         if (checkable(el)) el.checked = field.checked;
         else if (field.options) {

@@ -13,12 +13,14 @@ const config = {
 const write = (file, data) => writeFileSync(resolve(root, file), data);
 const child = (text = "Add", step = 1, color = "red", initial = 0) =>
   `<template><button @on:click="add()">${text} {{format(count.value)}}</button><form><input name="scrollTop" @attr="{title: count.value}" />
-<select name="scrollTo" multiple @bind="choices"><option>a</option><option>b</option><option>c</option></select></form></template>
+<textarea>{{count.value}}</textarea>
+<select name="scrollTo" multiple @bind="selected"><option>a</option><option>b</option><option>c</option></select></form></template>
 <script>
 import { Component, signal } from 'kasper-js';
 import { format, choices } from './format.js';
 export class Child extends Component {
   count = signal(${initial});
+  selected = choices;
   add() { this.count.value += ${step}; }
   onDestroy() { window.disposals++; }
 }
@@ -63,6 +65,7 @@ try {
   await expectText("More 1");
   await page.locator("button").click();
   await expectText("More 4");
+  assert.equal(await page.locator("textarea").inputValue(), "4");
   assert.ok(await page.evaluate(() => window.original === document.querySelector("h1")));
   await save("Child.kasper", child().replace("add()", "count +"));
   await page.locator("vite-error-overlay").waitFor();
