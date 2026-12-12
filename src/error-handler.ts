@@ -23,12 +23,13 @@ export function handleError(error: unknown, phase: ErrorPhase, component?: any):
     }
   }
 
-  if (globalHandler) {
+  const handler = component?.transpiler?.onError ?? globalHandler;
+  if (handler) {
     try {
-      globalHandler(err, { component: component, phase: phase });
+      handler(err, { component: component, phase: phase });
       return;
     } catch {
-      // global handler threw, fall through
+      // handler threw, fall through
     }
   }
 

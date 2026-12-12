@@ -2,6 +2,7 @@ import { ComponentClass, ComponentRegistry } from "./component";
 import { RouteConfig } from "./router";
 import { Scope } from "./scope";
 import { KErrorCodeType } from "./types/error";
+import { type ErrorHandlerFn } from "./error-handler";
 import * as KNode from "./types/nodes";
 export declare class Transpiler implements KNode.KNodeVisitor<void> {
     private scanner;
@@ -12,8 +13,10 @@ export declare class Transpiler implements KNode.KNodeVisitor<void> {
     registry: ComponentRegistry;
     mode: "development" | "production";
     private isRendering;
+    readonly onError?: ErrorHandlerFn;
     constructor(options?: {
         registry: ComponentRegistry;
+        onError?: ErrorHandlerFn;
     });
     private renderComponentInstance;
     resolveNodes(tag: string): KNode.KNode[];

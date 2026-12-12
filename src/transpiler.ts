@@ -9,7 +9,7 @@ import { Boundary } from "./boundary";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, flushSync } from "./scheduler";
 import { KasperError, KErrorCode, KErrorCodeType } from "./types/error";
-import { handleError } from "./error-handler";
+import { handleError, type ErrorHandlerFn } from "./error-handler";
 import { isBatching } from "./scheduler";
 import * as KNode from "./types/nodes";
 
@@ -45,7 +45,10 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
   public mode: "development" | "production" = "development";
   private isRendering = false;
 
-  constructor(options?: { registry: ComponentRegistry }) {
+  readonly onError?: ErrorHandlerFn;
+
+  constructor(options?: { registry: ComponentRegistry; onError?: ErrorHandlerFn }) {
+    this.onError = options?.onError;
     this.registry["router"] = { component: Router };
     if (!options) return;
     if (options.registry) {

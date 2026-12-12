@@ -180,9 +180,10 @@ Separate @each and @if using a wrapping void element. Current builds also use th
 An exception in a template event handler, including a rejected promise returned
 by the handler, goes to the component's `onError(error, phase)` with phase
 `event`. If the component has no handler or its handler throws, Kasper tries
-the global handler registered by `App` and finally logs to the console.
-Reactive updates use `render` and signal watchers use `watcher`. Initial
-template failures can throw synchronously from `App`.
+the owning application's `App({ onError })` handler and finally logs to the
+console. Each app has its own handler. Reactive updates use `render` and
+`this.watch()` and `this.effect()` callbacks use `watcher`. Standalone watchers have no owning
+application. Initial template failures can throw synchronously from `App`.
 
 ```ts
 import { App, KasperError } from 'kasper-js';

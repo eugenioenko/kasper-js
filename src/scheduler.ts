@@ -11,6 +11,15 @@ let processed: Set<object> | undefined;
 let isScheduled = false;
 let batchingEnabled = true;
 
+function run(instance: Component, task: Task | "onChanges" | "onRender") {
+  try {
+    if (typeof task === "function") task();
+    else instance[task]?.();
+  } catch (error) {
+    handleError(error, "render", instance);
+  }
+}
+
 function flush() {
   // Delete each bucket before running it. A hook may enqueue another update
   // for this component, which must finish before nextTick resolves.
@@ -24,26 +33,22 @@ function flush() {
       if (count === 101) handleError(new Error("Recursive component update limit exceeded"), "render", instance);
       continue;
     }
+    updating = instance;
+    currentTasks = tasks;
+    processed = new Set();
     try {
-      updating = instance;
-      currentTasks = tasks;
-      processed = new Set();
-      try {
-        instance.onChanges?.();
-        for (const [binding, task] of tasks) {
-          if (instance.$abortController?.signal.aborted) break;
-          processed.add(binding);
-          task();
-        }
-      } finally {
-        updating = undefined;
-        currentTasks = undefined;
-        processed = undefined;
+      run(instance, "onChanges");
+      for (const [binding, task] of tasks) {
+        if (instance.$abortController?.signal.aborted) break;
+        processed.add(binding);
+        run(instance, task);
       }
-      if (!instance.$abortController?.signal.aborted) instance.onRender?.();
-    } catch (e) {
-      handleError(e, "render", instance);
+    } finally {
+      updating = undefined;
+      currentTasks = undefined;
+      processed = undefined;
     }
+    if (!instance.$abortController?.signal.aborted) run(instance, "onRender");
   }
   isScheduled = false;
 

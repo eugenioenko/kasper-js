@@ -1,5 +1,5 @@
 import { ComponentClass, ComponentRegistry } from "./component";
-import { ErrorHandlerFn } from "./error-handler";
+import type { ErrorHandlerFn } from "./error-handler";
 export declare function lazy(importer: () => Promise<Record<string, ComponentClass>>): {
     component: () => Promise<ComponentClass>;
     lazy: true;
