@@ -1,12 +1,16 @@
 import type { Component } from "./component";
-import { optionsChanged, controlValue, watchControl, syncControl } from "./controls";
+import { valueChanged, controlValue, watchControl } from "./controls";
+
+function set(element: HTMLElement, key: string, value: string | null) {
+  if (value == null) Element.prototype.removeAttribute.call(element, key);
+  else Element.prototype.setAttribute.call(element, key, value);
+}
 
 // A writer belongs to one mounted attribute. Keep the original markup
 // separate from the previous dynamic output so updates cannot accumulate.
 export function attributeWriter(element: HTMLElement, name: string, owner: Component) {
-  const { getAttribute, setAttribute, removeAttribute } = Element.prototype;
   const bases = name === "attr" ? new Map<string, string | null>() : undefined;
-  const style = name === "style" ? getAttribute.call(element, name) : null;
+  const style = name === "style" ? Element.prototype.getAttribute.call(element, name) : null;
   let selected: unknown;
   if ((name === "value" || bases) && element instanceof HTMLSelectElement) {
     watchControl(element, () => {
@@ -20,12 +24,12 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
     if (key === "style") {
       if (absent) value = base;
       else if (typeof value === "object") {
-        if (base == null) removeAttribute.call(element, key);
-        else setAttribute.call(element, key, base);
+        set(element, key, base);
+        const declaration = Reflect.get(HTMLElement.prototype, "style", element);
         for (const [property, css] of Object.entries(value)) {
           if (css == null || css === false) continue;
           const prop = property.startsWith("--") ? property : property.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
-          element.style.setProperty(prop, String(css));
+          declaration.setProperty(prop, String(css));
         }
         return;
       } else if (base) value = base + "; " + value;
@@ -40,14 +44,8 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
       controlValue(element, selected);
     }
     const text = value == null || value === false ? null : String(value);
-    if (getAttribute.call(element, key) !== text) {
-      if (text == null) removeAttribute.call(element, key);
-      else setAttribute.call(element, key, text);
-    }
-    if (key === "value") {
-      if (element instanceof HTMLOptionElement) optionsChanged(element, owner);
-      else if (element instanceof HTMLInputElement) syncControl(element);
-    }
+    if (Element.prototype.getAttribute.call(element, key) !== text) set(element, key, text);
+    if (key === "value") valueChanged(element, owner);
   }
 
   return (value: unknown) => {
@@ -73,7 +71,7 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
     }
     for (const [key, next] of Object.entries(attrs)) {
       if (/^on/i.test(key)) continue;
-      if (!bases.has(key)) bases.set(key, getAttribute.call(element, key));
+      if (!bases.has(key)) bases.set(key, Element.prototype.getAttribute.call(element, key));
       write(key, next, bases.get(key));
     }
   };

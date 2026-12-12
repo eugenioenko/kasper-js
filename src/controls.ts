@@ -9,6 +9,11 @@ export function syncControl(element: Node) {
   updates.get(element)?.();
 }
 
+export function valueChanged(element: Element, owner: Component) {
+  if (element instanceof HTMLOptionElement) optionsChanged(element, owner);
+  else if (element instanceof HTMLInputElement) syncControl(element);
+}
+
 export function watchControl(element: Node, sync: () => void, fallback = false) {
   if (fallback && updates.has(element)) return;
   updates.set(element, sync);

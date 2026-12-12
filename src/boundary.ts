@@ -1,7 +1,7 @@
 import type { Component } from "./component";
 import { syncMount, isPending } from "./scheduler";
 import { isQueued } from "./signal";
-import { detach, destroyNode, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
+import { detach, destroyNode, nextSibling, trackEffect, type Binding, type BoundNode } from "./dom-lifecycle";
 
 // Structural directives render into a range between comments, while
 // ordinary children render into a DOM node.
@@ -63,7 +63,7 @@ export class Boundary {
       const nodes = this.nodes();
       const parent = this.parent;
       for (const child of nodes) destroyNode(child);
-      for (const child of nodes) if (child.parentNode === parent) detach(child);
+      for (const child of nodes) detach(child, parent);
     });
   }
 
@@ -72,7 +72,7 @@ export class Boundary {
     let current = this.start.nextSibling;
     while (current && current !== this.end) {
       result.push(current);
-      current = current.nextSibling;
+      current = nextSibling(current);
     }
     return result;
   }

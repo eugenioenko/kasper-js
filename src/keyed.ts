@@ -1,6 +1,6 @@
 import { syncMount } from "./scheduler";
 import { Boundary } from "./boundary";
-import { removeNode, refreshNode, refreshChildren } from "./dom-lifecycle";
+import { nextSibling, parentNode, parentMethods, removeNode, refreshNode, refreshChildren } from "./dom-lifecycle";
 import type { Scope } from "./scope";
 
 // The nearest reusable row or conditional owns retries of lazy descendants.
@@ -9,8 +9,9 @@ export type Row = ReuseOwner & { scope: Scope; content: Node | Boundary };
 
 // Native moves preserve live input focus and iframe state on reorder.
 function move(parent: Node, node: Node, before: Node) {
-  if (node.parentNode === parent && "moveBefore" in parent && typeof parent.moveBefore === "function") {
-    parent.moveBefore(node, before);
+  const moveBefore = parentMethods(parent).moveBefore;
+  if (parentNode(node) === parent && typeof moveBefore === "function") {
+    moveBefore.call(parent, node, before);
   } else Node.prototype.insertBefore.call(parent, node, before);
 }
 
@@ -35,7 +36,7 @@ export function reconcile(
     for (const [key, row] of mounted) {
       if (boundary.disposed) return;
       // A rejected lazy mount can remove a host between list updates.
-      if (row.failed || !pending.has(key) || (!(row.content instanceof Boundary) && !row.content.parentNode)) {
+      if (row.failed || !pending.has(key) || (!(row.content instanceof Boundary) && !parentNode(row.content))) {
         mounted.delete(key);
         remove(row.content);
       }
@@ -71,7 +72,7 @@ export function reconcile(
     if (boundary.disposed) return;
 
     const content = row.content;
-    const before = cursor.nextSibling;
+    const before = nextSibling(cursor);
     if (content instanceof Boundary) {
       if (before !== content.start) {
         for (const node of [content.start, ...content.nodes(), content.end]) {
