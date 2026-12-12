@@ -12,10 +12,12 @@ function set(element: HTMLElement, key: string, value: string | null) {
 export function attributeWriter(element: HTMLElement, name: string, owner: Component) {
   const bases = name === "attr" ? new Map<string, string | null>() : undefined;
   const style = name === "style" ? Element.prototype.getAttribute.call(element, name) : null;
+  // A missing override releases the selection. An explicit nullish
+  // value still controls the select and targets the empty string.
   let selected: unknown;
   if ((name === "value" || bases) && element instanceof HTMLSelectElement) {
     watchControl(element, () => {
-      if (!bases || bases.has("value")) controlValue(element, selected);
+      if (selected != null) controlValue(element, selected);
     }, !!bases);
   }
 
@@ -38,14 +40,13 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
     }
 
     if (key === "checked" && element instanceof HTMLInputElement) element.checked = value != null;
-    if (key === "value" && (element instanceof HTMLInputElement ||
-        element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)) {
-      selected = value == null ? "" : value;
-      controlValue(element, selected);
+    if (key === "value") {
+      selected = value ?? "";
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) controlValue(element, selected);
     }
     const text = value == null ? null : String(value);
     if (Element.prototype.getAttribute.call(element, key) !== text) set(element, key, text);
-    if (key === "value") valueChanged(element, owner);
+    if (key === "value" || key === "multiple") valueChanged(element, owner);
   }
 
   return (value: unknown) => {
@@ -56,6 +57,7 @@ export function attributeWriter(element: HTMLElement, name: string, owner: Compo
         write(key, base);
         bases.delete(key);
         if (key === "value" && base == null) {
+          selected = null;
           if (element instanceof HTMLTextAreaElement) element.value = element.defaultValue;
           if (element instanceof HTMLSelectElement) {
             element.selectedIndex = -1;

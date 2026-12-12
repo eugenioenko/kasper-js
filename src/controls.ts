@@ -10,8 +10,8 @@ export function syncControl(element: Node) {
 }
 
 export function valueChanged(element: Element, owner: Component) {
-  if (element instanceof HTMLOptionElement) optionsChanged(element, owner);
-  else if (element instanceof HTMLInputElement) syncControl(element);
+  if (element instanceof HTMLInputElement) syncControl(element);
+  else optionsChanged(element, owner);
 }
 
 export function watchControl(element: Node, sync: () => void, fallback = false) {
@@ -26,10 +26,11 @@ export const selection = new WeakSet<Node>();
 
 // Reapply the model once the option list, labels and values have settled.
 // Initial mounting already sets the value after rendering children.
-export function optionsChanged(parent: Node, instance: Component) {
-  if (syncMount || !selection.has(parent) || !instance) return;
+export function optionsChanged(parent: Node, instance?: Component) {
+  if (!selection.has(parent) || (instance && syncMount)) return;
   const select = Element.prototype.closest.call(parent, "select");
-  if (updates.has(select)) queueCommit(instance, select, () => syncControl(select));
+  if (!instance) syncControl(select);
+  else if (updates.has(select)) queueCommit(instance, select, () => syncControl(select));
 }
 
 export function controlValue(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: unknown) {
@@ -38,17 +39,15 @@ export function controlValue(element: HTMLInputElement | HTMLTextAreaElement | H
     for (const option of Array.from(element.options)) option.selected = selected.has(option.value);
   } else {
     const next = String(value ?? "");
-    if ((element instanceof HTMLSelectElement || element.value !== next) &&
-        !(element instanceof HTMLInputElement && element.type === "file" && next)) {
-      element.value = next;
-    }
+    if (element.type === "file" && next) return;
+    if (element instanceof HTMLSelectElement || element.value !== next) element.value = next;
   }
 }
 
 export function bindControl(element: Node, read: () => unknown, observe: (fn: () => void) => () => void) {
   const input = element instanceof HTMLInputElement;
   const select = element instanceof HTMLSelectElement;
-  if ((!input && !select && !(element instanceof HTMLTextAreaElement)) || (input && element.type === "file")) {
+  if ((!input && !select && !(element instanceof HTMLTextAreaElement)) || element.type === "file") {
     throw new Error("@bind requires a non-file input, textarea or select");
   }
   let target: Signal<any>;
@@ -59,7 +58,7 @@ export function bindControl(element: Node, read: () => unknown, observe: (fn: ()
     else if (input && element.type === "radio") element.checked = element.value === String(value);
     else if (!composing) controlValue(element, select && element.multiple && !Array.isArray(value) ? [] : value);
   };
-  const stop = observe(() => {
+  trackEffect(element, observe(() => {
     // A failed expression must not leave a stale or non-signal write target.
     target = undefined;
     const next = read();
@@ -68,8 +67,7 @@ export function bindControl(element: Node, read: () => unknown, observe: (fn: ()
     }
     target = next;
     sync(target.value);
-  });
-  trackEffect(element, stop);
+  }));
   if (select || (input && element.type === "radio")) {
     watchControl(element, () => { if (target) sync(target.peek()); });
   }

@@ -1,3 +1,4 @@
+import { optionsChanged } from "./controls";
 import type { Transpiler } from "./transpiler";
 import { type BoundNode, mounts, retiring, destroyChildren, bindingsFor, replaceChildren, destroyInstance } from "./dom-lifecycle";
 
@@ -23,6 +24,9 @@ export function clear(renderer: Transpiler | undefined, container: Element, sign
     if (renderer) renderer.destroy(container);
     else destroyChildren(container);
   }
-  if (owned()) replaceChildren(container);
+  if (owned()) {
+    replaceChildren(container);
+    optionsChanged(container);
+  }
   return owned();
 }

@@ -67,6 +67,27 @@ it("binds boolean, radio, numeric and dynamic select controls", async () => {
   expect(amount.value).toBeNull();
 });
 
+it("reapplies selection when an option remounts or the mode changes", async () => {
+  let child: Label;
+  class Label extends Component {
+    static template = "{{label}}";
+    label = "before";
+    onMount() { child = this; }
+  }
+  const root = document.createElement("div");
+  const choice = signal<string | string[]>("after"), many = signal(false);
+  transpile('<select @multiple="many.value" @bind="choice"><option><x-label/></option><option>b</option></select>',
+    { choice, many }, root, { "x-label": { component: Label } });
+  child.label = "after";
+  child.render();
+  const select = root.querySelector("select")!;
+  expect(select.value).toBe("after");
+  many.value = true;
+  choice.value = ["after", "b"];
+  await nextTick();
+  expect(select.selectedOptions).toHaveLength(2);
+});
+
 it("rejects read-only targets and stops writes until a binding is valid again", () => {
   const root = document.createElement("div"), onError = vi.fn();
   const outside = { value: "unchanged" }, name = signal("first");
