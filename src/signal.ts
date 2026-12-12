@@ -19,6 +19,9 @@ export function isQueued(run?: Subscriber) {
   return run?.cause !== undefined;
 }
 
+// The first tracked read always installs a private list. Bindings that
+// read only plain values never need to allocate a dependency array.
+const emptyDependencies: Signal<any>[] = [];
 let activeEffect: Subscriber | undefined;
 
 // A structural render may be canceled. Leave the current binding's
@@ -107,6 +110,13 @@ function dispatch(run: Subscriber) {
   }
 }
 
+// Pop a single entry so repeated updates can reuse the array storage.
+// Larger batches release all entries together.
+function clearQueue(queue: Listener[]) {
+  if (queue.length === 1) queue.pop();
+  else if (queue.length) queue.length = 0;
+}
+
 function flush() {
   if (batchDepth || flushing) return;
   flushing = true;
@@ -125,7 +135,8 @@ function flush() {
   } finally {
     cause = null;
     watcher = destinations = runs = blocked = undefined;
-    effects.length = notifications.length = 0;
+    clearQueue(effects);
+    clearQueue(notifications);
     activeEffect = parent;
     flushing = false;
   }
@@ -146,13 +157,35 @@ export interface SignalOptions {
   signal?: AbortSignal;
 }
 
+function enqueue(sub: Subscriber, index: number, markOnly: boolean, source: Write | null) {
+  // During evaluation only the already-read prefix is live. This also
+  // applies when a nested observer is running on behalf of its parent.
+  if (index >= sub.cursor) return;
+  const item = sub.derived;
+  if (markOnly) {
+    if (!item || item.marked === generation) return;
+  } else {
+    if (isQueued(sub)) return;
+    sub.cause = source;
+  }
+  if (item) {
+    item.marked = generation;
+    computedQueue.push(item);
+  } else effects.push(sub);
+}
+
 export class Signal<T> {
   protected _value: T;
-  private subscribers: Map<Subscriber, number> | undefined = undefined;
+  private subscribers: Subscriber | Map<Subscriber, number> | undefined = undefined;
   private watchers?: Set<Watcher<T>>;
 
   constructor(initialValue: T) {
     this._value = initialValue;
+  }
+
+  private index(observer: Subscriber) {
+    const subs = this.subscribers;
+    return typeof subs === "function" ? (subs === observer ? 0 : undefined) : subs?.get(observer);
   }
 
   protected track() {
@@ -161,7 +194,7 @@ export class Signal<T> {
     // Most runs read the same signals in order. Keep that prefix subscribed
     // and only replace the tail when a branch changes.
     if (observer.deps[observer.cursor] !== this) {
-      const index = this.subscribers?.get(observer);
+      const index = this.index(observer);
       if (index !== undefined && index < observer.cursor) return;
       // A single dependency is common. Start with one slot and reuse the
       // same array when later runs change the first dependency.
@@ -170,7 +203,14 @@ export class Signal<T> {
         trim(observer, observer.cursor);
         observer.deps.push(this);
       }
-      (this.subscribers ??= new Map()).set(observer, observer.cursor);
+      // A lone subscriber reading its first dependency needs no index map.
+      const subs = this.subscribers;
+      if (!subs && !observer.cursor) this.subscribers = observer;
+      else {
+        const map = subs instanceof Map ? subs : new Map<Subscriber, number>();
+        if (typeof subs === "function") map.set(subs, 0);
+        this.subscribers = map.set(observer, observer.cursor);
+      }
     }
     observer.cursor++;
   }
@@ -181,23 +221,10 @@ export class Signal<T> {
   }
 
   protected notify(markOnly = false, source = cause) {
-    if (!this.subscribers) return;
-    for (const [sub, index] of this.subscribers) {
-      // During evaluation only the already-read prefix is live. This also
-      // applies when a nested observer is running on behalf of its parent.
-      if (index >= sub.cursor) continue;
-      const item = sub.derived;
-      if (markOnly) {
-        if (!item || item.marked === generation) continue;
-      } else {
-        if (isQueued(sub)) continue;
-        sub.cause = source;
-      }
-      if (item) {
-        item.marked = generation;
-        computedQueue.push(item);
-      } else effects.push(sub);
-    }
+    const subs = this.subscribers;
+    if (!subs) return;
+    if (typeof subs === "function") enqueue(subs, 0, markOnly, source);
+    else for (const [sub, index] of subs) enqueue(sub, index, markOnly, source);
   }
 
   set value(newValue: T) {
@@ -208,7 +235,7 @@ export class Signal<T> {
       }
       let source = cause;
       if (this.writable) {
-        if (activeEffect?.derived && (this.subscribers?.get(activeEffect) ?? Infinity) < activeEffect.cursor) {
+        if (activeEffect?.derived && (this.index(activeEffect) ?? Infinity) < activeEffect.cursor) {
           throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
         }
         source = traceWrite(this);
@@ -253,7 +280,8 @@ export class Signal<T> {
   }
 
   unsubscribe(fn: Listener) {
-    if (this.subscribers?.delete(fn) && !this.subscribers.size) this.subscribers = undefined;
+    const subs = this.subscribers;
+    if (typeof subs === "function" ? subs === fn : subs?.delete(fn) && !subs.size) this.subscribers = undefined;
   }
 
   get writable(): boolean { return true; }
@@ -437,7 +465,7 @@ export function observe(fn: Listener, abort?: AbortSignal, derived?: ComputedSig
       trim(observer, observer.cursor);
     }
   };
-  observer.deps = [];
+  observer.deps = emptyDependencies;
   observer.derived = derived;
   if (derived) derived.run = observer;
   const stop = () => {

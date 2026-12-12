@@ -22,6 +22,8 @@ export declare class Transpiler implements KNode.KNodeVisitor<void, RenderParent
     transpile(nodes: KNode.KNode[], entity: any, container: Element): Node;
     visitElementKNode(node: KNode.Element, parent?: Node): void;
     visitTextKNode(node: KNode.Text, parent?: Node): void;
+    private bindText;
+    private updateText;
     visitAttributeKNode(node: KNode.Attribute, parent?: Node): void;
     visitCommentKNode(_node: KNode.Comment, _parent?: Node): void;
     private renderIn;

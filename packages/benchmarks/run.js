@@ -1,3 +1,4 @@
+import { openTable } from "./page.mjs";
 import { chromium } from "playwright";
 import { cpus, platform } from "node:os";
 import { createHash } from "node:crypto";
@@ -32,7 +33,6 @@ if ([args.quick, args.full, args.smoke].filter(Boolean).length > 1 ||
 }
 const samples = args.smoke ? 1 : args.quick ? 3 : args.full ? 30 : 10;
 const file = path => new URL(path, import.meta.url);
-const scenario = readFileSync(file("scenario.js"), "utf8");
 const scripts = {};
 const runs = {};
 for (const name of chosen) {
@@ -42,25 +42,8 @@ for (const name of chosen) {
 }
 
 async function measure(browser, script) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  const errors = [];
-  page.on("pageerror", e => errors.push(e.message));
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+  const { page, errors } = await openTable(browser, script);
   try {
-    // An isolated synthetic origin gives high resolution timers without a network request.
-    await page.route("https://bench.test/", route => route.fulfill({
-      contentType: "text/html", headers: {
-        "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "require-corp",
-      },
-      body: `<!doctype html><style>
-        body { margin: 0; font: 14px sans-serif } kasper-app { display: block }
-        table { width: 100%; table-layout: fixed; border-spacing: 0 } td { padding: 4px }
-      </style><div id="root"></div>`,
-    }));
-    await page.goto("https://bench.test/");
-    await page.addScriptTag({ content: script });
-    await page.addScriptTag({ content: scenario });
     const cdp = await page.context().newCDPSession(page);
     async function heap() {
       await cdp.send("HeapProfiler.collectGarbage");

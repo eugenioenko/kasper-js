@@ -1,4 +1,4 @@
-import { interpolationEnd } from "./interpolation";
+import { interpolationEnd, scanInterpolations } from "./interpolation";
 import * as Expr from "./types/expressions";
 import { Scanner } from "./scanner";
 import { ExpressionParser as Parser } from "./expression-parser";
@@ -47,16 +47,20 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     const receiver = this.receiver(expr);
     if (receiver === skipped || (receiver == null && expr.type === TokenType.QuestionDot)) return skipped;
     if (ref) ref.receiver = receiver;
-    return receiver[this.evaluate(expr.key)];
+    return receiver[this.memberKey(expr.key)];
+  }
+
+  protected memberKey(key: Expr.Expr) {
+    return this.evaluate(key);
   }
 
   // Resolve before evaluating a computed key so optional access can skip it.
   private receiver(expr: Expr.Get | Expr.Set) {
-    const object = expr.entity instanceof Expr.Variable ? this.raw(expr.entity) : this.chain(expr.entity);
-    return this.read(object, expr.key);
+    return this.read(this.chain(expr.entity), expr.key);
   }
 
   private chain(expr: Expr.Expr, ref?: { receiver?: any }): any {
+    if (expr instanceof Expr.Variable) return this.raw(expr);
     let value;
     if (expr instanceof Expr.Get) {
       value = this.member(expr, ref);
@@ -73,9 +77,17 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   private invoke({ callee: target, args, optional }: Pick<Expr.Call, "callee" | "args" | "optional">, initial?: any[]) {
-    const ref: { receiver?: any } = {};
+    const ref: { receiver: unknown } = { receiver: undefined };
     const fn = this.read(this.chain(target, ref));
     if (fn === skipped || (optional && fn == null)) return skipped;
+    // Fixed argument lists can go straight to apply. Pipelines prepend a
+    // value, and even an invalid callee must evaluate its arguments first.
+    if (!initial && typeof fn === "function") {
+      if (!args.length) return Reflect.apply(fn, ref.receiver, []);
+      if (args.length === 1 && !(args[0] instanceof Expr.Spread)) {
+        return Reflect.apply(fn, ref.receiver, [this.evaluate(args[0])]);
+      }
+    }
     const values = this.values(args, initial);
     if (typeof fn !== "function") {
       const name = target instanceof Expr.Variable ? target.name.lexeme : undefined;
@@ -201,17 +213,11 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   protected static interpolate(text: string, resolve: (source: string, offset: number) => string, literal = false) {
-    // In `${{name}}` the dollar is a currency prefix on a legacy placeholder.
-    const open = literal ? /\{\{|\$\{(?!\{)/g : /\{\{/g;
-    let result = "", cursor = 0;
-    while (open.test(text)) {
-      const start = open.lastIndex;
-      const end = interpolationEnd(text, start);
-      if (end === start) continue;
-      result += text.slice(cursor, start - 2) + resolve(text.slice(start, end), start);
-      cursor = open.lastIndex = end + (text[start - 2] === "$" ? 1 : 2);
-    }
-    return result + text.slice(cursor);
+    let result = "";
+    const tail = scanInterpolations(text, literal, (before, source, start) => {
+      result += before + resolve(source, start);
+    });
+    return result + tail;
   }
 
   protected interpolateTemplate(text: string, literal = false): string {
@@ -377,10 +383,13 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 }
 
+const cacheLimit = 512;
+type Syntax = Expr.Expr[] | { parts: (string | Expr.Expr)[]; literal: boolean };
+
 // The renderer reuses syntax trees across scopes. Standalone interpreters
 // can record results on those trees, so only cache in this implementation.
 export class TemplateInterpreter extends Interpreter {
-  private expressions = new Map<string, Expr.Expr[]>();
+  private syntax = new Map<string, Syntax>();
 
   constructor() { super(false); }
 
@@ -390,6 +399,12 @@ export class TemplateInterpreter extends Interpreter {
 
   protected raw(expr: Expr.Expr) {
     return expr.accept(this);
+  }
+
+  // Dotted template properties have a fixed string key. Computed keys
+  // still evaluate in scope, only after the optional receiver check.
+  protected memberKey(key: Expr.Expr) {
+    return key instanceof Expr.Key ? key.name.literal : this.evaluate(key);
   }
 
   protected read(value: any, key?: Expr.Expr): any {
@@ -412,11 +427,11 @@ export class TemplateInterpreter extends Interpreter {
   protected templateParse(source: string, each = false) {
     // Use the source directly on hot reads. Only foreach produces an Each
     // root, so the same text in the other grammar still gets validated.
-    const cached = this.expressions.get(source);
-    if (cached && (cached[0] instanceof Expr.Each) === each) return cached;
+    const cached = this.syntax.get(source);
+    if (Array.isArray(cached) && (cached[0] instanceof Expr.Each) === each) return cached;
     const expressions = super.templateParse(source, each);
-    if (this.expressions.size >= 512) this.expressions.delete(this.expressions.keys().next().value!);
-    this.expressions.set(source, expressions);
+    if (this.syntax.size >= cacheLimit) this.syntax.delete(this.syntax.keys().next().value!);
+    this.syntax.set(source, expressions);
     return expressions;
   }
 
@@ -436,7 +451,59 @@ export class TemplateInterpreter extends Interpreter {
     }
   }
 
-  public render(text: string) {
-    return this.interpolateTemplate(text);
+  // Rows share syntax, never values. A single interpolation needs neither
+  // a new delimiter scan nor an intermediate string on subsequent reads.
+  private placeholders = new WeakMap<object, { text: string; expression: Expr.Expr }>();
+
+  public render(node: { value: string }) {
+    const text = node.value;
+    const cached = this.placeholders.get(node);
+    if (cached?.text === text) return String(this.evaluate(cached.expression));
+    if (text.length > 4 && text.startsWith("{{") && interpolationEnd(text, 2) === text.length - 2) {
+      const expressions = this.templateParse(text.slice(2, -2));
+      if (expressions.length === 1) {
+        this.placeholders.set(node, { text: text, expression: expressions[0] });
+        return String(this.evaluate(expressions[0]));
+      }
+    }
+    return this.mixed(text, false);
+  }
+
+  public visitTemplateExpr(expr: Expr.Template) {
+    return this.mixed(expr.value, true);
+  }
+
+  private mixed(text: string, literal: boolean) {
+    const cached = this.syntax.get(text);
+    if (cached && !Array.isArray(cached) && cached.literal === literal) {
+      let result = "";
+      for (const part of cached.parts) result += typeof part === "string" ? part : String(this.evaluate(part));
+      return result;
+    }
+    // Mixed text is optional. Once full, leave the space for expressions
+    // instead of evicting them for every new label.
+    if (this.syntax.size >= cacheLimit) return this.interpolateTemplate(text, literal);
+    return this.prepare(text, literal);
+  }
+
+  private prepare(text: string, literal: boolean) {
+    // Record syntax while evaluating from left to right. A later parse
+    // error must not prevent earlier expressions from running.
+    const parts: (string | Expr.Expr)[] = [];
+    let value = "";
+    const tail = scanInterpolations(text, literal, (before, source) => {
+      if (before) parts.push(before);
+      value += before;
+      for (const expr of this.templateParse(source)) {
+        parts.push(expr);
+        value += String(this.evaluate(expr));
+      }
+    });
+    // Parsing the expressions may itself have filled the cache.
+    if (parts.length && this.syntax.size < cacheLimit) {
+      if (tail) parts.push(tail);
+      this.syntax.set(text, { parts: parts, literal: literal });
+    }
+    return value + tail;
   }
 }

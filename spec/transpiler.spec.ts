@@ -38,16 +38,19 @@ describe("Transpiler", () => {
       const container = makeContainer(), parser = new TemplateParser();
       const renderer = new Transpiler();
       const visit = vi.spyOn(renderer, "visitElementKNode");
-      const nodes = parser.parse('<div title="old"/>') as Element[];
-      expect(renderer.transpile(nodes, {}, container)).toBe(container);
+      const nodes = parser.parse('<div title="{{first}}"/>') as Element[];
+      expect(renderer.transpile(nodes, { first: "old" }, container)).toBe(container);
       const attr = nodes[0].attributes[0] as Attribute;
+      attr.value = "{{second}}";
+      renderer.transpile(nodes, { second: "edited" }, container);
+      expect(container.firstElementChild?.getAttribute("title")).toBe("edited");
       attr.name = "@if";
       attr.value = "false";
       renderer.transpile(nodes, {}, container);
       expect(container.querySelector("div")).toBeNull();
       attr.value = "true";
       renderer.transpile(nodes, {}, container);
-      expect(visit).toHaveBeenCalledTimes(2);
+      expect(visit).toHaveBeenCalledTimes(3);
       expect(container.firstElementChild?.hasAttribute("title")).toBe(false);
     });
   });
@@ -80,6 +83,17 @@ describe("Transpiler", () => {
       n.value = 3;
       await nextTick();
       expect(el.textContent).toBe("2 }} < 4 hi 3${n}");
+    });
+
+    it("reuses mixed syntax across rows without sharing values or literal delimiter rules", async () => {
+      const first = signal("A"), second = signal("B");
+      const el = transpile(
+        '<i @each="n of rows"><b>${n} {{n}}</b>|{{`${n} {{n}}`}}</i>', { rows: [first, second] }
+      );
+      expect(el.textContent).toBe("${n} A|A A${n} B|B B");
+      first.value = "C";
+      await nextTick();
+      expect(el.textContent).toBe("${n} C|C C${n} B|B B");
     });
 
     it("handles multiline interpolation", () => {
@@ -516,6 +530,45 @@ describe("Transpiler", () => {
       expect(reordered[0]).toBe(li3);
       expect(reordered[1]).toBe(li1);
       expect(reordered[2]).toBe(li2);
+    });
+
+    it("supersedes a pending text write when onChanges restores the displayed value", async () => {
+      const name = signal("A"), rows = [name];
+      const el = transpile('<b @each="n of rows" @key="1">{{n}}</b>', {
+        rows, onChanges() { name.value = "A"; },
+      });
+      name.value = "B";
+      await nextTick();
+      expect(el.textContent).toBe("A");
+    });
+
+    it("installs repeated native children in order and retires their listeners", async () => {
+      const rows = signal([1, 2]), pick = vi.fn();
+      const el = transpile(
+        '<li @each="r of rows" @key="r"><b>{{count($ref)}}</b><button @on:click="pick(r)">go</button></li>',
+        { rows, pick, count: (b: HTMLElement) => b.parentElement.childElementCount },
+      );
+      expect(el.textContent).toBe("1go1go");
+      const [first, second] = el.querySelectorAll("button");
+      rows.value = [2, 3];
+      await nextTick();
+      first.click();
+      second.click();
+      expect(pick.mock.calls).toEqual([[2]]);
+    });
+
+    it("refreshes mutable keyed rows in order and switches signal dependencies", async () => {
+      const old = signal("A"), item = { label: "one", name: old }, list = signal([item]);
+      const el = transpile('<li @each="r of list" @key="1" @title="r.label">{{r.label}}<b>{{r.name}}</b></li>', { list });
+      item.label = "two";
+      item.name = signal("B");
+      list.value = [item];
+      await nextTick();
+      expect([el.querySelector("li")!.title, el.textContent]).toEqual(["two", "twoB"]);
+      item.name.value = "C";
+      old.value = "stale";
+      await nextTick();
+      expect(el.textContent).toBe("twoC");
     });
 
     it("calls onDestroy only for removed keys", async () => {

@@ -1,3 +1,4 @@
+import { rowTemplate } from "./row-template";
 import { descriptor } from "./utils";
 import { claim, clear } from "./mount";
 import { abortOwner } from "./abort";
@@ -10,12 +11,12 @@ import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scope, LocalScope, keyedArgs } from "./scope";
 import { attributeWriter } from "./attributes";
 import { bindControl, selection, optionsChanged, syncControl, valueChanged } from "./controls";
-import { effect, retainDependencies, untracked } from "./signal";
+import { observe, retainDependencies, untracked } from "./signal";
 import { parseComponent, mountLazy } from "./lazy";
-import { reconcile, type ReuseOwner, type Row } from "./keyed";
+import { reconcile, trackRowBinding, useDOMRefresh, type ReuseOwner, type Row } from "./keyed";
 import { append, Boundary, type RenderParent } from "./boundary";
 import { bindings, captureSlots } from "./template-bindings";
-import { queueUpdate, inMount, syncMount, updating } from "./scheduler";
+import { queueUpdate, inMount, syncMount, updating, isPending } from "./scheduler";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 import { observeResult, handleError, type ErrorHandlerFn } from "./error-handler";
@@ -143,7 +144,11 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
   // Capture scope and branch for queued effects and direct keyed refreshes.
   // Passing a template node installs an effect with source diagnostics.
-  private binding(node: KNode.KNode | undefined, fn: () => void): () => void {
+  // Pass the target alongside the existing diagnostic node so repeated
+  // text bindings can share one callback instead of closing over both.
+  private binding<N extends KNode.KNode, T = void>(
+    node: N, fn: (node: N, target: T) => void, target?: T,
+  ): () => void {
     const scope = this.interpreter.scope;
     const mount = syncMount;
     const branch = this.branch;
@@ -153,7 +158,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       if (syncMount && syncMount !== mount) return inMount(refresh, null);
       if (node && branch?.boundary.blocker) return retainDependencies();
       try {
-        this.renderIn(scope, branch, fn);
+        this.renderIn(scope, branch, fn, node, target);
       } catch (cause) {
         const instance = scope.get("$instance");
         const error = node ? bindingError(cause, instance, node, this.mode) : cause;
@@ -162,7 +167,10 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
         untracked(() => handleError(error, "render", instance));
       }
     };
-    return node ? effect(refresh) : refresh;
+    if (!node) return refresh;
+    const stop = observe(refresh);
+    trackRowBinding(branch, stop);
+    return stop;
   }
 
   public transpile(
@@ -194,21 +202,35 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   public visitTextKNode(node: KNode.Text, parent?: Node): void;
   public visitTextKNode(node: KNode.Text, parent?: RenderParent): void {
     const dynamic = node.value.includes("{{");
-    const text = document.createTextNode(dynamic ? "" : node.value);
-    if (!insert(parent, text) || !dynamic) return;
-    const boundary = this.branch?.boundary;
-    const stop = this.binding(node, () => {
-      const newValue = this.interpreter.render(node.value);
-      const instance = this.interpreter.scope.get("$instance");
-      queueUpdate(instance, () => {
-        if (!disposed(text) && !boundary?.blocker && text.data !== newValue) {
-          text.data = newValue;
-          optionsChanged(text.parentNode, instance);
-        }
-      }, text);
-    });
-    trackEffect(text, stop);
+    if (disposed(parent)) return;
+    const text: Text & BoundNode = document.createTextNode(dynamic ? "" : node.value);
+    append(parent, text);
+    if (!dynamic || text.$kasperEffects === null) return;
+    this.bindText(node, text);
   }
+
+  private bindText(node: KNode.Text, text: Text & BoundNode) {
+    const stop = this.binding(node, this.updateText, text);
+    // Text cannot have named form controls and owns only this binding.
+    // Evaluation itself can unmount the text before the disposer is ready.
+    if (text.$kasperEffects === null) stop();
+    else text.$kasperEffects = [stop];
+  }
+
+  private updateText = (node: KNode.Text, text: Text & BoundNode) => {
+    const boundary = this.branch?.boundary;
+    const newValue = this.interpreter.render(node);
+    const instance = this.interpreter.scope.get("$instance");
+    // Structural refresh must re-read mutable rows, but unchanged text
+    // needs no new commit. Always supersede an earlier pending write.
+    if (updating && updating === instance && text.data === newValue && !isPending(instance, text)) return;
+    queueUpdate(instance, () => {
+      if (text.$kasperEffects !== null && !boundary?.blocker && text.data !== newValue) {
+        text.data = newValue;
+        optionsChanged(text.parentNode, instance);
+      }
+    }, text);
+  };
 
   public visitAttributeKNode(node: KNode.Attribute, parent?: Node): void {
     if (!parent) return;
@@ -219,7 +241,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     }
     // Attributes can be replaced independently of their element.
     trackEffect(element, this.binding(node, () => {
-      Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node.value));
+      Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node));
       if (node.name === "value") valueChanged(element, this.interpreter.scope.get("$instance"));
     }));
   }
@@ -230,13 +252,16 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
   // Slot contents have the caller's lexical scope but belong to the branch
   // that rendered them. Carry both through nested structural updates.
-  private renderIn<T>(scope: Scope, branch: ReuseOwner | undefined, render: () => T): T {
+  private renderIn<T, N = void, V = void>(
+    scope: Scope, branch: ReuseOwner | undefined,
+    render: (node: N, target: V) => T, node?: N, target?: V,
+  ): T {
     const previous = this.interpreter.scope;
     const enclosing = this.branch;
     this.interpreter.scope = scope;
     this.branch = branch;
     try {
-      return render();
+      return render(node, target);
     } finally {
       this.branch = enclosing;
       this.interpreter.scope = previous;
@@ -304,8 +329,6 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const mounted = keyAttr && new Map<unknown, Row>();
 
     const branch = { boundary: boundary };
-    const render = (scope: Scope, target: Boundary, owner = branch) =>
-      this.renderIn(scope, owner, () => this.createElement(node, target));
 
     boundary.track(this.binding(each, () => {
       try {
@@ -333,6 +356,20 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           } else items.push(item);
         }
         queueStructure(boundary, () => {
+          // Build once on demand. Pure reorders need no template, and edits
+          // to public nodes between list updates must affect new rows.
+          let template: ReturnType<typeof rowTemplate> | null;
+          const render = (scope: Scope, target: Boundary, owner = branch) =>
+            this.renderIn(scope, owner, () => {
+              if (template === undefined) {
+                const repeated = (pending?.size ?? items.length) > 1;
+                template = repeated && !selection.has(boundary.parent) && this.constructor === Transpiler
+                  ? rowTemplate(node, this, this.interpreter, this.bindText.bind(this), boundary.owner?.$abortController?.signal)
+                  : null;
+              }
+              return template && !boundary.owner?.$abortController?.signal.aborted
+                ? template(target) : this.createElement(node, target);
+            });
           if (pending) return reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
           boundary.clear();
           for (const item of items) {
@@ -363,6 +400,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
 
         const attrs = bindings(el, this);
         const attr = attrs.structures[0];
+        if (attr || attrs.directives["@let"]) useDOMRefresh(this.branch);
         if (attr?.name.startsWith("@else")) {
           this.error(KErrorCode.MISPLACED_CONDITIONAL, { name: attr.name.slice(1) }, el.name);
         }
@@ -441,6 +479,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const restoreScope = this.interpreter.scope;
     try {
       const attrs = bindings(node);
+      if (node.name === "slot" || attrs.directives["@bind"] || node.name.includes("-")) useDOMRefresh(this.branch);
       if (node.name === "slot") {
         // Project in the caller's lexical scope. The same finally block
         // restores our scope for slots, elements and components.
@@ -467,6 +506,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       // Compare against an empty registry without reading a lazy component getter.
       const candidate = this.registry[node.name];
       if (candidate && candidate !== ({} as ComponentRegistry)[node.name]) {
+        useDOMRefresh(this.branch);
         const argsAttr = attrs.args;
         const args = untracked(() => this.createComponentArgs(argsAttr));
         const slots = captureSlots(node.children);

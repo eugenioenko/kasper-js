@@ -12,6 +12,7 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     protected read(value: any, _key?: Expr.Expr): any;
     protected raw(expr: Expr.Expr): any;
     private member;
+    protected memberKey(key: Expr.Expr): any;
     private receiver;
     private chain;
     private invoke;
@@ -55,10 +56,11 @@ export declare class Interpreter implements Expr.ExprVisitor<any> {
     visitDebugExpr(expr: Expr.Void): any;
 }
 export declare class TemplateInterpreter extends Interpreter {
-    private expressions;
+    private syntax;
     constructor();
     evaluate(expr: Expr.Expr): any;
     protected raw(expr: Expr.Expr): any;
+    protected memberKey(key: Expr.Expr): any;
     protected read(value: any, key?: Expr.Expr): any;
     protected destination(object: any, key: PropertyKey): {
         object: any;
@@ -66,5 +68,11 @@ export declare class TemplateInterpreter extends Interpreter {
     };
     protected templateParse(source: string, each?: boolean): Expr.Expr[];
     execute(source: string, scope?: Scope, mode?: "each" | "reference", observe?: (value: unknown) => void): any;
-    render(text: string): string;
+    private placeholders;
+    render(node: {
+        value: string;
+    }): string;
+    visitTemplateExpr(expr: Expr.Template): string;
+    private mixed;
+    private prepare;
 }

@@ -3,9 +3,31 @@ import { Boundary } from "./boundary";
 import { nextSibling, parentNode, parentMethods, removeNode, refreshNode, refreshChildren } from "./dom-lifecycle";
 import type { Scope } from "./scope";
 
+type RowBinding = { run: () => void; nextInRow?: RowBinding };
+
 // The nearest reusable row or conditional owns retries of lazy descendants.
-export type ReuseOwner = { boundary: Boundary; failed?: boolean };
+export type ReuseOwner = {
+  boundary: Boundary;
+  failed?: boolean;
+  // null starts an empty list. An absent list uses the live DOM.
+  first?: RowBinding | null;
+  last?: RowBinding;
+};
 export type Row = ReuseOwner & { scope: Scope; content: Node | Boundary };
+
+// Plain rows have a fixed binding order. Link the existing disposers in
+// that order so a refresh needs neither a DOM walk nor another array.
+export function trackRowBinding(owner: ReuseOwner | undefined, stop: RowBinding) {
+  if (owner?.first === undefined) return;
+  if (owner.last) owner.last.nextInRow = stop;
+  else owner.first = stop;
+  owner.last = stop;
+}
+
+// Nested structures and components own their own refresh order and lifetime.
+export function useDOMRefresh(owner?: ReuseOwner) {
+  if (owner) owner.first = owner.last = undefined;
+}
 
 // Native moves preserve live input focus and iframe state on reorder.
 function move(parent: Node, node: Node, before: Node) {
@@ -48,15 +70,18 @@ export function reconcile(
   for (const [key, scope] of pending) {
     if (boundary.disposed) return;
     let row = mounted.get(key);
+    const reused = !!row;
     if (row) {
       Object.assign(row.scope.values, scope.values);
       const content = row.content;
-      if (content instanceof Boundary) refreshChildren(content.start.nextSibling, content.end);
+      if (row.first !== undefined) {
+        for (let stop = row.first; stop; stop = stop.nextInRow) stop.run();
+      } else if (content instanceof Boundary) refreshChildren(content.start.nextSibling, content.end);
       else refreshNode(content);
     } else {
       const target = grouped ? new Boundary(boundary, "row") : boundary;
       try {
-        row = { scope: scope, content: target, boundary: boundary };
+        row = { scope: scope, content: target, boundary: boundary, first: grouped ? undefined : null, last: undefined };
         const node = render(scope, target, row);
         if (!grouped) row.content = node;
         mounted.set(key, row);
@@ -81,7 +106,12 @@ export function reconcile(
       }
       cursor = content.end;
     } else {
-      if (before !== content) move(boundary.parent, content, before);
+      // One displaced row may precede an otherwise correctly ordered run.
+      // Leave the run in place and move that row when its key is visited.
+      // New rows must still be inserted before stable siblings.
+      if (before !== content && !(reused && before && before !== boundary.end && nextSibling(before) === content)) {
+        move(boundary.parent, content, before);
+      }
       cursor = content;
     }
   }

@@ -2,7 +2,7 @@ import { interpolationEnd } from "./interpolation";
 import * as KErrorCode from "./types/codes";
 import { KasperError, KErrorCodeType } from "./types/error";
 import * as Node from "./types/nodes";
-import { SelfClosingTags, WhiteSpaces } from "./types/token";
+import { SelfClosingTags } from "./types/token";
 
 export class TemplateParser {
   public current: number;
@@ -31,10 +31,12 @@ function match(cursor: TemplateParser, text: string): boolean {
   return true;
 }
 
-function advance(cursor: TemplateParser, closing?: string | string[]): void {
-  if (eof(cursor)) {
-    error(cursor, KErrorCode.UNEXPECTED_EOF, { eofError: `Expected closing ${closing}` });
-  }
+function unexpectedEnd(cursor: TemplateParser, closing?: string | string[]): never {
+  return error(cursor, KErrorCode.UNEXPECTED_EOF, { eofError: `Expected closing ${closing}` });
+}
+
+function advance(cursor: TemplateParser, closing?: string): void {
+  if (eof(cursor)) unexpectedEnd(cursor, closing);
   if (cursor.source[cursor.current] === "\n") {
     cursor.line += 1;
     cursor.col = 0;
@@ -138,12 +140,12 @@ function decodeEntities(text: string): string {
     .replace(/&amp;/g, "&"); // must be last to avoid double-decoding
 }
 
-function isSpace(cursor: TemplateParser) {
-  return (WhiteSpaces as readonly string[]).includes(cursor.source[cursor.current]);
+function isSpace(c: string) {
+  return c === " " || c === "\n" || c === "\t" || c === "\r";
 }
 
 function whitespace(cursor: TemplateParser): void {
-  while (isSpace(cursor)) advance(cursor);
+  while (isSpace(cursor.source[cursor.current])) advance(cursor);
 }
 
 // The first delimiter varies by context. All identifiers end at > or />.
@@ -153,12 +155,18 @@ type Delimiters = ["/", ">"] | ["=", ">", "/>"] | [">", "/>"];
 function identifier(cursor: TemplateParser, ...closing: Delimiters): string {
   whitespace(cursor);
   const start = cursor.current;
-  while (!isSpace(cursor)) {
-    const c = cursor.source[cursor.current];
-    if (c === ">" || c === closing[0] || (c === "/" && check(cursor, "/>"))) break;
-    advance(cursor, closing);
+  // Names cannot span lines. Advance the column once for the entire name.
+  const source = cursor.source;
+  let end = start;
+  while (end < source.length) {
+    const c = source[end];
+    if (isSpace(c) || c === ">" || c === closing[0] || (c === "/" && source[end + 1] === ">")) break;
+    end++;
   }
-  const name = cursor.source.slice(start, cursor.current).trim();
+  cursor.current = end;
+  cursor.col += end - start;
+  if (end === source.length) unexpectedEnd(cursor, closing);
+  const name = source.slice(start, end).trim();
   whitespace(cursor);
   return name;
 }

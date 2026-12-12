@@ -24,6 +24,7 @@ export declare class Signal<T> {
     private subscribers;
     private watchers?;
     constructor(initialValue: T);
+    private index;
     protected track(): void;
     get value(): T;
     protected notify(markOnly?: boolean, source?: Write): void;

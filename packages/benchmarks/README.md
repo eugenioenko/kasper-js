@@ -1,6 +1,8 @@
 # Employee table benchmark
 
-[Median times](#results) · [Relative speed](#speed-relative-to-react--higher-is-better) · [Raw trials](./results.json) · [Implementations](./table/)
+[Median times](#results) · [Relative speed](#speed-relative-to-react--higher-is-better) · [Raw trials](./results.json) · [Implementations](./table/) · [Latest Kasper changes and RAM](./round-two/) · [First rendering pass](./round-one/)
+
+See the [Kasper core benchmarks](./core/) for isolated scanner, parser, visitor, scope, template, signal and DOM measurements.
 
 Each framework renders the same keyed employee table with an ID, name, team and working Select button in every row. **React is the baseline.** Relative speed is React's median time divided by the other implementation's median time for that operation. A result of 2× means half the elapsed time. Ratios use unrounded times.
 
@@ -21,6 +23,19 @@ pnpm bench --full --save                # refresh these tables and results.json
 ```
 
 Rebuild Kasper after editing the runtime. Normal runs print Markdown and leave the committed results alone. A filtered run without React omits the relative table. PR CI runs only a Kasper correctness check, including 500 sequential updates. It has no timing gate.
+
+## Kasper process memory on Linux
+
+Run `pnpm bench:memory` after building. To compare two production bundles in alternating order, use
+
+```sh
+git show 4f016ba:dist/kasper.min.js > /tmp/kasper-before.js
+pnpm bench:memory --before /tmp/kasper-before.js --samples 10 --output memory.json
+```
+
+Each trial starts a fresh Chromium instance. After two animation frames and forced garbage collection at each checkpoint, the runner reads proportional set size (PSS) from Linux `/proc`. PSS apportions shared resident pages across processes. The total covers all processes Chromium reports, including the renderer. These are absolute snapshots in MiB. They include Chromium itself and can vary with the machine and other processes.
+
+The checkpoints cover an empty page with scripts loaded, 1,000 rows, an empty table host after five additional mount/unmount cycles, 10,000 rows and the final empty host. Allocators can hold freed pages for reuse. Use the separate heap readings alongside these snapshots when investigating retention.
 
 ## Reading the numbers
 
@@ -46,61 +61,61 @@ Chromium 151.0.7922.34 · linux · AMD Ryzen 7 6800H with Radeon Graphics · Nod
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| First mount, 1,000 | 15.69 | 19.26 | 14.85 | 10.68 | 23.61 |
-| First contentful paint, 1,000 | 75.56 | 89.93 | 73.69 | 69.01 | 83.78 |
-| Remount, 1,000 | 10.38 | 11.66 | 7.89 | 4.89 | 20.28 |
-| Mount, 10,000 | 81.31 | 105.08 | 74.69 | 48.03 | 167.32 |
-| Change one name | 0.487 | 0.036 | 0.034 | 0.011 | 0.021 |
-| Change every tenth name | 0.880 | 0.840 | 1.44 | 0.205 | 0.295 |
-| Change all names | 3.72 | 5.37 | 1.57 | 1.41 | 2.13 |
-| Append 1,000 | 10.74 | 11.19 | 8.06 | 6.68 | 28.46 |
-| Swap two | 3.92 | 1.06 | 0.498 | 0.238 | 7.65 |
-| Reverse | 2.32 | 1.56 | 40.16 | 1.07 | 6.36 |
-| Remove one | 1.58 | 0.335 | 0.280 | 0.090 | 5.30 |
-| Clear remaining 999 | 2.97 | 1.86 | 0.595 | 0.565 | 5.62 |
-| Mount and unmount, 1,000 | 10.42 | 12.46 | 8.12 | 5.02 | 24.27 |
+| First mount, 1,000 | 15.48 | 18.93 | 15.13 | 10.82 | 16.96 |
+| First contentful paint, 1,000 | 75.48 | 90.87 | 73.42 | 68.81 | 77.52 |
+| Remount, 1,000 | 10.62 | 11.67 | 7.94 | 4.98 | 13.98 |
+| Mount, 10,000 | 82.26 | 105.75 | 74.43 | 47.79 | 111.19 |
+| Change one name | 0.484 | 0.035 | 0.035 | 0.011 | 0.020 |
+| Change every tenth name | 0.882 | 0.812 | 1.49 | 0.200 | 0.265 |
+| Change all names | 3.70 | 5.22 | 1.58 | 1.42 | 3.08 |
+| Append 1,000 | 11.10 | 11.24 | 8.00 | 6.62 | 16.74 |
+| Swap two | 3.87 | 1.06 | 0.512 | 0.235 | 2.11 |
+| Reverse | 2.32 | 1.61 | 40.13 | 1.06 | 3.13 |
+| Remove one | 1.55 | 0.335 | 0.285 | 0.090 | 2.36 |
+| Clear remaining 999 | 3.17 | 1.90 | 0.593 | 0.560 | 3.09 |
+| Mount and unmount, 1,000 | 10.59 | 12.35 | 8.06 | 5.09 | 15.02 |
 
 ### Speed relative to React · higher is better
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| First mount, 1,000 | 1.00× | 0.81× | 1.06× | 1.47× | 0.66× |
-| First contentful paint, 1,000 | 1.00× | 0.84× | 1.03× | 1.09× | 0.90× |
-| Remount, 1,000 | 1.00× | 0.89× | 1.32× | 2.12× | 0.51× |
-| Mount, 10,000 | 1.00× | 0.77× | 1.09× | 1.69× | 0.49× |
-| Change one name | 1.00× | 13.64× | 14.34× | 43.33× | 22.94× |
-| Change every tenth name | 1.00× | 1.05× | 0.61× | 4.29× | 2.98× |
-| Change all names | 1.00× | 0.69× | 2.37× | 2.63× | 1.75× |
-| Append 1,000 | 1.00× | 0.96× | 1.33× | 1.61× | 0.38× |
-| Swap two | 1.00× | 3.70× | 7.88× | 16.51× | 0.51× |
-| Reverse | 1.00× | 1.49× | 0.06× | 2.18× | 0.37× |
-| Remove one | 1.00× | 4.70× | 5.63× | 17.50× | 0.30× |
-| Clear remaining 999 | 1.00× | 1.60× | 5.00× | 5.27× | 0.53× |
-| Mount and unmount, 1,000 | 1.00× | 0.84× | 1.28× | 2.08× | 0.43× |
+| First mount, 1,000 | 1.00× | 0.82× | 1.02× | 1.43× | 0.91× |
+| First contentful paint, 1,000 | 1.00× | 0.83× | 1.03× | 1.10× | 0.97× |
+| Remount, 1,000 | 1.00× | 0.91× | 1.34× | 2.13× | 0.76× |
+| Mount, 10,000 | 1.00× | 0.78× | 1.11× | 1.72× | 0.74× |
+| Change one name | 1.00× | 13.94× | 13.74× | 43.04× | 24.21× |
+| Change every tenth name | 1.00× | 1.09× | 0.59× | 4.41× | 3.33× |
+| Change all names | 1.00× | 0.71× | 2.35× | 2.60× | 1.20× |
+| Append 1,000 | 1.00× | 0.99× | 1.39× | 1.68× | 0.66× |
+| Swap two | 1.00× | 3.64× | 7.54× | 16.45× | 1.83× |
+| Reverse | 1.00× | 1.44× | 0.06× | 2.19× | 0.74× |
+| Remove one | 1.00× | 4.63× | 5.45× | 17.25× | 0.66× |
+| Clear remaining 999 | 1.00× | 1.67× | 5.35× | 5.66× | 1.03× |
+| Mount and unmount, 1,000 | 1.00× | 0.86× | 1.31× | 2.08× | 0.70× |
 
 ### p95 time in ms · lower is better
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| First mount, 1,000 | 19.51 | 21.95 | 16.80 | 11.43 | 27.31 |
-| First contentful paint, 1,000 | 83.27 | 99.89 | 80.68 | 83.77 | 88.64 |
-| Remount, 1,000 | 11.30 | 13.25 | 9.42 | 5.49 | 23.73 |
-| Mount, 10,000 | 87.89 | 111.13 | 79.32 | 50.80 | 179.45 |
-| Change one name | 0.542 | 0.043 | 0.043 | 0.019 | 0.129 |
-| Change every tenth name | 1.52 | 1.00 | 1.79 | 0.250 | 1.25 |
-| Change all names | 4.23 | 6.74 | 1.84 | 1.87 | 2.80 |
-| Append 1,000 | 12.74 | 12.65 | 9.86 | 7.59 | 30.42 |
-| Swap two | 4.53 | 1.39 | 0.600 | 0.265 | 9.37 |
-| Reverse | 3.39 | 2.33 | 43.95 | 1.28 | 8.37 |
-| Remove one | 1.84 | 0.535 | 0.415 | 0.135 | 6.62 |
-| Clear remaining 999 | 5.04 | 2.18 | 0.920 | 1.07 | 6.59 |
-| Mount and unmount, 1,000 | 11.06 | 13.16 | 8.72 | 5.28 | 26.65 |
+| First mount, 1,000 | 19.29 | 21.13 | 17.13 | 11.50 | 21.74 |
+| First contentful paint, 1,000 | 81.63 | 97.59 | 81.20 | 72.97 | 85.29 |
+| Remount, 1,000 | 11.77 | 13.52 | 8.71 | 5.55 | 16.25 |
+| Mount, 10,000 | 86.24 | 109.05 | 85.25 | 49.79 | 116.02 |
+| Change one name | 0.575 | 0.052 | 0.045 | 0.017 | 0.026 |
+| Change every tenth name | 1.24 | 1.03 | 1.92 | 0.220 | 0.400 |
+| Change all names | 4.78 | 6.07 | 2.03 | 1.63 | 3.51 |
+| Append 1,000 | 12.90 | 12.39 | 9.55 | 7.48 | 18.28 |
+| Swap two | 4.55 | 1.19 | 0.590 | 0.270 | 3.21 |
+| Reverse | 3.99 | 2.10 | 42.15 | 1.15 | 5.00 |
+| Remove one | 1.86 | 0.410 | 0.315 | 0.110 | 3.84 |
+| Clear remaining 999 | 3.79 | 2.10 | 0.720 | 0.825 | 4.00 |
+| Mount and unmount, 1,000 | 11.23 | 13.82 | 8.79 | 5.34 | 16.14 |
 
 ### Bundle and JavaScript heap
 
 | Operation | React | Vue | Svelte | Solid | Kasper |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Package version | 19.3.1 | 3.5.47 | 5.60.2 | 1.9.21 | 0.3.25 |
-| Fixture JS, gzip KiB | 67.74 | 25.50 | 23.82 | 6.05 | 19.28 |
-| Mounted heap delta, KiB | 1790.89 | 2626.29 | 1566.46 | 1238.20 | 1884.24 |
-| Heap change after five cycles, KiB | 60.67 | 21.33 | 43.48 | 38.34 | 36.66 |
+| Fixture JS, gzip KiB | 67.74 | 25.50 | 23.82 | 6.05 | 20.57 |
+| Mounted heap delta, KiB | 1790.89 | 2625.54 | 1566.49 | 1238.20 | 1584.40 |
+| Heap change after five cycles, KiB | 60.68 | 21.81 | 43.51 | 38.34 | 52.49 |

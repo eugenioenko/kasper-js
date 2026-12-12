@@ -979,6 +979,11 @@ describe("Advanced Reactivity & Lifecycle Edge Cases", () => {
     const divs = container.querySelectorAll("div");
     const firstNode = divs[0];
     const lastNode = divs[2];
+    const moved: Node[] = [];
+    const observer = new MutationObserver(records => {
+      for (const record of records) moved.push(...Array.from(record.addedNodes));
+    });
+    observer.observe(container, { childList: true });
 
     // Swap
     list.value = [
@@ -989,6 +994,8 @@ describe("Advanced Reactivity & Lifecycle Edge Cases", () => {
 
     await nextTick();
 
+    observer.disconnect();
+    expect(moved).not.toContain(divs[1]);
     const newDivs = container.querySelectorAll("div");
     expect(newDivs[0].textContent).toBe("last");
     expect(newDivs[2].textContent).toBe("first");

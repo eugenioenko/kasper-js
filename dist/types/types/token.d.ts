@@ -18,6 +18,5 @@ export declare class Token {
     constructor(type: TokenType, lexeme: string, literal: any, line: number, col: number);
     toString(): string;
 }
-export declare const WhiteSpaces: readonly [" ", "\n", "\t", "\r"];
 export declare const SelfClosingTags: string[];
 export {};

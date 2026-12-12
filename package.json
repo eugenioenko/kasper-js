@@ -24,6 +24,8 @@
     "test": "vitest run",
     "test:browser": "node spec/browser.cjs",
     "bench": "node packages/benchmarks/run.js",
+    "bench:core": "node packages/benchmarks/core/run.mjs",
+    "bench:memory": "node packages/benchmarks/memory.mjs",
     "test:watch": "vitest",
     "sandbox": "pnpm --filter project-sandbox dev",
     "demo": "pnpm --filter create-kasper-app --filter sandbox dev",
