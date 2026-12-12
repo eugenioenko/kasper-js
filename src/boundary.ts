@@ -3,12 +3,12 @@ export class Boundary {
   disposed = false;
   readonly end: Comment;
 
-  constructor(parent: Node, label: string = "boundary") {
+  constructor(parent: Node | Boundary, label: string = "boundary") {
     this.start = document.createComment(`${label}-start`);
     this.end = document.createComment(`${label}-end`);
-    if ((parent as any).insert && typeof (parent as any).insert === "function") {
-      (parent as any).insert(this.start);
-      (parent as any).insert(this.end);
+    if (parent instanceof Boundary) {
+      parent.insert(this.start);
+      parent.insert(this.end);
     } else {
       parent.appendChild(this.start);
       parent.appendChild(this.end);

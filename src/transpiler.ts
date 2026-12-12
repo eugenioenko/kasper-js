@@ -1,4 +1,4 @@
-import { type BoundNode, trackEffect, trackBoundary, refreshNode, destroyInstance, destroyNode } from "./dom-lifecycle";
+import { type BoundNode, trackEffect, trackBoundary, destroyInstance, destroyNode } from "./dom-lifecycle";
 import type { Component, ComponentClass, ComponentRegistry } from "./component";
 import { ExpressionParser } from "./expression-parser";
 import { Interpreter } from "./interpreter";
@@ -6,6 +6,7 @@ import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scanner } from "./scanner";
 import { Scope } from "./scope";
 import { effect, Signal, untracked } from "./signal";
+import { reconcile, type Row } from "./keyed";
 import { Boundary } from "./boundary";
 import { TemplateParser } from "./template-parser";
 import { queueUpdate, flushSync } from "./scheduler";
@@ -376,153 +377,63 @@ export class Transpiler implements KNode.KNodeVisitor<void> {
       }
     };
 
-    trackBoundary(boundary, this.scopedEffect(expressions[0][1], run));
+    trackBoundary(boundary, () => this.scopedEffect(expressions[0][1], run));
   }
 
   private doEach(each: KNode.Attribute, node: KNode.Element, parent: Node) {
     const keyAttr = this.findAttr(node, ["@key"]);
-    if (keyAttr) {
-      this.doEachKeyed(each, node, parent, keyAttr);
-    } else {
-      this.doEachUnkeyed(each, node, parent);
-    }
-  }
-
-  private doEachUnkeyed(each: KNode.Attribute, node: KNode.Element, parent: Node) {
     const boundary = new Boundary(parent, "each");
     const originalScope = this.interpreter.scope;
+    const instance = originalScope.get("$instance");
+    const mounted = keyAttr && new Map<unknown, Row>();
 
-    const run = () => {
-      const [name, key, iterable] = this.interpreter.evaluate(
-        this.parseExpressions(each.value, true)[0]
-      );
-      const instance = this.interpreter.scope.get("$instance");
-
-      const task = () => {
-        if (boundary.disposed) return;
-        boundary.nodes().forEach((n) => destroyNode(n));
-        boundary.clear();
-
-        let index = 0;
-        for (const item of iterable) {
-          if (boundary.disposed) break;
-          const scopeValues: any = { [name]: item };
-          if (key) scopeValues[key] = index;
-
-          this.interpreter.scope = new Scope(originalScope, scopeValues);
-          this.createElement(node, boundary as any);
-          index += 1;
-        }
-        this.interpreter.scope = originalScope;
-      };
-
-      if (instance) {
-        queueUpdate(instance, task, boundary);
-      } else {
-        task();
+    const render = (scope: Scope, target: Boundary) => {
+      const previous = this.interpreter.scope;
+      this.interpreter.scope = scope;
+      try {
+        return this.createElement(node, target as unknown as Node);
+      } finally {
+        this.interpreter.scope = previous;
       }
     };
 
-    trackBoundary(boundary, this.scopedEffect(each, run));
-  }
-
-  private doEachKeyed(each: KNode.Attribute, node: KNode.Element, parent: Node, keyAttr: KNode.Attribute) {
-    const boundary = new Boundary(parent, "each");
-    const originalScope = this.interpreter.scope;
-    const keyedNodes = new Map<any, Node>();
-
-    const run = () => {
-      const [name, indexKey, iterable] = this.interpreter.evaluate(
-        this.parseExpressions(each.value, true)[0]
-      );
-      const instance = this.interpreter.scope.get("$instance");
-
-      // Compute new items and their keys immediately
-      const newItems: Array<{ item: any; idx: number; key: any }> = [];
-      const seenKeys = new Set();
+    trackBoundary(boundary, () => this.scopedEffect(each, () => {
+      const [name, indexKey, iterable] = this.interpreter.evaluate(this.parseExpressions(each.value, true)[0]);
       let index = 0;
-      for (const item of iterable) {
-        const scopeValues: any = { [name]: item };
-        if (indexKey) scopeValues[indexKey] = index;
-        this.interpreter.scope = new Scope(originalScope, scopeValues);
-        const key = this.execute(keyAttr.value);
-
-        if (this.mode === "development" && seenKeys.has(key)) {
-          console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Keys must be unique to ensure correct reconciliation.`);
-        }
-        seenKeys.add(key);
-
-        newItems.push({ item: item, idx: index, key: key });
-        index++;
-      }
-
-      const task = () => {
-        if (boundary.disposed) return;
-        // Destroy nodes whose keys are no longer present
-        const newKeySet = new Set(newItems.map((i) => i.key));
-        for (const [key, domNode] of keyedNodes) {
-          if (!newKeySet.has(key)) {
-            destroyNode(domNode);
-            domNode.parentNode?.removeChild(domNode);
-            keyedNodes.delete(key);
-          }
-        }
-
-        // Insert/reuse nodes in new order using a cursor to avoid unnecessary moves
-        const parent = (boundary as any).end.parentNode as Node;
-        let lastInserted: Node = (boundary as any).start;
-
-        for (const { item, idx, key } of newItems) {
-          if (boundary.disposed) break;
-          const scopeValues: any = { [name]: item };
-          if (indexKey) scopeValues[indexKey] = idx;
-          this.interpreter.scope = new Scope(originalScope, scopeValues);
-
-          if (keyedNodes.has(key)) {
-            const domNode = keyedNodes.get(key)!;
-
-            // Only move the node if it's not already in the correct position
-            if (lastInserted.nextSibling !== domNode) {
-              parent.insertBefore(domNode, lastInserted.nextSibling);
-            }
-            lastInserted = domNode;
-
-            // Update scope and trigger re-render of nested structural directives
-            const nodeScope = (domNode as BoundNode).$kasperScope;
-            if (nodeScope) {
-              nodeScope.set(name, item);
-              if (indexKey) nodeScope.set(indexKey, idx);
-
-              // If it has its own render logic (nested each/if), trigger it recursively
-              refreshNode(domNode);
-            }
-          } else {
-            const created = this.createElement(node, boundary as any);
-            if (created) {
-              // createElement inserts before end; move to correct position if needed
-              if (lastInserted.nextSibling !== created) {
-                parent.insertBefore(created, lastInserted.nextSibling);
-              }
-              lastInserted = created;
-              keyedNodes.set(key, created);
-              // Store the scope on the DOM node so we can update it later
-              (created as BoundNode).$kasperScope = this.interpreter.scope;
-            }
-          }
-        }
-        this.interpreter.scope = originalScope;
+      const rowScope = (item: unknown) => {
+        const scope = new Scope(originalScope, { [name]: item });
+        if (indexKey) scope.set(indexKey, index++);
+        return scope;
       };
 
-      if (instance) {
-        queueUpdate(instance, task, boundary);
+      // Evaluate keys while the loop effect is active so signal reads are tracked.
+      let task: () => void;
+      if (keyAttr) {
+        const pending = new Map<unknown, Scope>();
+        for (const item of iterable) {
+          const scope = rowScope(item);
+          const key = this.execute(keyAttr.value, scope);
+          if (this.mode === "development" && pending.has(key)) {
+            console.warn(`[Kasper] Duplicate key detected in @each: "${key}". Keys must be unique to ensure correct reconciliation.`);
+          }
+          pending.set(key, scope);
+        }
+        task = () => reconcile(boundary, mounted, pending, node.name === "void" || node.name === "slot", render);
       } else {
-        task();
+        task = () => {
+          if (boundary.disposed) return;
+          boundary.nodes().forEach(destroyNode);
+          boundary.clear();
+          for (const item of iterable) {
+            if (boundary.disposed) break;
+            render(rowScope(item), boundary);
+          }
+        };
       }
-    };
-
-    trackBoundary(boundary, this.scopedEffect(each, run));
+      if (instance) queueUpdate(instance, task, boundary);
+      else task();
+    }));
   }
-
 
   private createSiblings(nodes: KNode.KNode[], parent?: Node): void {
     let current = 0;

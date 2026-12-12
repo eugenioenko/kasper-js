@@ -37,40 +37,23 @@ function transpile(
 }
 
 describe("Nested Reactivity (Kanban Case)", () => {
-  it("fails to update inner loop when re-assigning outer signal with shallow clone", async () => {
-    const data = signal([
-      { 
-        id: "c1", 
-        title: "Col 1", 
-        tasks: [
-          { id: "t1", text: "task 1" },
-          { id: "t2", text: "task 2" }
-        ] 
-      }
-    ]);
-
-    const source = "<div @each='col of data.value' @key='col.id' class='column'> <span @each='task of col.tasks' @key='task.id' class='task'>{{ task.text }}</span> </div>";
-
-    const container = makeContainer();
-    transpile(source, { data }, container);
-
-    expect(container.querySelectorAll(".task")).toHaveLength(2);
-    expect(container.textContent).toContain("task 1");
-    expect(container.textContent).toContain("task 2");
-
-    // REPRODUCTION:
-    const cols = [...data.value];
-    cols[0].tasks = cols[0].tasks.filter(t => t.id !== "t1");
-    data.value = cols;
-
+  it("moves keyed groups together and refreshes their nested loops", async () => {
+    const first = { id: "a", tasks: [1, 2] }, second = { id: "b", tasks: [3] };
+    const rows = signal([first, second]);
+    const root = transpile(
+      '<void @each="row of rows.value" @key="row.id"><b>{{row.id}}</b><i @each="t of row.tasks" @key="t">{{t}}</i></void>',
+      { rows }
+    );
+    const before = root.querySelector("b");
+    expect(root.textContent).toBe("a12b3");
+    first.tasks = [2];
+    rows.value = [second, first];
     await nextTick();
-
-    // EXPECTATION: Should have only 1 task now.
-    // If the bug exists, this will still be 2 because the re-used DOM node
-    // for 'col' is still using the old reference to the 'tasks' array.
-    expect(container.querySelectorAll(".task")).toHaveLength(1);
-    expect(container.textContent).not.toContain("task 1");
-    expect(container.textContent).toContain("task 2");
+    expect(root.textContent).toBe("b3a2");
+    expect(root.querySelectorAll("b")[1]).toBe(before);
+    rows.value = [first];
+    await nextTick();
+    expect(root.textContent).toBe("a2");
   });
 
   it("@if inside a keyed @each child component evaluates in the correct scope after list update", async () => {
@@ -109,4 +92,19 @@ describe("Nested Reactivity (Kanban Case)", () => {
     expect(container.textContent).toContain("second");
     expect(container.textContent).toContain("third");
   });
+});
+
+it("stops creating rows when the first mount tears down the list", () => {
+  const root = document.createElement("div");
+  const mounted: number[] = [];
+  class Row extends Component {
+    onMount() {
+      mounted.push(this.args.id);
+      renderer.destroy(root);
+    }
+  }
+  const renderer = makeTranspiler({ "x-row": { component: Row } });
+  const nodes = new TemplateParser().parse('<x-row @each="n of [1,2]" @key="n" @:id="n"/>');
+  renderer.transpile(nodes, {}, root);
+  expect(mounted).toEqual([1]);
 });
