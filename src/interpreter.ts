@@ -12,6 +12,11 @@ import { KasperError, KErrorCodeType } from "./types/error";
 const skipped = Symbol();
 const unwrap = (value: any) => value === skipped ? undefined : value;
 
+function record(enabled: boolean, expr: Expr.Expr, result: any) {
+  if (enabled) expr.result = result;
+  return result;
+}
+
 export class Interpreter implements Expr.ExprVisitor<any> {
   public scope = new Scope();
   private scanner = new Scanner();
@@ -39,18 +44,18 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     if (expr instanceof Expr.Get) {
       value = this.member(expr, ref);
     } else if (expr instanceof Expr.Call) {
-      value = this.invoke(expr.callee, expr.args, expr.optional);
+      value = this.invoke(expr);
     } else if (ref && expr instanceof Expr.Grouping) {
       // Parentheses end optional chaining but preserve a method receiver.
       value = unwrap(this.chain(expr.expression, ref));
     } else {
       return this.evaluate(expr);
     }
-    if (this.recordResults) expr.result = unwrap(value);
+    record(this.recordResults, expr, unwrap(value));
     return value;
   }
 
-  private invoke(target: Expr.Expr, args: Expr.Expr[], optional: boolean, initial: any[] = []) {
+  private invoke({ callee: target, args, optional }: Pick<Expr.Call, "callee" | "args" | "optional">, initial?: any[]) {
     const ref: { receiver?: any } = {};
     const fn = this.chain(target, ref);
     if (fn === skipped || (optional && fn == null)) return skipped;
@@ -65,9 +70,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   public visitPipelineExpr(expr: Expr.Pipeline): any {
     const args = [this.evaluate(expr.left)];
     const right = expr.right;
-    return unwrap(right instanceof Expr.Call
-      ? this.invoke(right.callee, right.args, right.optional, args)
-      : this.invoke(right, [], false, args));
+    return unwrap(this.invoke(right instanceof Expr.Call ? right : { callee: right, args: [], optional: false }, args));
   }
 
   public visitArrowFunctionExpr(expr: Expr.ArrowFunction): any {
@@ -117,11 +120,8 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     // expression. An independent RHS must still evaluate its own operands.
     if (rhs instanceof Expr.Binary && rhs.left instanceof Expr.Get &&
         rhs.left.entity === expr.entity && rhs.left.key === expr.key) {
-      const left = entity[key];
-      if (this.recordResults) rhs.left.result = left;
-      const value = this.binary(rhs, left);
-      if (this.recordResults) rhs.result = value;
-      return entity[key] = value;
+      const left = record(this.recordResults, rhs.left, entity[key]);
+      return entity[key] = record(this.recordResults, rhs, this.binary(rhs, left));
     }
     return entity[key] = this.evaluate(rhs);
   }
@@ -133,8 +133,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
     } else if (target instanceof Expr.Get) {
       receiver = this.evaluate(target.entity);
       key = this.evaluate(target.key);
-      value = receiver[key];
-      if (this.recordResults) target.result = value;
+      value = record(this.recordResults, target, receiver[key]);
     } else if (prefix) {
       return this.error(KErrorCode.INVALID_PREFIX_RVALUE, { right: target }, target.line);
     } else {
@@ -262,17 +261,12 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitTernaryExpr(expr: Expr.Ternary): any {
-    return this.evaluate(expr.condition)
-      ? this.evaluate(expr.thenExpr)
-      : this.evaluate(expr.elseExpr);
+    return this.evaluate(this.evaluate(expr.condition) ? expr.thenExpr : expr.elseExpr);
   }
 
   public visitNullCoalescingExpr(expr: Expr.NullCoalescing): any {
     const left = this.evaluate(expr.left);
-    if (left == null) {
-      return this.evaluate(expr.right);
-    }
-    return left;
+    return left == null ? this.evaluate(expr.right) : left;
   }
 
   public visitGroupingExpr(expr: Expr.Grouping): any {
@@ -301,7 +295,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   }
 
   public visitCallExpr(expr: Expr.Call): any {
-    return unwrap(this.invoke(expr.callee, expr.args, expr.optional));
+    return unwrap(this.invoke(expr));
   }
 
   public visitNewExpr(expr: Expr.New): any {
@@ -339,7 +333,7 @@ export class Interpreter implements Expr.ExprVisitor<any> {
   public visitEachExpr(expr: Expr.Each): any {
     return [
       expr.name.lexeme,
-      expr.key ? expr.key.lexeme : null,
+      expr.key?.lexeme ?? null,
       this.evaluate(expr.iterable),
     ];
   }

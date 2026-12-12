@@ -31,19 +31,9 @@ function lookupTables() {
 }
 const tables = /* @__PURE__ */ lookupTables();
 
-function numberEnd(source: string, current: number) {
-  while (isDigit(source.charAt(current))) current++;
-  if (source[current] === "." && isDigit(source.charAt(current + 1))) {
-    current++;
-    while (isDigit(source.charAt(current))) current++;
-  }
-  if (source[current] === "e" || source[current] === "E") {
-    current++;
-    if (source[current] === "-" || source[current] === "+") current++;
-    while (isDigit(source.charAt(current))) current++;
-  }
-  return current;
-}
+// Sticky matching starts at the digit already recognized by the scanner.
+// Keep the full spelling, including any incomplete exponent, in one token.
+const number = /\d+(?:\.\d+)?(?:[eE][+-]?\d*)?/y;
 
 export class Scanner {
   /** Source from the most recent scan. */
@@ -96,7 +86,9 @@ export class Scanner {
         type = tables.words[text.toLowerCase()] ?? TokenType.Identifier;
         literal = text;
       } else if (isDigit(char)) {
-        current = numberEnd(source, current);
+        number.lastIndex = start;
+        number.test(source);
+        current = number.lastIndex;
         text = source.slice(start, current);
         type = TokenType.Number;
         literal = Number(text);

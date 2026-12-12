@@ -1035,3 +1035,16 @@ Only the intended empty-comment cases changed. No new default tests.
   partial setter failures, reorders, sibling refresh and lazy fallback.
   Added one regression targeting a retained input. 750 tests in 1.65 s.
   Gzip 19,454 bytes.
+
+### Numeric scanning and expression results
+
+- Replace repeated digit loops with a sticky match anchored at the first
+  known digit. Share call argument handling and optional recording for
+  nested expressions. Keep the hottest evaluate method inline. Moving
+  its result write to a helper slowed simple 100k evaluations by ~1.5 ms.
+- Review compared 64,503 scans and 27,744 evaluations with both recording
+  modes, including errors and receivers. Kept helpers off the prototype
+  to avoid collisions with subclasses. Mixed scanning was flat in Chromium
+  and faster in Firefox. Decimal-heavy cases improved. A short arithmetic
+  probe in Chromium slowed 10.9 → 13.2 ms, Firefox improved 36 → 19 ms.
+  Gzip 19,421 bytes.
