@@ -333,6 +333,9 @@ $("examples").onclick = () => {
   choice("Starter gallery", "Six complete apps with editable source", () =>
     location.assign("/guides/starters/"),
   );
+  choice("Showcase", "Run the cart, file explorer, dashboard and more", () =>
+    location.assign("/guides/showcase/"),
+  );
   for (const [key, data] of Object.entries(gallery))
     choice(data.title, data.level + " · " + data.description, () => {
       history.replaceState(null, "", "?example=" + key);
@@ -474,7 +477,11 @@ try {
   else if (Object.hasOwn(starters, starter)) project(starters[starter]);
   else if (step) project(step);
   else if (Object.hasOwn(__snippets__, guide)) project(__snippets__[guide]);
-  else if (Object.hasOwn(cookbook, recipe)) project(cookbook[recipe]);
+  else if (__showcase__.includes(guide)) {
+    const response = await fetch(`/generated/${guide}.json`);
+    if (!response.ok) throw Error("Could not load demo");
+    project(await response.json());
+  } else if (Object.hasOwn(cookbook, recipe)) project(cookbook[recipe]);
   else
     project(
       Object.hasOwn(gallery, example)

@@ -18,28 +18,42 @@ for (const page of ["components", "signals", "styling", "pipes"]) {
   };
 }
 
+const read = path => readFileSync(new URL("../../demos/src/" + path, import.meta.url), "utf8");
+const theme = read("theme.css") + readFileSync(new URL("showcase.css", import.meta.url), "utf8");
+
 export const showcase = {};
-for (const name of ["HexExplorer", "PipelineDemo", "DataTable"]) {
-  const read = (path) =>
-    readFileSync(
-      new URL(
-        "../../demos/src/components/" + path + ".kasper",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-  const files = {
-    "App.kasper": read(name),
-    "main.ts": main.replaceAll("Demo", name),
-  };
-  if (files["App.kasper"].includes("<ui-button")) {
-    files["UIButton.kasper"] = read("UI/UIButton");
-    files["main.ts"] =
-      "import { UIButton } from './UIButton.kasper';\n" +
-      files["main.ts"].replace(
-        "registry: {",
-        "registry: { 'ui-button': { component: UIButton },",
-      );
+
+// The playground uses sibling files. Each demo keeps its original local
+// imports, with the root component presented as App.kasper in the editor.
+function project(path, components = {}, modules = []) {
+  const name = path.split("/").pop();
+  const folder = "components/" + path.slice(0, -name.length);
+  const files = { "App.kasper": read("components/" + path + ".kasper") };
+  const imports = ["import './theme.css';"];
+  const registry = [];
+  for (const [tag, child] of Object.entries(components)) {
+    const file = child + ".kasper";
+    files[file] = read((child === "UIButton" ? "components/UI/" : folder) + file);
+    imports.push(`import { ${child} } from './${file}';`);
+    registry.push(`'${tag}': { component: ${child} },`);
   }
+  for (const file of modules) files[file] = read(folder + file);
+  files["theme.css"] = theme;
+  files["main.ts"] = imports.join("\n") + "\n" + main
+    .replaceAll("Demo", name)
+    .replace("registry: {", ["registry: {", ...registry].join("\n    "));
   showcase[name] = { title: name, files };
 }
+
+const button = { "ui-button": "UIButton" };
+project("HexExplorer");
+project("PipelineDemo");
+project("DataTable", button);
+project("GameOfLife", button);
+project("Dashboard/Dashboard", {}, ["metrics-api.ts", "metrics-store.ts"]);
+project("TreeView/TreeView", { "tree-node": "TreeNode" }, ["tree-store.ts"]);
+project("Cart/CartPage", {
+  "cart-product-grid": "ProductGrid",
+  "cart-panel": "CartPanel",
+  ...button,
+}, ["cart-store.ts"]);

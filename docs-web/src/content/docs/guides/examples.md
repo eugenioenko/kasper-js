@@ -1,11 +1,11 @@
 ---
 title: Examples
-description: Live demo applications built with Kasper.js on StackBlitz.
+description: Run selected Kasper.js demos in the playground or open all 15 examples on StackBlitz.
 ---
 
 [Try selected apps immediately in the Kasper showcase](/guides/showcase/).
 
-The examples below run on StackBlitz and showcase real Kasper.js applications. **If the preview gets stuck on loading, refresh the browser tab** — StackBlitz requires a one-time Service Worker boot that occasionally needs a second load.
+Open seven demos directly in the playground or use StackBlitz for the full collection. **If the preview gets stuck on loading, refresh the browser tab** — StackBlitz requires a one-time Service Worker boot that occasionally needs a second load.
 
 All examples use the `.kasper` single-file component format with `vite-plugin-kasper`.
 
@@ -47,6 +47,8 @@ Filterable product grid with a detail form. Shows list filtering via `computed` 
 
 ## Shopping Cart
 
+[Run in the playground](/playground/?guide=CartPage)
+
 Product grid with a cart panel and running total. State lives in a shared store module (plain signal exports), consumed by two sibling components.
 
 **Showcases:** external signal store, cross-component state, `computed` aggregation.
@@ -54,6 +56,8 @@ Product grid with a cart panel and running total. State lives in a shared store 
 ---
 
 ## Data Table
+
+[Run in the playground](/playground/?guide=DataTable)
 
 Sortable, paginated table over a dataset. All sort/page state is signals; the displayed rows are a `computed` slice.
 
@@ -71,6 +75,8 @@ Multi-field form with validation. A `use-form.ts` helper manages field state and
 
 ## Dashboard
 
+[Run in the playground](/playground/?guide=Dashboard)
+
 Metrics panel that polls a simulated API and updates charts. Uses `onMount` / `onDestroy` for polling lifecycle and a shared metrics store.
 
 **Showcases:** `onMount`, `onDestroy`, async data fetching, signal store.
@@ -86,6 +92,8 @@ Global toast system triggered from anywhere in the app. The store exposes `push`
 ---
 
 ## Tree View
+
+[Run in the playground](/playground/?guide=TreeView)
 
 Recursive collapsible tree rendered from nested data. Each `TreeNode` renders its own children, demonstrating recursive component composition.
 
@@ -111,7 +119,9 @@ Multi-step form with back/next navigation and per-step validation. Step index is
 
 ## Game of Life
 
-Conway's Game of Life running in a Kasper component. The grid is a signal array updated on each tick via `setInterval` registered in `onMount`.
+[Run in the playground](/playground/?guide=GameOfLife)
+
+Conway's Game of Life running in a Kasper component. Press Start to advance the grid on a timer or Step to advance one generation.
 
 **Showcases:** `onMount`, `onDestroy` cleanup, high-frequency signal updates, `@each` grid rendering.
 
@@ -119,13 +129,17 @@ Conway's Game of Life running in a Kasper component. The grid is a signal array 
 
 ## Hex Explorer
 
-Interactive hex color picker with live preview and history.
+[Run in the playground](/playground/?guide=HexExplorer)
 
-**Showcases:** input binding, `computed` color derivation, signal-backed history list.
+Explore a grid of hexadecimal values that renders only the visible rows.
+
+**Showcases:** virtual scrolling, a signal-backed window of rows and keyed rendering.
 
 ---
 
 ## Pipeline Demo
+
+[Run in the playground](/playground/?guide=PipelineDemo)
 
 Demonstrates the `|>` pipeline operator in template expressions, chaining transformation functions inline.
 

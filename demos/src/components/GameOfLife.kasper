@@ -14,7 +14,7 @@
 
       <div class="mode-row">
         <label class="mode-label">
-          <input type="checkbox" @ref="modeCheckbox" @on:change="toggleMode($event)" />
+          <input type="checkbox" @checked="useRender.value" @on:change="toggleMode($event)" />
           Use <code>render()</code> instead of signals
         </label>
         <span @class="'mode-badge ' + (useRender.value ? 'render' : 'signal')">
@@ -24,7 +24,7 @@
 
       <div class="mode-row">
         <label class="mode-label">
-          <input type="checkbox" checked @on:change="useKey.value = $event.target.checked" />
+          <input type="checkbox" @checked="useKey.value" @on:change="useKey.value = $event.target.checked" />
           Use <code>@key</code> on cells
         </label>
         <span @class="'mode-badge ' + (useKey.value ? 'signal' : 'render')">
