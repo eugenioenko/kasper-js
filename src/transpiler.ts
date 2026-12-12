@@ -1,13 +1,13 @@
 import { abortOwner } from "./abort";
 import { bindingError, elementError } from "./diagnostics";
-import { type BoundNode, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
+import { type BoundNode, replaceChildren, firstChild, childNodes, detach, trackEffect, refreshChildren, destroyInstance, destroyNode, removeNode } from "./dom-lifecycle";
 import { bindingFailed, keyedArgs, type Component, type ComponentClass, type ComponentRegistry } from "./component";
 import { TemplateInterpreter } from "./interpreter";
 import { Router, RouteConfig, templateRoutes } from "./router";
 import { Scope, CallbackScope, LocalScope } from "./scope";
 import { bindEvent } from "./events";
 import { attributeWriter } from "./attributes";
-import { bindControl, selection, optionsChanged, syncControl } from "./controls";
+import { bindControl, selection, optionsChanged, syncControl, valueChanged } from "./controls";
 import { effect, retainDependencies, untracked } from "./signal";
 import { parseComponent, mountLazy } from "./lazy";
 import { reconcile, type ReuseOwner, type Row } from "./keyed";
@@ -104,7 +104,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           if (!initial || pass) {
             this.destroy(element);
             if (signal?.aborted) return;
-            element.replaceChildren();
+            replaceChildren(element);
           }
           // Requests from onDestroy are satisfied by the render about to run.
           pending = false;
@@ -124,7 +124,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
           // a failed edit; manual render() can retry with the same instance.
           if (initial) this.destroyInstance(element);
           this.destroy(element);
-          element.replaceChildren();
+          replaceChildren(element);
         }
         throw error;
       } finally {
@@ -195,7 +195,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     const mount = claim(container);
     this.destroy(container);
     if (mounts.get(container) !== mount) return container;
-    container.replaceChildren();
+    replaceChildren(container);
     this.bindMethods(entity);
     const scope = instanceScope(entity);
     try {
@@ -203,7 +203,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       return container;
     } catch (error) {
       if (mounts.get(container) === mount) this.destroy(container);
-      if (mounts.get(container) === mount) container.replaceChildren();
+      if (mounts.get(container) === mount) replaceChildren(container);
       throw error;
     }
   }
@@ -244,10 +244,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
     // Attributes can be replaced independently of their element.
     trackEffect(element, this.scopedEffect(node, () => {
       Element.prototype.setAttribute.call(element, node.name, this.interpreter.render(node.value));
-      if (node.name === "value") {
-        if (element instanceof HTMLOptionElement) optionsChanged(element, this.interpreter.scope.get("$instance"));
-        else if (element instanceof HTMLInputElement) syncControl(element);
-      }
+      if (node.name === "value") valueChanged(element, this.interpreter.scope.get("$instance"));
     }));
   }
 
@@ -635,7 +632,7 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
   private destroyInstance(node: Node) { destroyInstance(node); }
 
   public destroy(container: Element): void {
-    for (const child of Array.from(container.childNodes)) destroyNode(child);
+    for (const child of Array.from(childNodes(container))) destroyNode(child);
   }
 
   public mountRoot(container: Element, tag: string, args: Record<string, unknown> = {}) {
@@ -659,19 +656,19 @@ export class Transpiler implements KNode.KNodeVisitor<void, RenderParent> {
       this.destroyInstance(host);
       return;
     }
-    const previous = container.firstChild;
+    const previous = firstChild(container);
     this.destroy(container);
     if (stale()) {
-      if (previous?.parentNode === container) previous.remove();
+      if (previous) detach(previous, container);
       this.destroyInstance(host);
       return;
     }
-    container.replaceChildren(host);
+    replaceChildren(container, host);
     try {
       this.renderComponentInstance(instance, nodes, host);
       return instance;
     } catch (error) {
-      host.remove();
+      detach(host);
       throw error;
     }
   }

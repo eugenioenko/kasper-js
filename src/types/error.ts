@@ -89,9 +89,8 @@ export class KasperError extends Error {
     const { line, col, tag, source } = options;
 
     const isDev =
-      typeof process !== "undefined"
-        ? process.env.NODE_ENV !== "production"
-        : (import.meta as any).env?.MODE !== "production";
+      (import.meta as any).env?.MODE !== "production" &&
+      (typeof process === "undefined" || process.env?.NODE_ENV !== "production");
 
     const template = ErrorTemplates[code];
     const message = template

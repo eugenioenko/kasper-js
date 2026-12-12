@@ -862,3 +862,24 @@ Only the intended empty-comment cases changed. No new default tests.
   retained 167 objects before and zero after. Extended only the opt-in
   stress and GC probes. Lint, types, 748 tests and 130 randomized graph
   and feedback comparisons passed. Gzip 19,454 bytes.
+
+### Form traversal and named controls
+
+- #138 took 79 s. A field named childNodes left three live subscriptions
+  after removing its form in Chromium and Firefox. A parentNode field
+  stranded the form itself. An external nextSibling field before its
+  associated form could send traversal back to the same form forever.
+- Use cached native getters for traversal, including lazy and grouped
+  rows. Use native element methods for replacement and state-preserving
+  moves, and read the native inline style declaration. Share value
+  updates between plain and dynamic attributes. Production errors
+  now omit dev links even with a process shim. Gzip 19,450 bytes.
+- Reused the keyed browser check for refresh, focus and complete removal.
+  In separate Chromium and Firefox probes, the three children were
+  destroyed, subscriptions cleared, style updated and the native move
+  kept focus. Also checked fragment, shadow and iframe roots. Private
+  metadata names can still collide with controls and need separate work.
+- Cached getters cost less than generic reflection in repeated row tests.
+  One alternating 1k-row run measured 18.9 → 20.5 ms mount, 2.83 → 2.61 ms
+  update, 2.69 → 2.63 ms reverse. Results varied by run. Types, lint, 748
+  unit tests, local Chromium, Firefox and HMR checks passed.

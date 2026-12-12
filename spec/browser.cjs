@@ -181,14 +181,18 @@ async function check(engine) {
       await nextTick();
       await nextTick();
       results.onRender = [v.count.value, v.ref.textContent];
+      let retired = 0;
       class Row extends Component {
         static template = '<input @bind="args.item.draft"/><p>{{args.item.label}}</p>';
+        onDestroy() { retired++; }
       }
       const previous = signal("draft");
       let list = signal([{ id: 0 }, { id: 1, label: "old", draft: previous }]),
         el = root();
       transpile(
-        '<void @each="item of list.value" @key="item.id"><my-row @if="item.label" @:item="item"/></void>',
+        '<void @each="item of list.value" @key="item.id"><form><my-row @if="item.label" @:item="item"/>' +
+        '<button name="firstChild"/><button name="parentNode"/><button name="childNodes"/>' +
+        '<button name="nextSibling"/></form><i/></void>',
         { list },
         el,
         { "my-row": { component: Row } },
@@ -205,6 +209,9 @@ async function check(engine) {
       results.keptDraft = el.querySelector("input") === draft &&
         draft.value === "draft" && draft.selectionStart === 1 && draft.selectionEnd === 3 &&
         (!el.moveBefore || document.activeElement === draft);
+      list.value = [];
+      await nextTick();
+      results.removedForms = retired === 1 && !el.childElementCount;
       // Measure operations, not timings. Exclude initial rendering.
       const data = signal(
         Array.from({ length: 1000 }, (_, id) => ({ id, label: "row" + id })),
@@ -325,6 +332,7 @@ async function check(engine) {
       "Render writes reach DOM": report.onRender.join(",") === "2,2",
       "Keyed child gets new argument": report.sameKeyChild === "new",
       "Keyed branch keeps its input on reorder": report.keptDraft,
+      "Named controls allow full teardown": report.removedForms,
       "No rescans after mount": report.keyedUpdate.scans === 0 && report.burst.scans === 0,
       "One DOM change for one row":
         report.keyedUpdate.label === "changed" &&
