@@ -289,11 +289,11 @@ it("settles unequal computed paths before effects and watchers run", () => {
   const twice = computed(() => n.value * 2);
   const plus = computed(() => n.value + 1);
   const deep = computed(() => plus.value * 3);
-  const sum = computed(() => twice.value + deep.value);
+  const sum = computed(() => ({ total: twice.value + deep.value }));
   const seen: number[][] = [];
   const changes: number[] = [];
-  effect(() => seen.push([n.value, twice.value, sum.value]));
-  sum.onChange(value => changes.push(value));
+  effect(() => seen.push([n.value, twice.value, sum.value.total]));
+  sum.onChange(value => changes.push(value.total));
   n.value = 2;
   batch(() => { n.value = 3; n.value = 4; });
   expect(seen).toEqual([[1, 2, 8], [2, 4, 13], [4, 8, 23]]);
@@ -356,4 +356,18 @@ it("bounds feedback through computed side effects", () => {
   computed(() => { const n = x.value; if (n && n < 500) y.value = n + 1; });
   computed(() => { const n = y.value; if (n) x.value = n + 1; });
   expect(() => x.value++).toThrow(/recursive/i);
+});
+
+it("pulls a marked branch even when its shortest path did not change", () => {
+  const n = signal(0);
+  const stable = computed(() => n.value >> 1);
+  const fast = computed(() => n.value + 1);
+  const mid = computed(() => n.value + 1);
+  const slow = computed(() => mid.value + 1);
+  const mixed = computed(() => stable.value + slow.value);
+  const row = computed(() => [mixed.value, fast.value]);
+  const changes: number[][] = [];
+  row.onChange(value => changes.push(value));
+  n.value++;
+  expect(changes).toEqual([[3, 2]]);
 });

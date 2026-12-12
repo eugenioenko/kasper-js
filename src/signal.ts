@@ -2,12 +2,11 @@ import { KasperError, KErrorCode } from "./types/error";
 import { handleError } from "./error-handler";
 
 type Listener = () => void;
-type Subscriber = Listener & { derived?: ComputedSignal<any>; level?: number };
+type Subscriber = Listener & { derived?: ComputedSignal<any>; level?: number; cursor?: number };
 
 interface Observer {
   fn: Subscriber;
   deps: Signal<any>[];
-  cursor: number;
   stopped: boolean;
 }
 let activeEffect: Observer | undefined;
@@ -24,16 +23,46 @@ export function untracked<T>(fn: () => T): T {
 
 let batching = false;
 let flushing = false;
-const computedQueue = new Set<ComputedSignal<any>>();
+const computedQueue: ComputedSignal<any>[] = [];
+let generation = 1;
+let markIndex = 0;
+let settling = false;
+// Direct reads can throw immediately. Surface the first queued failure after
+// all other subscribers have had a chance to run.
+let failure: { error: unknown } | undefined;
 const effects: Subscriber[] = [];
 const notifications: Listener[] = [];
 // Bound causal chains of writes, independent of batch size and fan-out.
 let depth = 0;
 
-// Set iteration visits newly appended entries. Mark descendants before running
-// user code so an out-of-order read can pull a longer branch up to date.
-function markDependents() {
-  for (const item of computedQueue) item.markDependents();
+// Drain only derived values. A read inside a batch must not release pending
+// effects or watchers. Iteration includes new work appended by earlier items.
+function settle(target?: ComputedSignal<any>) {
+  while (markIndex < computedQueue.length) computedQueue[markIndex++].markDependents();
+  // An explicit read inside a batch should not expose intermediate values
+  // from unrelated branches. Walk only the requested inputs, without recursion.
+  let needed: Set<ComputedSignal<any>> | undefined;
+  if (target) {
+    if (target.marked !== generation) return;
+    needed = new Set([target]);
+    for (const node of needed) {
+      for (const input of node.inputs) {
+        if (input instanceof ComputedSignal && input.marked === generation) needed.add(input);
+      }
+    }
+  }
+  settling = true;
+  for (const item of computedQueue) {
+    if (!item.dirty || (needed && !needed.has(item))) continue;
+    try { item.refresh(); } catch (error) {
+      failure ??= { error: error };
+    }
+  }
+  settling = false;
+  if (!target) {
+    markIndex = computedQueue.length = 0;
+    generation++;
+  }
 }
 
 function flush() {
@@ -41,18 +70,10 @@ function flush() {
   flushing = true;
   const parent = activeEffect;
   activeEffect = undefined;
-  let failure: { error: unknown } | undefined;
   let effectIndex = 0, index = 0;
   try {
-    while (computedQueue.size || effectIndex < effects.length || index < notifications.length) {
-      if (computedQueue.size) {
-        markDependents();
-        for (const item of computedQueue) {
-          try { item.refresh(); } catch (error) {
-            failure ??= { error: error };
-          }
-        }
-      }
+    while (computedQueue.length || effectIndex < effects.length || index < notifications.length) {
+      if (computedQueue.length) settle();
       while (effectIndex < effects.length) {
         const run = effects[effectIndex++];
         depth = run.level!;
@@ -60,9 +81,9 @@ function flush() {
         try { run(); } catch (error) {
           failure ??= { error: error };
         }
-        if (computedQueue.size) break;
+        if (computedQueue.length) break;
       }
-      if (!computedQueue.size && index < notifications.length) {
+      if (!computedQueue.length && index < notifications.length) {
         try { notifications[index++](); } catch (error) { handleError(error, "watcher"); }
       }
     }
@@ -72,7 +93,11 @@ function flush() {
     activeEffect = parent;
     flushing = false;
   }
-  if (failure) throw failure.error;
+  if (failure) {
+    const { error } = failure;
+    failure = undefined;
+    throw error;
+  }
 }
 
 type Watcher<T> = (newValue: T, oldValue: T) => void;
@@ -83,7 +108,7 @@ export interface SignalOptions {
 
 export class Signal<T> {
   protected _value: T;
-  private subscribers = new Set<Subscriber>();
+  private subscribers = new Map<Subscriber, number>();
   private watchers = new Set<Watcher<T>>();
 
   constructor(initialValue: T) {
@@ -95,13 +120,15 @@ export class Signal<T> {
     if (!observer || observer.stopped) return;
     // Most runs read the same signals in order. Keep that prefix subscribed
     // and only replace the tail when a branch changes.
-    if (observer.deps[observer.cursor] !== this) {
-      if (this.subscribers.has(observer.fn) && observer.deps.indexOf(this) < observer.cursor) return;
-      trim(observer, observer.cursor);
-      this.subscribers.add(observer.fn);
+    const run = observer.fn;
+    if (observer.deps[run.cursor] !== this) {
+      const index = this.subscribers.get(run);
+      if (index !== undefined && index < run.cursor) return;
+      trim(observer, run.cursor);
+      this.subscribers.set(run, run.cursor);
       observer.deps.push(this);
     }
-    observer.cursor++;
+    run.cursor++;
   }
 
   get value(): T {
@@ -110,14 +137,20 @@ export class Signal<T> {
   }
 
   protected notify(markOnly = false) {
-    for (const sub of this.subscribers) {
-      if (sub.derived) {
+    for (const [sub, index] of this.subscribers) {
+      // During evaluation only the already-read prefix is live. This also
+      // applies when a nested observer is running on behalf of its parent.
+      if (index >= sub.cursor) continue;
+      const item = sub.derived;
+      if (item) {
+        if (markOnly ? item.marked === generation : item.dirty) continue;
         if (!markOnly) {
-          sub.derived.dirty = true;
+          item.dirty = true;
           // Pure edges do not add depth, even in long computed chains.
-          sub.derived.level = depth + Number(this.writable && !!activeEffect?.fn.derived);
+          item.level = depth + Number(this.writable && !!activeEffect?.fn.derived);
         }
-        computedQueue.add(sub.derived);
+        item.marked = generation;
+        computedQueue.push(item);
       } else if (!markOnly && !sub.level) {
         sub.level = depth + 1;
         effects.push(sub);
@@ -133,7 +166,7 @@ export class Signal<T> {
       }
       if (this.writable) {
         if (depth > 100) throw Error("Recursive signal update limit exceeded");
-        if (activeEffect?.fn.derived && this.subscribers.has(activeEffect.fn)) {
+        if (activeEffect?.fn.derived && (this.subscribers.get(activeEffect.fn) ?? Infinity) < activeEffect.fn.cursor) {
           throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
         }
       }
@@ -176,6 +209,8 @@ export class Signal<T> {
 
 class ComputedSignal<T> extends Signal<T> {
   get writable(): boolean { return false; }
+  inputs: Signal<any>[];
+  marked = 0;
   dirty = false;
   level = 0;
   private computing = false;
@@ -208,23 +243,33 @@ class ComputedSignal<T> extends Signal<T> {
     this.notify(true);
   }
 
-  refresh(pull = false) {
-    computedQueue.delete(this);
-    if (this.dirty || pull) {
-      this.dirty = false;
-      if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
-      const previous = depth;
-      depth = this.level;
-      try { this.run(); } finally { depth = previous; }
+  refresh() {
+    this.marked = 0;
+    if (!this.dirty) {
+      // A pull through a marked but unchanged path should preserve identity.
+      for (const input of this.inputs) {
+        if (!(input instanceof ComputedSignal)) continue;
+        if (input.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
+        if (input.marked === generation) {
+          // Let the actual callback decide whether to catch a failed read.
+          try { input.refresh(); } catch { this.dirty = true; }
+        }
+      }
+      if (!this.dirty) return;
+      this.marked = 0;
     }
+    this.dirty = false;
+    if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
+    const previous = depth;
+    depth = this.level;
+    try { this.run(); } finally { depth = previous; }
   }
 
   peek(): T {
     if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
-    if (computedQueue.size) {
-      // An explicit read inside a batch can precede the normal flush.
-      if (!activeEffect?.fn.derived) markDependents();
-      if (computedQueue.has(this)) this.refresh(true);
+    if (computedQueue.length) {
+      if (!settling) settle(this);
+      else if (this.marked === generation) this.refresh();
     }
     if (this.failure) throw this.failure.error;
     return this._value;
@@ -249,22 +294,24 @@ function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal
   const observer: Observer = {
     stopped: !!options?.signal?.aborted,
     deps: [],
-    cursor: 0,
     fn: () => {
       if (observer.stopped) return;
       if (running) throw Error("Recursive effect");
-      observer.cursor = 0;
+      observer.fn.cursor = 0;
       running = true;
       const parent = activeEffect;
       activeEffect = observer;
       try { fn(); } finally {
-        trim(observer, observer.cursor);
+        trim(observer, observer.fn.cursor);
         running = false;
         activeEffect = parent;
       }
     },
   };
-  if (derived) observer.fn.derived = derived;
+  if (derived) {
+    observer.fn.derived = derived;
+    derived.inputs = observer.deps;
+  }
   const stop = () => {
     observer.stopped = true;
     trim(observer, 0);

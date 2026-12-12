@@ -46,3 +46,25 @@ workflow time separately from test time.
   effects and watches to their own app, including asynchronous failures. A bad
   render task or hook no longer drops its siblings. Strengthened existing
   scheduler and error tests without increasing the number of cases.
+- #81 split cross-browser setup from Chromium integration checks. The first
+  two PR workflows with this layout took 84 and 89 s. Both jobs gate Pages.
+- Signal dependencies now reuse the common ordered prefix of each run. Only
+  active edges can invalidate an observer. A separate queue marks potentially
+  affected branches before evaluation, including paths that disagree in length.
+  Mid-batch reads settle only their upstream graph. A stable branch must retain
+  identity when a sibling changes. Stress probes stay outside the test suite.
+
+### Signal probe
+
+Run `node packages/benchmarks/signals.mjs` or supply paths to multiple built
+ES modules. Local Node 24 medians in milliseconds, nine measured trials after
+one warmup. The standalone production runtime is about 17.25 KiB gzipped after
+the correctness changes, slightly over the 17 KiB aim. Keep profiling.
+
+| Workload | Baseline 5951bd0 | After #82 | Reuse dependencies |
+| --- | ---: | ---: | ---: |
+| 25,000 writes, single effect | 4.62 | 5.73 | 3.38 |
+| 1,000 writes, 100 computed values in series | 27.60 | 31.26 | 15.38 |
+| 1,000 writes, 100 effects | 15.42 | 12.12 | 3.43 |
+| 25,000 diamond updates | 36.44 | 30.42 | 17.75 |
+| 25,000 pairs of batched diamond writes | 43.09 | 30.73 | 18.90 |
