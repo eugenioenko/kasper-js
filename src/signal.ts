@@ -2,9 +2,10 @@ import { KasperError, KErrorCode } from "./types/error";
 import { handleError } from "./error-handler";
 
 type Listener = () => void;
+type Subscriber = Listener & { derived?: ComputedSignal<any>; level?: number };
 
 interface Observer {
-  fn: Listener;
+  fn: Subscriber;
   deps: Set<Signal<any>>;
   stopped: boolean;
 }
@@ -17,8 +18,57 @@ export function untracked<T>(fn: () => T): T {
 }
 
 let batching = false;
-const pendingSubscribers = new Set<Listener>();
-const pendingWatchers: Array<() => void> = [];
+let flushing = false;
+const computedQueue = new Set<ComputedSignal<any>>();
+const effects: Subscriber[] = [];
+const notifications: Listener[] = [];
+// Bound causal chains of writes, independent of batch size and fan-out.
+let depth = 0;
+
+// Set iteration visits newly appended entries. Mark descendants before running
+// user code so an out-of-order read can pull a longer branch up to date.
+function markDependents() {
+  for (const item of computedQueue) item.markDependents();
+}
+
+function flush() {
+  if (batching || flushing) return;
+  flushing = true;
+  const parent = activeEffect;
+  activeEffect = undefined;
+  let failure: { error: unknown } | undefined;
+  let effectIndex = 0, index = 0;
+  try {
+    while (computedQueue.size || effectIndex < effects.length || index < notifications.length) {
+      if (computedQueue.size) {
+        markDependents();
+        for (const item of computedQueue) {
+          try { item.refresh(); } catch (error) {
+            failure ??= { error: error };
+          }
+        }
+      }
+      while (effectIndex < effects.length) {
+        const run = effects[effectIndex++];
+        depth = run.level!;
+        run.level = 0;
+        try { run(); } catch (error) {
+          failure ??= { error: error };
+        }
+        if (computedQueue.size) break;
+      }
+      if (!computedQueue.size && index < notifications.length) {
+        try { notifications[index++](); } catch (error) { handleError(error, "watcher"); }
+      }
+    }
+  } finally {
+    depth = 0;
+    effects.length = notifications.length = 0;
+    activeEffect = parent;
+    flushing = false;
+  }
+  if (failure) throw failure.error;
+}
 
 type Watcher<T> = (newValue: T, oldValue: T) => void;
 
@@ -28,49 +78,73 @@ export interface SignalOptions {
 
 export class Signal<T> {
   protected _value: T;
-  private subscribers = new Set<Listener>();
+  private subscribers = new Set<Subscriber>();
   private watchers = new Set<Watcher<T>>();
 
   constructor(initialValue: T) {
     this._value = initialValue;
   }
 
-  get value(): T {
+  protected track() {
     if (activeEffect && !activeEffect.stopped) {
       this.subscribers.add(activeEffect.fn);
       activeEffect.deps.add(this);
     }
+  }
+
+  get value(): T {
+    this.track();
     return this._value;
+  }
+
+  protected notify(markOnly = false) {
+    for (const sub of this.subscribers) {
+      if (sub.derived) {
+        if (!markOnly) {
+          sub.derived.dirty = true;
+          // Pure edges do not add depth, even in long computed chains.
+          sub.derived.level = depth + Number(this.writable && !!activeEffect?.fn.derived);
+        }
+        computedQueue.add(sub.derived);
+      } else if (!markOnly && !sub.level) {
+        sub.level = depth + 1;
+        effects.push(sub);
+      }
+    }
   }
 
   set value(newValue: T) {
     if (this._value !== newValue) {
-      const oldValue = this._value;
-      this._value = newValue;
-      if (batching) {
-        for (const sub of this.subscribers) pendingSubscribers.add(sub);
-        for (const watcher of this.watchers) {
-          pendingWatchers.push(() => {
-            if (this.watchers.has(watcher)) watcher(newValue, oldValue);
-          });
-        }
-      } else {
-        const subs = Array.from(this.subscribers);
-        for (const sub of subs) {
-          sub();
-        }
-        for (const watcher of this.watchers) {
-          try { watcher(newValue, oldValue); } catch (e) { handleError(e, 'watcher'); }
+      if (!this.subscribers.size && !this.watchers.size) {
+        this._value = newValue;
+        return;
+      }
+      if (this.writable) {
+        if (depth > 100) throw Error("Recursive signal update limit exceeded");
+        if (activeEffect?.fn.derived && this.subscribers.has(activeEffect.fn)) {
+          throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
         }
       }
+      const oldValue = this._value;
+      this._value = newValue;
+      this.notify();
+      const level = depth;
+      for (const watcher of this.watchers) {
+        notifications.push(() => {
+          depth = level + 1;
+          if (this.watchers.has(watcher)) watcher(newValue, oldValue);
+        });
+      }
+      flush();
     }
   }
 
   onChange(fn: Watcher<T>, options?: SignalOptions): () => void {
     if (options?.signal?.aborted) return () => {};
-    this.watchers.add(fn);
+    const watch: Watcher<T> = (value, old) => fn(value, old);
+    this.watchers.add(watch);
     const stop = () => {
-      this.watchers.delete(fn);
+      this.watchers.delete(watch);
       options?.signal?.removeEventListener("abort", stop);
     };
     if (options?.signal) {
@@ -90,30 +164,63 @@ export class Signal<T> {
 
 class ComputedSignal<T> extends Signal<T> {
   get writable(): boolean { return false; }
-  private fn: () => T;
+  dirty = false;
+  level = 0;
   private computing = false;
+  private failure?: { error: unknown };
+  private run: Listener;
 
   constructor(fn: () => T, options?: SignalOptions) {
-    super(undefined as any);
-    this.fn = fn;
-
-    effect(() => {
-      if (this.computing) {
-        throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
-      }
-
+    super(undefined as T);
+    const stop = observe(() => {
       this.computing = true;
       try {
-        // Eagerly update the value so subscribers are notified immediately
-        super.value = this.fn();
+        const next = fn();
+        // A failed read can recover to its previous value. Retry dependents
+        // without fabricating a value change for watchers.
+        if (this.failure && next === this._value) this.notify();
+        this.failure = undefined;
+        super.value = next;
+      } catch (error) {
+        if (!this.failure) this.notify();
+        this.failure = { error: error };
+        throw error;
       } finally {
         this.computing = false;
       }
-    }, options);
+    }, options, this);
+    this.run = stop.run;
+  }
+
+  markDependents() {
+    this.notify(true);
+  }
+
+  refresh(pull = false) {
+    computedQueue.delete(this);
+    if (this.dirty || pull) {
+      this.dirty = false;
+      if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
+      const previous = depth;
+      depth = this.level;
+      try { this.run(); } finally { depth = previous; }
+    }
+  }
+
+  peek(): T {
+    if (this.computing) throw new KasperError(KErrorCode.CIRCULAR_COMPUTED);
+    if (computedQueue.size) {
+      // An explicit read inside a batch can precede the normal flush.
+      if (!activeEffect?.fn.derived) markDependents();
+      if (computedQueue.has(this)) this.refresh(true);
+    }
+    if (this.failure) throw this.failure.error;
+    return this._value;
   }
 
   get value(): T {
-    return super.value;
+    // Track after pulling, including failed reads that may later recover.
+    try { return this.peek(); } finally { this.track(); }
   }
 
   set value(_v: T) {
@@ -121,29 +228,37 @@ class ComputedSignal<T> extends Signal<T> {
   }
 }
 
-export function effect(fn: Listener, options?: SignalOptions) {
-  if (options?.signal?.aborted) return () => {};
+export function effect(fn: Listener, options?: SignalOptions): () => void {
+  return observe(fn, options);
+}
+
+function observe(fn: Listener, options?: SignalOptions, derived?: ComputedSignal<any>) {
   const clear = () => {
     for (const dep of observer.deps) dep.unsubscribe(observer.fn);
     observer.deps.clear();
   };
+  let running = false;
   const observer: Observer = {
-    stopped: false,
+    stopped: !!options?.signal?.aborted,
     deps: new Set(),
     fn: () => {
       if (observer.stopped) return;
+      if (running) throw Error("Recursive effect");
       clear();
+      running = true;
       const parent = activeEffect;
       activeEffect = observer;
-      try { fn(); } finally { activeEffect = parent; }
+      try { fn(); } finally { running = false; activeEffect = parent; }
     },
   };
+  if (derived) observer.fn.derived = derived;
   const stop = () => {
     observer.stopped = true;
     clear();
     options?.signal?.removeEventListener("abort", stop);
   };
   stop.run = observer.fn;
+  if (observer.stopped) return stop;
   options?.signal?.addEventListener("abort", stop, { once: true });
   try {
     observer.fn();
@@ -176,15 +291,7 @@ export function batch(fn: () => void): void {
     fn();
   } finally {
     batching = false;
-    const subs = Array.from(pendingSubscribers);
-    pendingSubscribers.clear();
-    const watchers = pendingWatchers.splice(0);
-    for (const sub of subs) {
-      sub();
-    }
-    for (const watcher of watchers) {
-      try { watcher(); } catch (e) { handleError(e, 'watcher'); }
-    }
+    flush();
   }
 }
 
