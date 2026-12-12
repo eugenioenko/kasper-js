@@ -34,3 +34,11 @@ workflow time separately from test time.
   abort and releases abort listeners on manual disposal. Reentrant resource
   disposal and retries leave at most one live request. Both setup regressions
   failed before the fix. With these checks, 719 tests ran locally in 1.48 s.
+- Signal propagation. Settle computeds before delivering effects, preserve watcher
+  order and drain healthy subscribers before surfacing failures. Recover from
+  cycles and cap recursive writes independently of batch size. Local checks
+  passed for a chain of 20,000 computed values, 5,000 effects with 5,000 batched
+  writes and independent randomized graph probes. The normal suite took 1.46 s
+  for 724 tests. In a local Node 24 probe against the baseline, 25,000 batched
+  diamond updates fell from 44 to 32 ms, but 1,000 updates through a 100-node
+  chain rose from 27 to 33 ms. Profile dependency tracking next.

@@ -137,7 +137,7 @@ describe("Signals", () => {
       expect(b.value).toBe(2);
     });
 
-    it("flushes onChange watchers once with final value", () => {
+    it("delivers each change to watchers in order", () => {
       const s = signal(0);
       const calls: [number, number][] = [];
       s.onChange((n, o) => calls.push([n, o]));
@@ -250,6 +250,8 @@ describe("Signals", () => {
 
       // Start the cycle
       expect(() => trigger.value = true).toThrow("Circular dependency detected");
+      trigger.value = false;
+      expect([a.value, b.value]).toEqual([0, 1]);
     });
   });
 });
@@ -275,7 +277,83 @@ it("does not resurrect subscriptions stopped inside a batch", () => {
     n.value++;
     stop();
     unwatch();
+    n.onChange(seen);
   });
-  n.value++;
   expect(seen).toHaveBeenCalledOnce();
+  n.value++;
+  expect(seen).toHaveBeenCalledTimes(2);
+});
+
+it("settles unequal computed paths before effects and watchers run", () => {
+  const n = signal(1);
+  const twice = computed(() => n.value * 2);
+  const plus = computed(() => n.value + 1);
+  const deep = computed(() => plus.value * 3);
+  const sum = computed(() => twice.value + deep.value);
+  const seen: number[][] = [];
+  const changes: number[] = [];
+  effect(() => seen.push([n.value, twice.value, sum.value]));
+  sum.onChange(value => changes.push(value));
+  n.value = 2;
+  batch(() => { n.value = 3; n.value = 4; });
+  expect(seen).toEqual([[1, 2, 8], [2, 4, 13], [4, 8, 23]]);
+  expect(changes).toEqual([13, 23]);
+});
+
+it("finishes healthy subscriptions before reporting an effect failure", () => {
+  const n = signal(0);
+  effect(() => { if (n.value === 1) throw Error("broken"); });
+  const twice = computed(() => n.value * 2);
+  const seen: number[] = [];
+  effect(() => seen.push(twice.value));
+  expect(() => batch(() => n.value++)).toThrow("broken");
+  n.value++;
+  expect(seen).toEqual([0, 2, 4]);
+});
+
+it("delivers reentrant writes in order without tracking watcher reads", () => {
+  const n = signal(0), other = signal(0);
+  const seen: number[] = [];
+  let runs = 0;
+  n.onChange(value => seen.push(value + other.value));
+  effect(() => { if (n.value === 1) n.value = 2; });
+  effect(() => { runs++; n.value = 1; });
+  other.value++;
+  expect(seen).toEqual([1, 2]);
+  expect(runs).toBe(1);
+});
+
+it("recovers a failed dependency even when its value is unchanged", () => {
+  const n = signal(1);
+  const odd = computed(() => {
+    if (n.value === 2) throw Error("offline");
+    return n.value % 2;
+  });
+  const result = computed(() => 1 + odd.value);
+  expect(() => n.value++).toThrow("offline");
+  expect(() => result.value).toThrow("offline");
+  n.value++;
+  expect(result.value).toBe(2);
+});
+
+it("bounds recursive writes but lets a single effect batch many writes", () => {
+  const n = signal(0), out = signal(0);
+  const doubled = computed(() => out.value * 2);
+  effect(() => {
+    if (n.value === 1) batch(() => {
+      for (let i = 1; i <= 150; i++) out.value = i;
+      expect(doubled.value).toBe(300);
+    });
+    if (n.value > 1) n.value++;
+  });
+  n.value = 1;
+  expect(() => n.value++).toThrow(/recursive/i);
+  n.value = 0;
+});
+
+it("bounds feedback through computed side effects", () => {
+  const x = signal(0), y = signal(0);
+  computed(() => { const n = x.value; if (n && n < 500) y.value = n + 1; });
+  computed(() => { const n = y.value; if (n) x.value = n + 1; });
+  expect(() => x.value++).toThrow(/recursive/i);
 });

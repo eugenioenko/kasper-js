@@ -9,7 +9,9 @@ export declare class Signal<T> {
     private subscribers;
     private watchers;
     constructor(initialValue: T);
+    protected track(): void;
     get value(): T;
+    protected notify(markOnly?: boolean): void;
     set value(newValue: T);
     onChange(fn: Watcher<T>, options?: SignalOptions): () => void;
     unsubscribe(fn: Listener): void;

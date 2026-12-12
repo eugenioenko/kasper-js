@@ -787,7 +787,7 @@ describe("@: prop binding gotchas", () => {
     const transpiler = new Transpiler({ registry });
     const container = makeContainer();
 
-    // During flushSync the loop hits a stack overflow synchronously.
+    // During flushSync the loop is stopped synchronously.
     // The error should contain exactly one [K007-1] code — not thousands of
     // accumulated wrappers from each retry re-catching and re-wrapping the error.
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -859,13 +859,6 @@ describe("@each + outer signal reactivity", () => {
 });
 
 describe("Advanced Reactivity & Lifecycle Edge Cases", () => {
-  it("infinite loop in effect", () => {
-    const s = signal(0);
-    let runs = 0;
-    // This will either hang or throw a stack overflow if triggered.
-    // Documenting the trap.
-  });
-
   it("nested @each with same item name", () => {
     const source = `
       <div @each="item of [['a'], ['b']]">
