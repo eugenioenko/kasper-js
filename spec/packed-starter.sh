@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exercise npm's actual file selection and bin links, including after a template build.
 set -euo pipefail
+reference="$PWD/llms.txt"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -17,6 +18,8 @@ cd examples/widget
 node -e 'require("node:assert/strict").equal(require("./package.json").name, "widget")'
 # Exercise this checkout as a consumer without publishing anything to npm.
 npm install --no-audit --no-fund "$work"/kasper-js-*.tgz "$work"/vite-plugin-kasper-*.tgz
+grep -Fq 'node_modules/kasper-js/llms.txt' AGENTS.md
+cmp "$reference" node_modules/kasper-js/llms.txt
 npm run type-check
 node_modules/.bin/kasper-check --json src
 npm run build
@@ -49,6 +52,7 @@ for kind in dashboard saas shop spa widget landing; do
   (
     cd "$dest"
     test ! -d src/components
+    cmp "$work/examples/widget/AGENTS.md" AGENTS.md
     ln -s "$work/examples/widget/node_modules" node_modules
     node_modules/.bin/kasper-check src
     npm run type-check

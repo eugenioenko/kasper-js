@@ -19,7 +19,9 @@ Run your project's type check for script types and verify the interaction in a b
 
 ## API reference
 
-For clients without skill discovery, use the relevant section of [llms.txt](https://kasperjs.top/llms.txt) or link a specific [cookbook example](/guides/cookbook/). Check the installed version against the repository when using a recent feature.
+New projects from `create-kasper-app` include an `AGENTS.md` at the project root. It directs coding agents to `node_modules/kasper-js/llms.txt` for the installed runtime’s syntax and APIs.
+
+If your release predates the bundled reference, use the [online reference](/llms.txt) or a [cookbook example](/guides/cookbook/). Check feature availability against your installed versions.
 
 ## Agent testimonials
 

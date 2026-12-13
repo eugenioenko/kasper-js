@@ -76,7 +76,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          if [[ -z "$BEFORE" ]] || ! git diff --quiet "$BEFORE" HEAD -- docs-web; then
+          if [[ -z "$BEFORE" ]] || ! git diff --quiet "$BEFORE" HEAD -- docs-web llms.txt; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-pages-artifact@v5
@@ -123,7 +123,7 @@ jobs:
           fetch-depth: 0
       - id: latest
         run: |
-          if git diff --quiet HEAD origin/main -- docs-web; then
+          if git diff --quiet HEAD origin/main -- docs-web llms.txt; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/deploy-pages@v5

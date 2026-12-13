@@ -35,6 +35,7 @@ await build({
   format: "iife",
   outfile: outdir + "/frame.js",
 });
+copyFileSync("../llms.txt", "public/llms.txt");
 copyFileSync("../dist/kasper.min.js", outdir + "/kasper.min.js");
 // Export projects against the same local builds used by the preview.
 for (const [cwd, name] of [
