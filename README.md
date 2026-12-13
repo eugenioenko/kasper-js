@@ -25,6 +25,8 @@ flowchart LR
 - **Debug a binding.** [Search the error lab](https://kasperjs.top/reference/error-lab/) for a failing example, a correction and a runnable project. Use `kasper-check --json --warnings src` for tooling.
 - **Check availability.** The playground and exported ZIP use the repository builds. Features on main may precede npm releases.
 
+New projects from `create-kasper-app` include an `AGENTS.md` that points coding agents to `node_modules/kasper-js/llms.txt`, the [offline reference](llms.txt) for the installed release.
+
 ### Performance snapshot
 
 CI enforces a 25 KiB gzip budget for the standalone production module. The [employee table benchmark](packages/benchmarks/README.md) measures initial rendering, updates, keyed list changes, teardown and memory. Run `pnpm bench` locally after building Kasper.

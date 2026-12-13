@@ -9,6 +9,7 @@
   "files": [
     "index.js",
     "starters.js",
+    "template/AGENTS.md",
     "template/index.html",
     "template/package.json",
     "template/public",

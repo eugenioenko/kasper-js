@@ -9,7 +9,7 @@ Vite plugin: vite-plugin-kasper
 
 ---
 
-## Template signals on main
+## Template signals
 
 Templates unwrap signals in expressions, including function arguments, conditions and loops. Use `{{count}}`, `@if="visible"`, `@each="item of items"` and `@on:click="count++"`. Direct `@bind="count"` and `@:qty="count"` retain the signal. Use `@:qty="count.value"` for a snapshot. JavaScript still uses `.value`. Older packages require explicit `.value` in template expressions.
 
@@ -29,6 +29,7 @@ This generates a ready-to-use Vite project with the following structure:
 
 ```
 my-project/
+  AGENTS.md
   index.html
   vite.config.ts
   src/
@@ -46,7 +47,8 @@ my-project/
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "kasper-types && vite",
+    "type-check": "kasper-types && tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -215,7 +217,7 @@ await nextTick();
 ## Signals
 
 ```ts
-import { signal, computed, effect, batch } from 'kasper-js';
+import { signal, computed, effect, batch, watch } from 'kasper-js';
 
 const count = signal(0);          // writable signal
 count.value;                       // read
@@ -276,7 +278,7 @@ user.value.name = 'Alice';                       // does NOT trigger ✗
 <div @let="total = price * qty">{{total}}</div>
 <p>{{total}}</p>  <!-- also accessible here, total is in scope for all following siblings -->
 
-<!-- Current main supports writable signal bindings on native controls. -->
+<!-- Bind writable signals to native controls. -->
 <input @bind="name" />
 <input type="checkbox" @bind="agreed" />
 <!-- Manual binding for conversion or older versions -->
@@ -570,12 +572,12 @@ registry: {
 - `onRender` fires on every render — do not use for one-time setup, use `onMount`
 - Prefer signals for reactivity over calling `this.render()`
 - Reactive updates are batched into microtasks; use `await nextTick()` to wait for DOM updates.
-- Plain <style> is global. Current main supports <style scoped> via CSS @scope.
+- Plain <style> is global. The Vite plugin implements <style scoped> via CSS @scope.
 - Use `@key` on `@each` whenever the list can change order or be partially updated
 
-## Current main and older releases
+## Version compatibility
 
-Check installed versions before using new features. Playground ZIP exports contain matching local builds. The main branch includes six CLI starters via --template dashboard, saas, shop, spa, widget or landing.
+Use node_modules/kasper-js/llms.txt for the installed runtime. The online reference may describe a newer build. Check the installed vite-plugin-kasper version separately for tooling features. Playground ZIP exports contain matching local builds. The CLI includes six starters via --template dashboard, saas, shop, spa, widget or landing.
 
 - @bind takes a writable signal. Use a boolean for checkboxes, a string array for multi-select, and number or null for a number field.
 - this.resource(abort => fetch(url.value, { signal: abort })) tracks synchronous reads. Access .loading, .error and .value. Use .retry(), .refetch() or .cancel(). Component destruction disposes the request. Call .dispose() for standalone resource().
